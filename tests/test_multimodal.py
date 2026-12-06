@@ -59,6 +59,15 @@ class MultimodalTests(unittest.TestCase):
         service = PerceptionService(self.assets, router)
         with self.assertRaises(RuntimeError): service.analyze_image("user:a", image_id, "Describe")
         service.analyze_image("user:a", image_id, "Describe", allow_remote=True)
+
+    def test_native_video_can_route_without_ffmpeg_decoder(self):
+        video_id = self.save("clip.mp4", "video/mp4", b"0000ftypisomvideo")
+        service = PerceptionService(self.assets, self.router)
+        result = service.analyze_video("user:a", video_id, "Summarize this clip")
+        self.assertEqual(result.text, "analysed")
+        self.assertEqual(self.provider.requests[-1].media[0].mime_type, "video/mp4")
+        self.assertTrue(self.provider.requests[-1].metadata["native_video_input"])
+
     def test_no_fake_provider_or_video_runtime_claimed(self):
         image_id = self.save("photo.png", "image/png", b"\x89PNG\r\n\x1a\nimage")
         with self.assertRaises(RuntimeError): PerceptionService(self.assets, ProviderRouter()).analyze_image("user:a", image_id, "Describe")
