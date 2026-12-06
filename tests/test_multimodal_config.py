@@ -1,0 +1,32 @@
+import unittest
+from src.multimodal.config import build_local_provider_router
+
+class LocalProviderConfigTests(unittest.TestCase):
+    def test_all_providers_disabled_by_default(self):
+        self.assertEqual(build_local_provider_router({}).available(), [])
+
+    def test_enables_only_selected_local_providers(self):
+        router = build_local_provider_router({
+            "SAQLAIN_OMNI_ENABLED": "true",
+            "SAQLAIN_OMNI_BASE_URL": "http://127.0.0.1:8091/v1",
+            "SAQLAIN_ASR_ENABLED": "1",
+            "SAQLAIN_ASR_BASE_URL": "http://127.0.0.1:8000/v1",
+        })
+        available = router.available()
+        self.assertEqual([item["provider_id"] for item in available], [
+            "local-qwen3-omni", "local-openai-compatible-asr"
+        ])
+        self.assertEqual([item["data_policy"] for item in available], ["local", "local"])
+
+    def test_remote_model_endpoint_rejected_even_when_enabled(self):
+        with self.assertRaises(ValueError):
+            build_local_provider_router({
+                "SAQLAIN_OMNI_ENABLED": "1",
+                "SAQLAIN_OMNI_BASE_URL": "https://hosted.example/v1",
+            })
+
+    def test_invalid_enable_flag_rejected(self):
+        with self.assertRaises(ValueError):
+            build_local_provider_router({"SAQLAIN_ASR_ENABLED": "sometimes"})
+
+if __name__ == "__main__": unittest.main()
