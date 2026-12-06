@@ -1,0 +1,3 @@
+# Runtime dependencies for the API, Telegram WSGI app and MCP-capable workers.
+-r requirements-mcp.txt
+gunicorn>=23,<24
