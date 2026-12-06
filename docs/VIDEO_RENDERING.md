@@ -46,3 +46,36 @@ do not expose it through static hosting or a public file server.
 This is an implemented API capability, not a deployed download service. A
 secure authenticated WSGI deployment and persistent private storage are still
 required.
+
+## FFmpeg renderer integration
+
+`src/video/ffmpeg_renderer.py` now contains an opt-in `FFmpegRenderer`.
+It invokes a discovered FFmpeg executable with an argument array (never a
+shell command), stages referenced image assets in a temporary directory, and
+builds an MP4 slideshow from storyboard scenes. Scenes without an image use
+simple alternating background cards. The initial renderer produces silent
+video: narration text is not synthesized into speech, and visual prompts do
+not generate images. Each scene currently uses its first referenced asset.
+
+The renderer polls the process and renews the queue lease through the supplied
+heartbeat callback. If the lease is lost, it terminates FFmpeg. It writes the
+finished video to a temporary file rather than returning the entire MP4 as a
+Python bytes object. `QueuedVideoRenderAdapter` recognizes that file result
+and copies it into private output storage in 1 MiB chunks, calculating its
+SHA-256 digest as it writes.
+
+A worker host can inject it as follows:
+
+```python
+from src.video.ffmpeg_renderer import FFmpegRenderer
+from src.video.render_queue import QueuedVideoRenderAdapter
+
+adapter = QueuedVideoRenderAdapter(projects, assets, outputs, FFmpegRenderer())
+adapters = {"video-renderer": adapter}
+```
+
+FFmpeg must be installed on the worker host with the `libx264` encoder
+available. CI uses a small fake executable to test process orchestration; it
+does not render or validate a real video. The renderer is not automatically
+installed, launched, or deployed by GitHub, and host storage/runtime limits
+still apply. Image and audio generation remain separate integrations.
