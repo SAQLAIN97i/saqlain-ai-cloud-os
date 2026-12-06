@@ -7,6 +7,7 @@ from src.multimodal.config import (
 )
 from src.multimodal.models import Capability, MediaPart, PerceptionRequest, PerceptionResult
 from src.multimodal.pipeline import PerceptionService
+from src.multimodal.voice_library import VoiceLibraryStore
 from src.multimodal.providers.tts import MossTTSProvider, MossTTSRendererAdapter
 from src.multimodal.router import ProviderRegistration, ProviderRouter
 
@@ -16,4 +17,5 @@ __all__ = [
     "MossTTSProvider", "MossTTSRendererAdapter",
     "build_local_provider_router", "build_local_tts_provider",
     "build_local_tts_renderer_adapter", "build_local_ffmpeg_renderer",
+    "VoiceLibraryStore",
 ]
