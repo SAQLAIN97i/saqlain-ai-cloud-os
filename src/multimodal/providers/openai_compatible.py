@@ -12,7 +12,7 @@ import mimetypes
 import uuid
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import Request, HTTPRedirectHandler, build_opener
 
 from src.multimodal.models import Capability, PerceptionRequest, PerceptionResult
 
@@ -21,7 +21,7 @@ _MAX_RESPONSE_BYTES = 2_000_000
 _MAX_VISION_REQUEST_BYTES = 20_000_000
 _MAX_VISION_IMAGES = 16
 _MAX_TIMEOUT_SECONDS = 1800
-_LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
+_LOCAL_HOSTS = {"127.0.0.1", "::1"}
 
 
 def _local_base_url(value: str) -> str:
@@ -41,6 +41,16 @@ def _local_base_url(value: str) -> str:
     return value.rstrip("/")
 
 
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _open_local(request: Request, *, timeout: int):
+    """Open only the configured loopback endpoint; never follow redirects."""
+    return build_opener(_NoRedirect).open(request, timeout=timeout)
+
+
 def _validate_api_key(api_key: str | None) -> str | None:
     if api_key is not None and (not isinstance(api_key, str) or len(api_key) > 4096 or chr(13) in api_key or chr(10) in api_key):
         raise ValueError("Inference API key is invalid.")
@@ -54,7 +64,7 @@ def _post_json(url: str, payload: dict, timeout: int, api_key: str | None) -> di
     body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     req = Request(url, data=body, headers=headers, method="POST")
     try:
-        with urlopen(req, timeout=timeout) as response:
+        with _open_local(req, timeout=timeout) as response:
             raw = response.read(_MAX_RESPONSE_BYTES + 1)
     except (HTTPError, URLError, TimeoutError, OSError) as exc:
         raise RuntimeError("Local model inference request failed.") from exc
@@ -159,7 +169,7 @@ class OpenAICompatibleASRProvider:
         req = Request(self.base_url + "/audio/transcriptions", data=b"".join(chunks),
                       headers=headers, method="POST")
         try:
-            with urlopen(req, timeout=self.timeout_seconds) as response:
+            with _open_local(req, timeout=self.timeout_seconds) as response:
                 raw = response.read(_MAX_RESPONSE_BYTES + 1)
         except (HTTPError, URLError, TimeoutError, OSError) as exc:
             raise RuntimeError("Local ASR inference request failed.") from exc
