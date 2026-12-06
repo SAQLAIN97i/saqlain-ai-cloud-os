@@ -47,7 +47,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Private media asset manager with owner isolation, opaque IDs, base64 upload/read, MIME/signature checks, SHA-256 integrity verification and storyboard ownership validation; no public asset URLs or CDN.
 - Bounded video render orchestration contract connected to owner-scoped SQLite render jobs, private MP4/WebM output storage, SHA-256 verification and MCP enqueue/output-metadata tools; authenticated storyboard CRUD, per-scene voice editor, guarded render enqueue, job monitoring and private export downloads; a trusted renderer remains injectable and no rendering runtime is bundled.
 - Provider-neutral multimodal perception contracts and capability-aware routing for owner-scoped image, audio/transcription and uploaded-video analysis; remote media sharing is disabled unless explicitly allowed.
-- Local OpenAI-compatible vision, Qwen3-Omni multimodal, Qwen3-ASR and MOSS-TTS adapters for separately hosted open-weight models; no model weights or inference server are bundled.
+- Local OpenAI-compatible vision, Qwen3-Omni multimodal, Qwen3-ASR and MOSS-TTS adapters for separately hosted open-weight models; MOSS-TTS also has an owner-scoped storyboard-renderer adapter. No model weights or inference server are bundled.
 - Automated unit tests through GitHub Actions.
 
 ## Planned milestones
