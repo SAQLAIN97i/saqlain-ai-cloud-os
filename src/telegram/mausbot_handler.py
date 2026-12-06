@@ -13,7 +13,7 @@ from src.video.assets import MEDIA_TYPES
 
 
 _APPROVAL_SUMMARY = re.compile(r"^Execute task ([A-Za-z0-9_-]{1,128}) with agent (opencode|hermes|aider|openclaw)$")
-_DISPATCH_AGENTS = {"opencode", "hermes", "aider"}
+_DISPATCH_AGENTS = {"opencode", "hermes", "aider", "openclaw"}
 _MAX_TELEGRAM_TEXT = 3900
 
 
