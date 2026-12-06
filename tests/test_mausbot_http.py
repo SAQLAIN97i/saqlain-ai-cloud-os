@@ -162,6 +162,26 @@ class MausBotHTTPAPITests(unittest.TestCase):
         self.assertEqual(result["plan"]["agent"]["id"], "aider")
         self.assertEqual(result["approval"]["summary"], f"Execute task {result['task']['id']} with agent aider")
 
+    def test_dispatch_routes_to_openclaw_with_approval(self):
+        self.registry.register_agent(
+            "openclaw", "OpenClaw", "openclaw-http", "openai_compatible_http",
+            ["general", "coding", "browser"], owner_id="user:alice",
+            state="configured", requires_approval=True,
+        )
+        self.agent_registry.register(
+            "openclaw", "OpenClaw", "General agent", "openclaw-gateway",
+            owner_id="user:alice",
+        )
+        self.agent_registry.update_state("openclaw", "configured", owner_id="user:alice")
+        status, result = self.request("POST", "/mausbot/dispatch", payload={
+            "task": "Research this topic",
+            "required_capabilities": ["general"],
+            "requested_agent": "openclaw",
+        })
+        self.assertEqual(status, "202 Accepted")
+        self.assertEqual(result["plan"]["agent"]["id"], "openclaw")
+        self.assertEqual(result["approval"]["summary"], f"Execute task {result['task']['id']} with agent openclaw")
+
     def test_dispatch_refuses_unconfigured_worker(self):
         self.registry.register_agent(
             "opencode", "OpenCode", "opencode", "http_server_adapter", ["coding"],

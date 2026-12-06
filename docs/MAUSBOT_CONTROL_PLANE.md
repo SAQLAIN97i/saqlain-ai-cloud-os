@@ -99,6 +99,19 @@ Set `MAUSBOT_OPENCODE_ENABLED=1`, `SAQLAIN_ACTOR_ID`, `MAUSBOT_OPENCODE_WORKSPAC
 
 To authorize a task, create an approval using action `execute_task` and the exact summary above, approve it through the authenticated decision endpoint, then include its `approval_id` when enqueueing the assigned task. The MCP enqueue tool accepts the same approval ID. An approval is consumed once at worker execution, not merely when the job is queued.
 
+## OpenClaw Gateway agent adapter
+
+MausBot includes an OpenClaw Gateway adapter using its OpenAI-compatible `POST /v1/chat/completions` endpoint:
+- Calls a fixed loopback-only Gateway URL with a bearer token held in worker environment.
+- Requires a dedicated least-privilege OpenClaw agent (for example `mausbot`) and routes to it through `x-openclaw-agent-id` and keeps a stable owner/task-specific session key.
+- Uses bounded request/response sizes, a timeout, no environment proxy and no redirects.
+- Requires the same exact owner-bound approval as other agents: `Execute task <task-id> with agent openclaw`.
+- The worker is disabled by default. Enable the OpenAI-compatible Chat Completions endpoint in OpenClaw and keep the Gateway on loopback/private ingress.
+
+**Security warning:** OpenClaw documents that a valid Gateway bearer token grants full operator access, not a narrow chat-only scope. Treat `MAUSBOT_OPENCLAW_API_TOKEN` as a privileged secret, keep it only in the isolated worker environment, and restrict the dedicated agent's configured tools/permissions. Do not point MausBot at an unrestricted `main` agent. The adapter does not sandbox OpenClaw.
+
+Official upstream reference: [OpenClaw OpenAI Chat Completions API](https://docs.openclaw.ai/gateway/openai-http-api).
+
 ## Aider local coding adapter
 
 MausBot includes an Aider CLI adapter for local OpenAI-compatible model servers:

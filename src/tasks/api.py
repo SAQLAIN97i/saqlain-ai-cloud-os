@@ -725,7 +725,7 @@ def create_app(
                     "task_id": task["id"], "title": task["title"],
                     "description": task["description"], "agent_id": agent_id,
                 }
-                if agent_id in {"opencode", "hermes", "aider"}:
+                if agent_id in {"opencode", "hermes", "aider", "openclaw"}:
                     if approval_store is None:
                         return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "approval_store_unavailable"})
                     approval_payload, approval_error = read_payload(environ)
