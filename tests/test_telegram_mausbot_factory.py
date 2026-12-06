@@ -39,6 +39,20 @@ class TelegramMausBotFactoryTests(unittest.TestCase):
             handler = build_handler(self.config)
         self.assertEqual(handler.owner_by_telegram_user, {111: "user:alice", 222: "user:bob"})
 
+
+    def test_uses_same_persistent_media_and_plan_paths_as_workspace(self):
+        media_root = self.root / "shared-media"
+        plan_path = self.root / "shared-plans.sqlite3"
+        with patch.dict(os.environ, {
+            "SAQLAIN_DATA_DIR": str(self.root),
+            "SAQLAIN_ACTOR_ID": "user:alice",
+            "MEDIA_ASSETS_ROOT": str(media_root),
+            "MAUSBOT_PLAN_STORE_PATH": str(plan_path),
+        }, clear=True):
+            handler = build_handler(TelegramConfig("bot-token", "secret", {111}))
+        self.assertEqual(handler.media_assets.root, media_root.resolve())
+        self.assertEqual(handler.coordinator.plan_store.path, str(plan_path))
+
     def test_mapping_must_cover_exact_allowlist(self):
         with patch.dict(os.environ, {
             "SAQLAIN_DATA_DIR": str(self.root),
