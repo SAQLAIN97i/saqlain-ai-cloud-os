@@ -1,7 +1,7 @@
-"""Private owner-scoped media asset storage for video projects.
+"""Private owner-scoped media storage for base64 and raw streaming uploads.
 
-Uploads are bounded base64 payloads with an explicit media-type allowlist.
-Stored bytes are private and are never served directly by this module.
+The legacy base64 method is bounded; raw streaming has no default byte cap.
+Stored bytes remain private and are never served directly by this module.
 """
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ import re
 import tempfile
 import threading
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -41,6 +42,28 @@ class MediaAssetStore:
         self.root = Path(root).expanduser().resolve()
         self.index_path = self.root / "index.json"
         self._lock = threading.RLock()
+
+    @contextmanager
+    def _locked(self):
+        """Serialize index operations across threads and cooperating POSIX processes."""
+        with self._lock:
+            self.root.mkdir(parents=True, exist_ok=True)
+            lock_fd = os.open(self.root / ".index.lock", os.O_CREAT | os.O_RDWR, 0o600)
+            fcntl_module = None
+            lock_acquired = False
+            try:
+                try:
+                    import fcntl as fcntl_module
+                    fcntl_module.flock(lock_fd, fcntl_module.LOCK_EX)
+                    lock_acquired = True
+                except ImportError:
+                    # Thread safety remains available on platforms without POSIX flock.
+                    fcntl_module = None
+                yield
+            finally:
+                if fcntl_module is not None and lock_acquired:
+                    fcntl_module.flock(lock_fd, fcntl_module.LOCK_UN)
+                os.close(lock_fd)
 
     @staticmethod
     def _owner(owner_id: str) -> str:
@@ -133,7 +156,7 @@ class MediaAssetStore:
             "sha256": hashlib.sha256(raw).hexdigest(),
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
-        with self._lock:
+        with self._locked():
             rows = self._read_index()
             if sum(row.get("owner_id") == owner for row in rows) >= MAX_ASSETS_PER_OWNER:
                 raise ValueError("Media asset limit reached for this owner.")
@@ -158,17 +181,125 @@ class MediaAssetStore:
                 raise
         return record
 
+    def save_stream(
+        self,
+        owner_id: str,
+        filename: str,
+        mime_type: str,
+        source,
+        *,
+        content_length: int | None = None,
+        max_bytes: int | None = None,
+        chunk_size: int = 1024 * 1024,
+    ) -> dict[str, Any]:
+        """Persist a streamed upload without buffering the complete media file.
+
+        There is no default application-level byte ceiling. A deployment may
+        supply max_bytes; reverse proxies, storage quotas and worker resources
+        should also be configured at the infrastructure layer.
+        """
+        owner = self._owner(owner_id)
+        name = self._name(filename)
+        if mime_type not in MEDIA_TYPES:
+            raise ValueError("Unsupported media type.")
+        if content_length is not None and (
+            not isinstance(content_length, int) or isinstance(content_length, bool) or content_length <= 0
+        ):
+            raise ValueError("Content length must be a positive integer.")
+        if max_bytes is not None and (
+            not isinstance(max_bytes, int) or isinstance(max_bytes, bool) or max_bytes <= 0
+        ):
+            raise ValueError("Maximum upload bytes must be a positive integer or None.")
+        if max_bytes is not None and content_length is not None and content_length > max_bytes:
+            raise ValueError("Media upload exceeds the configured deployment limit.")
+        if not isinstance(chunk_size, int) or isinstance(chunk_size, bool) or not 4096 <= chunk_size <= 8 * 1024 * 1024:
+            raise ValueError("Stream chunk size must be between 4 KiB and 8 MiB.")
+        if not callable(getattr(source, "read", None)):
+            raise ValueError("A readable binary stream is required.")
+
+        asset_id = str(uuid.uuid4())
+        path = self._asset_path(owner, asset_id, MEDIA_TYPES[mime_type])
+        digest = hashlib.sha256()
+        size = 0
+        signature = bytearray()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, temp_name = tempfile.mkstemp(prefix=".asset-stream-", suffix=".tmp", dir=str(path.parent))
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                remaining = content_length
+                while remaining is None or remaining > 0:
+                    request_size = chunk_size if remaining is None else min(chunk_size, remaining)
+                    chunk = source.read(request_size)
+                    if not chunk:
+                        if remaining not in (None, 0):
+                            raise ValueError("Media upload ended before the declared content length.")
+                        break
+                    if not isinstance(chunk, bytes):
+                        raise ValueError("Media upload stream must return bytes.")
+                    if remaining is not None and len(chunk) > remaining:
+                        raise ValueError("Media upload stream exceeded the declared content length.")
+                    if max_bytes is not None and size + len(chunk) > max_bytes:
+                        raise ValueError("Media upload exceeds the configured deployment limit.")
+                    if len(signature) < 16:
+                        signature.extend(chunk[:16 - len(signature)])
+                    handle.write(chunk)
+                    digest.update(chunk)
+                    size += len(chunk)
+                    if remaining is not None:
+                        remaining -= len(chunk)
+                if size == 0:
+                    raise ValueError("Media upload must not be empty.")
+                self._validate_signature(mime_type, bytes(signature))
+                handle.flush()
+                os.fsync(handle.fileno())
+
+            record = {
+                "id": asset_id, "owner_id": owner, "filename": name,
+                "mime_type": mime_type, "size_bytes": size,
+                "sha256": digest.hexdigest(),
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }
+            with self._locked():
+                rows = self._read_index()
+                if sum(row.get("owner_id") == owner for row in rows) >= MAX_ASSETS_PER_OWNER:
+                    raise ValueError("Media asset limit reached for this owner.")
+                os.replace(temp_name, path)
+                rows.append(record)
+                try:
+                    self._write_index(rows)
+                except Exception:
+                    path.unlink(missing_ok=True)
+                    raise
+            return record
+        finally:
+            try:
+                os.unlink(temp_name)
+            except FileNotFoundError:
+                pass
+
+    def get_metadata(self, owner_id: str, asset_id: str) -> dict[str, Any] | None:
+        """Return metadata only when an opaque asset ID belongs to the owner."""
+        owner = self._owner(owner_id)
+        if not isinstance(asset_id, str) or not re.fullmatch(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", asset_id
+        ):
+            return None
+        with self._locked():
+            row = next((item for item in self._read_index()
+                        if item.get("id") == asset_id and item.get("owner_id") == owner), None)
+            return dict(row) if row is not None else None
+
     def list_assets(self, owner_id: str, limit: int = 100) -> list[dict[str, Any]]:
         owner = self._owner(owner_id)
         if not isinstance(limit, int) or not 1 <= limit <= 200:
             raise ValueError("Limit must be between 1 and 200.")
-        with self._lock:
+        with self._locked():
             rows = [row for row in self._read_index() if row.get("owner_id") == owner]
             return list(reversed(rows[-limit:]))
 
     def read_bytes(self, owner_id: str, asset_id: str) -> tuple[dict[str, Any], bytes] | None:
         owner = self._owner(owner_id)
-        with self._lock:
+        with self._locked():
             row = next((item for item in self._read_index()
                         if item.get("id") == asset_id and item.get("owner_id") == owner), None)
             if row is None:
@@ -184,7 +315,7 @@ class MediaAssetStore:
 
     def delete(self, owner_id: str, asset_id: str) -> bool:
         owner = self._owner(owner_id)
-        with self._lock:
+        with self._locked():
             rows = self._read_index()
             row = next((item for item in rows
                         if item.get("id") == asset_id and item.get("owner_id") == owner), None)
