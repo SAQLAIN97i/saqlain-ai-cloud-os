@@ -268,7 +268,10 @@ class MausBotRouter:
         self, capabilities: set[str], owner_id: str, *,
         allow_remote: bool = False, data_classification: str = "internal",
         requested_model: str | None = None,
+        available_model_ids: set[str] | None = None,
     ) -> dict[str, Any]:
+        if available_model_ids is not None and not isinstance(available_model_ids, set):
+            raise ValueError("available_model_ids must be a set.")
         if data_classification not in _CLASSIFICATIONS:
             raise ValueError("Unsupported data classification.")
         if not isinstance(allow_remote, bool):
@@ -277,6 +280,7 @@ class MausBotRouter:
             row for row in self.registry.list_models(owner_id)
             if row["enabled"] and capabilities.issubset(set(row["capabilities"]))
             and (requested_model is None or row["id"] == requested_model)
+            and (available_model_ids is None or row["id"] in available_model_ids)
             and (
                 row["data_policy"] == "local"
                 or (allow_remote and data_classification != "private")
@@ -363,10 +367,15 @@ class MausBotCoordinator:
         temperature: float = 0.2, max_tokens: int = 2048,
     ) -> dict[str, Any]:
         """Generate a text response using a capability-compatible registered model."""
+        available_model_ids = set(self.model_adapters)
+        available_model_ids.update(
+            row["id"] for row in self.registry.list_models(owner_id)
+            if row.get("data_policy") == "local" and row.get("endpoint")
+        )
         model = self.router.select_model(
             set(_capabilities(required_capabilities)), owner_id,
             allow_remote=allow_remote, data_classification=data_classification,
-            requested_model=requested_model,
+            requested_model=requested_model, available_model_ids=available_model_ids,
         )
         adapter = self.model_adapters.get(model["id"])
         if adapter is None and model["data_policy"] == "local" and model.get("endpoint"):
