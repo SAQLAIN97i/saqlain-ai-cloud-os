@@ -81,6 +81,7 @@ class LocalAdapterTests(unittest.TestCase):
         self.assertIn("walks", result.text)
         sent = json.loads(mocked.call_args.args[0].data.decode())
         self.assertEqual(sent["modalities"], ["text"])
+        self.assertEqual(len(sent["sampling_params_list"]), 3)
         self.assertEqual(sent["messages"][0]["content"][0]["type"], "video_url")
         self.assertTrue(sent["mm_processor_kwargs"]["use_audio_in_video"])
         self.assertTrue(sent["messages"][0]["content"][0]["video_url"]["url"].startswith("data:video/mp4;base64,"))
