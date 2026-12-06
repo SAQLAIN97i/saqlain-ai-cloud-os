@@ -56,3 +56,21 @@ This is not yet a production queue or execution service:
 - A process crash after marking a task running can leave it stuck; production dispatch needs leases and recovery.
 - Concurrent dispatch attempts need an atomic claim/compare-and-set operation before multi-worker deployment.
 - Adapter credentials and per-agent permissions must be managed by the host runtime, never stored in task records.
+
+
+## Persistent queue, worker leases and retries
+
+`TaskStore` now includes queue operations:
+
+- `claim_next(worker_id, lease_seconds, max_attempts)` claims the next assigned queued task and records a bounded lease.
+- `heartbeat(task_id, worker_id, lease_seconds)` extends a live lease only for its current owner.
+- `finish(task_id, worker_id, success, error)` completes work, requeues a failed attempt while retries remain, or marks it failed after the configured attempt limit.
+- A later claim pass detects expired worker leases. It requeues the task if attempts remain, or marks it failed when the attempt limit is exhausted.
+
+Lease ownership is checked before heartbeat and finish, so a different worker cannot complete another worker's active task. Queue state is persisted in the task JSON file and survives application restarts.
+
+### Important deployment boundary
+
+This is a single-process prototype. The store uses a Python thread lock and atomic file replacement, not a cross-process transaction or compare-and-set. Two separate worker processes can race to claim the same task. Do not run multiple independent workers against this JSON store. Before scaling, migrate queue operations to a transactional database (for example PostgreSQL) with row-level locking or atomic conditional updates, and add worker leases/heartbeat monitoring, a recovery scheduler, idempotency keys and a durable execution log.
+
+The existing synchronous `TaskDispatcher` is still a separate adapter hand-off prototype; it does not run through this lease queue yet. No background worker, scheduler, real specialist adapter or cloud runtime is started by this change.
