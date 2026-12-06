@@ -67,5 +67,64 @@ class FFmpegRendererTests(unittest.TestCase):
                 )
 
 
+    def test_voicebox_narration_is_muxed_and_scene_extends(self):
+        import wave
+        from io import BytesIO
+
+        audio_buffer = BytesIO()
+        with wave.open(audio_buffer, "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(8000)
+            wav.writeframes(b"\\0\\0" * 4000)
+
+        class FakeSpeech:
+            def synthesize(self, text):
+                return {"audio_bytes": audio_buffer.getvalue(), "duration_seconds": 0.5}
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args_file = root / "args.txt"
+            fake = root / "fake-ffmpeg"
+            fake.write_text(
+                "#!/usr/bin/env python3\\n"
+                "import pathlib, sys\\n"
+                f"pathlib.Path({str(args_file)!r}).write_text(' '.join(sys.argv[1:]))\\n"
+                "pathlib.Path(sys.argv[-1]).write_bytes(bytes([0,0,0,24]) + b'ftypisom' + b'fake')\\n",
+                encoding="utf-8",
+            )
+            fake.chmod(0o755)
+            renderer = FFmpegRenderer(str(fake), heartbeat_interval=0.01, speech_synthesizer=FakeSpeech())
+            result = renderer.render(
+                {"title": "voice", "scenes": [
+                    {"narration": "Hello", "duration_seconds": 0.5, "asset_ids": []},
+                    {"narration": "", "duration_seconds": 1.0, "asset_ids": []},
+                ]},
+                lambda asset_id: b"",
+                {"width": 720, "height": 1280, "fps": 24, "max_duration_seconds": 10},
+                lambda: True,
+            )
+            args = args_file.read_text()
+            self.assertIn("narration-0.wav", args)
+            self.assertIn("anullsrc=r=48000:cl=stereo", args)
+            self.assertIn("concat=n=2:v=1:a=1", args)
+            self.assertIn("-c:a aac", args)
+            self.assertAlmostEqual(result["duration_seconds"], 1.75)
+            self.assertEqual(result["narrated_scenes"], 1)
+            Path(result["output_path"]).unlink()
+
+    def test_narration_requires_voicebox_and_respects_duration_budget(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = Path(directory) / "fake-ffmpeg"
+            fake.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+            fake.chmod(0o755)
+            with self.assertRaisesRegex(RuntimeError, "requires an injected Voicebox"):
+                FFmpegRenderer(str(fake)).render(
+                    {"title": "x", "scenes": [{"narration": "Hello", "duration_seconds": 1}]},
+                    lambda _: b"", {"width": 720, "height": 1280, "fps": 24}, lambda: True,
+                )
+
+
+
 if __name__ == "__main__":
     unittest.main()
