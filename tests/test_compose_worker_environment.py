@@ -28,6 +28,9 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
         self.assertIn("dockerfile: Dockerfile.worker", self.worker)
         self.assertIn("hermes-data:/app/.hermes", self.worker)
         self.assertIn("openclaw-data:/app/.openclaw", self.worker)
+        self.assertIn("opencode-config:/app/.config/opencode", self.worker)
+        self.assertIn("opencode-data:/app/.local/share/opencode", self.worker)
+        self.assertIn("MAUSBOT_OPENCODE_PASSWORD:", self.worker)
         self.assertIn("scripts/start-agent-worker.sh", self.worker)
 
     def test_worker_image_pins_node_openclaw_and_hermes_runtimes(self):
