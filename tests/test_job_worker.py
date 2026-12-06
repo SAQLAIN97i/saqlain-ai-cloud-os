@@ -76,6 +76,25 @@ class WorkerTests(unittest.TestCase):
         self.assertFalse(adapter.called)
         self.assertEqual(result["job"]["last_error"], "agent_not_ready")
 
+
+    def test_reserved_image_generation_adapter_uses_queue_owner_without_task_or_agent_stub(self):
+        from src.tasks.store import TaskStore
+        task_store = TaskStore(Path(self.temp.name) / "tasks.json")
+        job = self.queue.enqueue(
+            "image:project:1", "storyboard-image-generator", {"project_id": "project"},
+            owner_id="owner:a",
+        )
+        adapter = EchoAdapter({"asset_id": "generated"})
+        worker = Worker(
+            self.queue, self.agents,
+            {"storyboard-image-generator": adapter},
+            "image-worker", tasks=task_store,
+        )
+        result = worker.run_once()
+        self.assertEqual(result["job"]["id"], job["id"])
+        self.assertEqual(result["job"]["status"], "completed")
+        self.assertEqual(adapter.payload["__job_owner_id"], "owner:a")
+
     def test_adapter_exception_is_retried(self):
         self.enqueue()
         adapter = EchoAdapter(error=RuntimeError("private details"))
