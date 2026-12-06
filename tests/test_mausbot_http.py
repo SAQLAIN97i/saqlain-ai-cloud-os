@@ -213,6 +213,26 @@ class MausBotHTTPAPITests(unittest.TestCase):
         self.assertEqual(status, "409 Conflict")
         self.assertEqual(result["error"], "agent_worker_not_ready")
 
+    def test_dispatch_routes_to_custom_mcp_agent_by_protocol(self):
+        self.registry.register_agent(
+            "mcp_research", "Research MCP", "mcp_stdio", "mcp-stdio",
+            ["general", "research"], owner_id="user:alice",
+            state="configured", requires_approval=True,
+        )
+        self.agent_registry.register(
+            "mcp_research", "Research MCP", "Research agent", "mcp-stdio",
+            owner_id="user:alice",
+        )
+        self.agent_registry.update_state("mcp_research", "configured", owner_id="user:alice")
+        status, result = self.request("POST", "/mausbot/dispatch", payload={
+            "task": "Research this topic",
+            "required_capabilities": ["general"],
+            "requested_agent": "mcp_research",
+        })
+        self.assertEqual(status, "202 Accepted")
+        self.assertEqual(result["plan"]["agent"]["id"], "mcp_research")
+        self.assertEqual(result["approval"]["summary"], f"Execute task {result['task']['id']} with agent mcp_research")
+
     def test_dispatch_refuses_unimplemented_agent_adapters(self):
         self.registry.register_agent(
             "cline", "Cline", "cline", "http", ["coding"],

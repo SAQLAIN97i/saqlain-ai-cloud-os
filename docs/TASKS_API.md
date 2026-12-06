@@ -48,7 +48,7 @@ Example body:
 }
 ```
 
-Current dispatch-enabled agents are OpenCode, Hermes, Aider, OpenClaw and OpenHands. Their worker factories must be configured and their AgentRegistry state must be `configured` or `online`; other catalog entries remain non-executable until their adapters are implemented.
+Built-in dispatch-enabled agents are OpenCode, Hermes, Aider, OpenClaw and OpenHands. Any registered agent using the reviewed mcp-stdio protocol is also approval-gated and dispatchable. Their worker factories must be configured and their AgentRegistry state must be `configured` or `online`; other catalog entries remain non-executable until their adapters are implemented.
 
 The response contains a task ID and an approval ID. A human then:
 1. Approves it with `POST /approvals/{approval_id}/decision` and body `{"decision":"approved"}`.

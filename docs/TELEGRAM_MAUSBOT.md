@@ -30,6 +30,7 @@ The deployment factory creates the same owner-scoped MausBot registry, task stor
 - `/chat <text>` — chat with a registered local model. Remote models are not selected automatically.
 - Send a photo, voice note/audio, video, animation or supported media document to analyze it with the local vision, ASR or Omni provider. A caption is used as the analysis prompt.
 - `/task <text>` — plan a general task and create a human approval request.
+- `/delegate <agent_id> <text>` — route a task to any registered executable agent, including configured MCP stdio agents.
 - `/code <text>` — plan a coding task for Aider.
 - `/opencode <text>` — plan a coding task for OpenCode.
 - `/openclaw <text>` — plan a general task for OpenClaw.

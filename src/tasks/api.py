@@ -9,6 +9,7 @@ from urllib.parse import quote, unquote
 from typing import Callable
 
 from src.agents.registry import AgentRegistry
+from src.agents.dispatch import is_executable_agent
 from src.approvals.store import ApprovalStore
 from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.jobs.supervisor import WorkerSupervisor
@@ -725,7 +726,7 @@ def create_app(
                     "task_id": task["id"], "title": task["title"],
                     "description": task["description"], "agent_id": agent_id,
                 }
-                if agent_id in {"opencode", "hermes", "aider", "openclaw", "openhands"}:
+                if is_executable_agent(agent):
                     if approval_store is None:
                         return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "approval_store_unavailable"})
                     approval_payload, approval_error = read_payload(environ)
