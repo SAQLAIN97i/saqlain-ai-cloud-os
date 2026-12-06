@@ -318,6 +318,7 @@ class MediaAssetStore:
                         if item.get("id") == asset_id and item.get("owner_id") == owner), None)
             if row is None:
                 return None
+            target = None
             try:
                 extension = MEDIA_TYPES[row["mime_type"]]
                 source = self._asset_path(owner, row["id"], extension)
@@ -339,8 +340,8 @@ class MediaAssetStore:
                     raise RuntimeError("Stored media asset integrity check failed.")
                 return dict(row), target
             except (OSError, KeyError, TypeError, ValueError) as exc:
-                if isinstance(exc, RuntimeError):
-                    raise
+                if target is not None:
+                    target.unlink(missing_ok=True)
                 raise RuntimeError("Stored media asset is unavailable.") from exc
 
     def read_bytes(self, owner_id: str, asset_id: str) -> tuple[dict[str, Any], bytes] | None:
