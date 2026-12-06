@@ -10,6 +10,7 @@ This repository contains a small MCP server exposing task metadata, agent regist
 - `create_approval_request`, `list_pending_approval_requests`: create and inspect pending human-approval records.
 - `save_workspace_memory`, `search_workspace_memory`, `list_workspace_memories`, `delete_workspace_memory`: manage explicit persistent workspace notes scoped to the server-configured actor.
 - `save_workspace_file`, `list_workspace_files`, `read_workspace_file`, `delete_workspace_file`: manage bounded UTF-8 text files in the actor’s private workspace directory.
+- `browser_navigate`, `browser_read_page`, `browser_click`, `browser_fill`: controlled browser actions through a trusted runtime injected by the host process.
 
 The MCP server reads a server-configured tenant identity from `SAQLAIN_ACTOR_ID` (default: `system:legacy`). Every task, agent, approval and job tool is scoped to that identity; tools never accept a caller-supplied owner ID. Run a separate MCP process and separate environment configuration per tenant. The environment value is trusted deployment configuration, not user authentication. Do not share one process across untrusted users or allow users to alter its environment.
 
@@ -28,7 +29,7 @@ The official SDK v2 uses MCPServer and supports stdio and Streamable HTTP transp
 
 From the repository root:
 
-    TASK_STORE_PATH=./data/tasks.json AGENT_REGISTRY_PATH=./data/agents.json APPROVAL_STORE_PATH=./data/approvals.json MEMORY_STORE_PATH=./data/memory.json WORKSPACE_FILES_ROOT=./data/workspace-files SAQLAIN_ACTOR_ID=user:saqlain python -m src.tasks.mcp_server
+    TASK_STORE_PATH=./data/tasks.json AGENT_REGISTRY_PATH=./data/agents.json APPROVAL_STORE_PATH=./data/approvals.json MEMORY_STORE_PATH=./data/memory.json WORKSPACE_FILES_ROOT=./data/workspace-files BROWSER_ALLOWED_DOMAINS=example.com,docs.example.com SAQLAIN_ACTOR_ID=user:saqlain python -m src.tasks.mcp_server
 
 All three paths are optional; defaults are files under the repository's data directory. The process waits for MCP protocol messages on stdin/stdout. Do not type commands into its terminal after it starts. Logs must go to stderr, not stdout.
 
@@ -49,6 +50,7 @@ Add this under `mcp_servers` in `~/.hermes/config.yaml`. Replace the path with t
           SAQLAIN_ACTOR_ID: "user:saqlain"
           MEMORY_STORE_PATH: "/absolute/path/to/saqlain-ai-cloud-os/data/memory.json"
           WORKSPACE_FILES_ROOT: "/absolute/path/to/saqlain-ai-cloud-os/data/workspace-files"
+          BROWSER_ALLOWED_DOMAINS: "example.com,docs.example.com"
           PYTHONPATH: "/absolute/path/to/saqlain-ai-cloud-os"
         enabled: true
         timeout: 30
@@ -71,6 +73,10 @@ Add this under `mcp_servers` in `~/.hermes/config.yaml`. Replace the path with t
             - list_workspace_files
             - read_workspace_file
             - delete_workspace_file
+            - browser_navigate
+            - browser_read_page
+            - browser_click
+            - browser_fill
           resources: false
           prompts: false
 
@@ -78,13 +84,14 @@ Hermes `trust: untrusted` is intentional: write-capable MCP calls should require
 
 ## Verify in Hermes
 
-After installing the dependency and restarting Hermes, inspect its MCP tools/status and confirm all seventeen tools are registered. Test list operations, create a dummy task and approval request, then inspect them. Approval decisions must remain outside model-callable MCP tools; the authenticated REST API remains the human decision surface.
+After installing the dependency and restarting Hermes, inspect its MCP tools/status and confirm all twenty-one tools are registered. Test list operations, create a dummy task and approval request, then inspect them. Approval decisions must remain outside model-callable MCP tools; the authenticated REST API remains the human decision surface.
 
 ## Data and runtime caveats
 
 - The MCP server and Hermes must run on the same machine for this stdio example. Each tenant must have a separately configured MCP process and separate storage paths if data-at-rest separation is required.
 - The JSON files and SQLite database must be on persistent storage if records must survive restarts. Memory notes are explicit workspace records, not automatic conversation memory or semantic/vector retrieval; search currently uses bounded substring matching. Workspace file storage accepts only bounded UTF-8 text files with .txt, .md, .json, .csv or .log extensions. It uses generated opaque IDs and per-owner directories; callers cannot provide filesystem paths. Treat the configured storage root as private trusted data and back it up.
 - Agent states are records, not live health checks. Never label an agent online without an actual successful probe.
+- Browser MCP tools fail closed with `browser_runtime_unavailable` until a trusted host injects an implementation using `configure_browser_adapter(adapter)`. This repository currently provides the controller and policy, not a bundled Playwright/browser process. HTTPS-only URL checks reject credentials, nonstandard ports, localhost and non-public resolved IPs; an optional `BROWSER_ALLOWED_DOMAINS` restricts hostnames. Redirects/current URLs are revalidated after navigation and clicks. DNS checks alone do not prevent DNS rebinding or guarantee browser-process network isolation: the eventual browser runtime must enforce egress restrictions, revalidate every redirect/request, and run sandboxed. Form submission, downloads, arbitrary file access and shell execution are not exposed.
 - An approval record is not execution. Approval does not launch the action.
 - This is not a remote MCP endpoint and does not work by itself on Telegram Serverless.
 - The browser dashboard still uses localStorage and is not connected to this MCP server or the REST API.
