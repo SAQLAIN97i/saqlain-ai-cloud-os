@@ -373,10 +373,11 @@ async function analyzeMultimodal() {
     return;
   }
   button.disabled = true;
+  let uploadedAsset = null;
   resultTarget.textContent = "Uploading private media asset…";
   status.textContent = "Storing the media privately before local analysis.";
   try {
-    const uploaded = await apiRequest("/multimodal/assets", {
+    uploadedAsset = await apiRequest("/multimodal/assets", {
       method: "POST",
       body: JSON.stringify({
         filename: file.name.replace(/[^A-Za-z0-9._ -]/g, "_").replace(/^[^A-Za-z0-9]+/, "").slice(0, 120) || "media-asset",
@@ -389,7 +390,7 @@ async function analyzeMultimodal() {
       method: "POST",
       body: JSON.stringify({
         kind,
-        asset_id: uploaded.asset.id,
+        asset_id: uploadedAsset.asset.id,
         prompt: document.querySelector("#multimodal-prompt").value.trim(),
         transcribe: document.querySelector("#multimodal-transcribe").checked
       })
@@ -400,12 +401,13 @@ async function analyzeMultimodal() {
       value.analysis ? "Analysis:\n" + value.analysis : "",
       value.transcript ? "Transcript:\n" + value.transcript : "",
       value.warnings?.length ? "Warnings:\n" + value.warnings.join("\n") : "",
-      "Private asset ID: " + uploaded.asset.id
+      "Private asset ID: " + uploadedAsset.asset.id
     ].filter(Boolean);
     resultTarget.textContent = sections.join("\n\n");
     status.textContent = "Analysis complete. The uploaded media remains private in your workspace.";
   } catch (error) {
-    resultTarget.textContent = "Analysis failed: " + error.message;
+    resultTarget.textContent = "Analysis failed: " + error.message +
+      (uploadedAsset ? "\\n\\nPrivate asset ID: " + uploadedAsset.asset.id : "");
     status.textContent = "Check local model configuration and worker availability. Uploaded media, if accepted, remains private.";
   } finally {
     button.disabled = false;
