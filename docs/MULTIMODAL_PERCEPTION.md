@@ -68,6 +68,7 @@ The TTS adapter sends to `http://127.0.0.1:8002/v1/audio/speech`. The example po
 - Environment-based provider factory with all model integrations disabled by default; it only permits loopback HTTP endpoints and can enable Omni, ASR, specialist vision, MOSS-TTS and ComfyUI independently. A shared renderer factory wires FFmpeg, MOSS-TTS and the persistent owner-scoped voice library.
 - Dedicated Hindi-capable Qwen3-ASR route is kept separate from Qwen3-Omni because the latter's published speech-input list does not include Hindi.
 - Fake-adapter tests; no model weights, provider SDK, decoder or remote endpoint is bundled.
+- Authenticated workspace API exposes local provider discovery and owner-scoped image/audio/video analysis; the dashboard Multimodal Studio selects existing private streamed media assets rather than uploading duplicate base64 payloads.
 
 ## Not yet connected
 
@@ -89,7 +90,8 @@ No model weights, ComfyUI server, inference server, ASR/TTS runtime, FFmpeg deco
 4. Deploy Qwen3-ASR separately for Hindi transcription and verify accuracy on Indian-accented/noisy speech.
 5. Deploy SGLang-Omni with MOSS-TTS-Local-Transformer-v1.5 and run live Hindi TTS and voice-cloning tests against the existing persistent Voice Library.
 6. Deploy ComfyUI with a reviewed FLUX.1-schnell API workflow; benchmark scene consistency, prompt adherence, output size and latency on the selected GPU host.
-7. Add dashboard controls for queued scene-image generation and render-progress previews; verify the full image-to-video path on real hardware.
+7. Verify the dashboard Multimodal Studio and streaming media APIs against live local model servers, including server failure and recovery.
+8. Add dashboard controls for queued scene-image generation and render-progress previews; verify the full image-to-video path on real hardware.
 
 
 ## Image generation upstream references
