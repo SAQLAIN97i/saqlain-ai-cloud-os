@@ -12,6 +12,7 @@ from src.multimodal.providers.openai_compatible import (
 from src.multimodal.router import ProviderRegistration, ProviderRouter
 from src.multimodal.providers.tts import MossTTSProvider, MossTTSRendererAdapter
 from src.video.assets import MediaAssetStore
+from src.multimodal.voice_library import VoiceLibraryStore
 
 
 def _enabled(env: Mapping[str, str], key: str) -> bool:
@@ -97,5 +98,9 @@ def build_local_tts_renderer_adapter(
         provider,
         owner_id,
         voice_profiles=voice_profiles,
+        voice_library=VoiceLibraryStore(
+            env.get("VOICE_LIBRARY_PATH", "data/voice-library.json"),
+            assets,
+        ),
         default_language=env.get("SAQLAIN_TTS_DEFAULT_LANGUAGE") or None,
     )
