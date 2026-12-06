@@ -172,3 +172,10 @@ When configured with a `job_queue` and `worker_supervisor`, the workspace WSGI A
 Both endpoints inherit the API's bearer-token authentication. Queue monitoring deliberately omits job payloads and lease-owner details so prompts and worker ownership data are not exposed through the dashboard API. Recent job records include identifiers, agent/task IDs, status, attempt counts, bounded error labels and timestamps.
 
 If the corresponding dependency is not configured, the endpoint returns HTTP 503. These are live in-memory supervisor counters and a SQLite snapshot, not a distributed monitoring service. The API does not start or control the supervisor. Protect the API with HTTPS, keep bearer credentials server-side, and avoid exposing raw exception text or sensitive task content in monitoring data.
+
+
+## Multi-actor credential identity foundation
+
+`src.auth.identity.TokenAuthenticator` can map multiple high-entropy bearer credentials to server-defined `Actor` identities and roles. The WSGI API accepts this authenticator through its optional `token_authenticator` argument; when supplied, unknown credentials are rejected and approval decisions record the actor resolved from the credential rather than a caller-provided identity.
+
+This is only an authentication primitive for trusted server-side integration. It is not a browser login, cookie session, token-issuance or revocation service. **It does not yet isolate task, job, agent or approval reads/writes by tenant.** Existing task and queue stores remain shared across authenticated actors. Do not issue multiple user credentials for production access until tenant ownership checks and storage isolation are implemented. The legacy single-token mode remains available for existing deployments and tests.
