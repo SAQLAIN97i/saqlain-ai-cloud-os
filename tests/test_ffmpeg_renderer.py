@@ -164,7 +164,7 @@ class FFmpegRendererTests(unittest.TestCase):
                 result = renderer.render(
                     {"title": "Hindi", "scenes": [{
                         "narration": "Namaste dosto", "duration_seconds": 1.0,
-                        "asset_ids": [], "voice_profile": "asha", "language": "hi",
+                        "asset_ids": [], "voice_profile": "asha", "language": "hi-IN",
                         "speech_speed": 1.0, "delivery_style": "Warm documentary narration",
                     }]},
                     lambda _: b"", {"width": 720, "height": 1280, "fps": 24}, lambda: True,
