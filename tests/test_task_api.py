@@ -29,6 +29,7 @@ class TaskApiTests(unittest.TestCase):
         self.queue = SQLiteJobQueue(root / "jobs.sqlite3")
         self.outputs = RenderOutputStore(root / "render-outputs")
         self.video_projects = VideoProjectStore(root / "video-projects.json")
+        self.media_assets = MediaAssetStore(root / "media-assets")
         class IdleWorker:
             def run_once(self):
                 return None
@@ -36,7 +37,8 @@ class TaskApiTests(unittest.TestCase):
         self.app = create_app(self.store, "test-secret", self.approvals, self.agents,
                               authenticated_actor="human:saqlain", job_queue=self.queue,
                               worker_supervisor=self.supervisor,
-                              render_output_store=self.outputs, video_project_store=self.video_projects)
+                              render_output_store=self.outputs, video_project_store=self.video_projects,
+                              media_asset_store=self.media_assets)
 
     def tearDown(self):
         self.temp_dir.cleanup()
@@ -58,6 +60,130 @@ class TaskApiTests(unittest.TestCase):
         result = b"".join(self.app(environ, start_response))
         return captured, json.loads(result.decode())
 
+
+    def test_storyboard_api_rejects_media_asset_ids_from_other_owners(self):
+        raw = b"\\x89PNG\\r\\n\\x1a\\nimage"
+        owned = self.media_assets.save_base64(
+            "human:saqlain", "owned.png", "image/png", base64.b64encode(raw).decode(),
+        )
+        other = self.media_assets.save_base64(
+            "user:other", "private.png", "image/png", base64.b64encode(raw).decode(),
+        )
+        scenes = [{"narration": "", "visual_prompt": "Use uploaded image",
+                   "duration_seconds": 3, "asset_ids": [owned["id"]]}]
+        response, created = self.request("POST", "/video/projects", {
+            "title": "Owned asset", "aspect_ratio": "9:16", "scenes": scenes,
+        })
+        self.assertTrue(response["status"].startswith("201"))
+        project_id = created["project"]["id"]
+
+        other_app = create_app(
+            self.store, "other-secret", video_project_store=self.video_projects,
+            media_asset_store=self.media_assets, authenticated_actor="user:other",
+        )
+        payload = {"title": "Stolen reference", "aspect_ratio": "9:16", "scenes": [
+            {"narration": "", "visual_prompt": "Do not attach another owner's file",
+             "duration_seconds": 3, "asset_ids": [owned["id"]]}
+        ]}
+        body = json.dumps(payload).encode()
+        environ = {}
+        setup_testing_defaults(environ)
+        environ.update({
+            "REQUEST_METHOD": "POST", "PATH_INFO": "/video/projects",
+            "CONTENT_LENGTH": str(len(body)), "CONTENT_TYPE": "application/json",
+            "HTTP_AUTHORIZATION": "Bearer other-secret", "wsgi.input": io.BytesIO(body),
+        })
+        denied = {}
+        response_body = b"".join(other_app(environ, lambda status, headers: denied.update(status=status)))
+        self.assertTrue(denied["status"].startswith("404"))
+        self.assertEqual(json.loads(response_body.decode())["error"], "media_asset_not_found_or_not_owned")
+
+        invalid_scenes = [{"narration": "", "visual_prompt": "Other owner's asset",
+                           "duration_seconds": 3, "asset_ids": [other["id"]]}]
+        response, rejected = self.request("PUT", f"/video/projects/{project_id}", {
+            "title": "Owned asset", "aspect_ratio": "9:16", "scenes": invalid_scenes,
+        })
+        self.assertTrue(response["status"].startswith("404"))
+        self.assertEqual(rejected["error"], "media_asset_not_found_or_not_owned")
+
+    def test_media_asset_listing_returns_safe_owner_scoped_metadata(self):
+        asset = self.media_assets.save_base64(
+            "human:saqlain", "photo.png", "image/png",
+            base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\nimage").decode(),
+        )
+        self.media_assets.save_base64(
+            "user:other", "private.png", "image/png",
+            base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\nprivate").decode(),
+        )
+        response, body = self.request("GET", "/media/assets")
+        self.assertTrue(response["status"].startswith("200"))
+        self.assertEqual(len(body["assets"]), 1)
+        self.assertEqual(body["assets"][0]["id"], asset["id"])
+        self.assertNotIn("owner_id", body["assets"][0])
+        self.assertNotIn("content_base64", body["assets"][0])
+
+    def test_raw_streaming_media_upload_accepts_large_video_and_is_owner_scoped(self):
+        raw = b"\\x00\\x00\\x00\\x18ftypisom" + b"v" * 5_100_000
+        environ = {}
+        setup_testing_defaults(environ)
+        environ.update({
+            "REQUEST_METHOD": "POST", "PATH_INFO": "/media/assets",
+            "CONTENT_LENGTH": str(len(raw)), "CONTENT_TYPE": "video/mp4",
+            "HTTP_X_FILENAME": "long%20clip.mp4",
+            "HTTP_AUTHORIZATION": "Bearer test-secret",
+            "wsgi.input": io.BytesIO(raw),
+        })
+        captured = {}
+        body = b"".join(self.app(environ, lambda status, headers: captured.update(status=status)))
+        result = json.loads(body.decode())
+        self.assertTrue(captured["status"].startswith("201"))
+        self.assertGreater(result["asset"]["size_bytes"], 5_000_000)
+        self.assertEqual(result["asset"]["filename"], "long clip.mp4")
+        stored = self.media_assets.read_bytes("human:saqlain", result["asset"]["id"])
+        self.assertEqual(stored[1], raw)
+        self.assertIsNone(self.media_assets.read_bytes("user:other", result["asset"]["id"]))
+
+    def test_raw_streaming_media_upload_requires_auth_and_can_use_configured_limit(self):
+        raw = b"\\x89PNG\\r\\n\\x1a\\n" + b"x" * 128
+        denied = {}
+        environ = {}
+        setup_testing_defaults(environ)
+        environ.update({
+            "REQUEST_METHOD": "POST", "PATH_INFO": "/media/assets",
+            "CONTENT_LENGTH": str(len(raw)), "CONTENT_TYPE": "image/png",
+            "HTTP_X_FILENAME": "photo.png", "HTTP_AUTHORIZATION": "",
+            "wsgi.input": io.BytesIO(raw),
+        })
+        response = b"".join(self.app(environ, lambda status, headers: denied.update(status=status)))
+        self.assertTrue(denied["status"].startswith("401"))
+        self.assertEqual(json.loads(response.decode())["error"], "unauthorized")
+
+        limited_app = create_app(
+            self.store, "limit-secret", media_asset_store=self.media_assets,
+            authenticated_actor="human:saqlain", media_asset_max_bytes=64,
+        )
+        limited = {}
+        environ["HTTP_AUTHORIZATION"] = "Bearer limit-secret"
+        environ["wsgi.input"] = io.BytesIO(raw)
+        response = b"".join(limited_app(environ, lambda status, headers: limited.update(status=status)))
+        self.assertTrue(limited["status"].startswith("413"))
+        self.assertEqual(json.loads(response.decode())["error"], "media_upload_too_large")
+
+    def test_raw_streaming_media_upload_rejects_truncated_body(self):
+        raw = b"\\x89PNG\\r\\n\\x1a\\n" + b"x" * 64
+        environ = {}
+        setup_testing_defaults(environ)
+        environ.update({
+            "REQUEST_METHOD": "POST", "PATH_INFO": "/media/assets",
+            "CONTENT_LENGTH": str(len(raw)), "CONTENT_TYPE": "image/png",
+            "HTTP_X_FILENAME": "short.png", "HTTP_AUTHORIZATION": "Bearer test-secret",
+            "wsgi.input": io.BytesIO(raw[:12]),
+        })
+        captured = {}
+        body = b"".join(self.app(environ, lambda status, headers: captured.update(status=status)))
+        self.assertTrue(captured["status"].startswith("400"))
+        self.assertEqual(json.loads(body.decode())["error"], "invalid_media_upload")
+        self.assertEqual(self.media_assets.list_assets("human:saqlain"), [])
 
     def test_voicebox_voice_discovery_endpoints_are_authenticated_and_injected(self):
         class FakeVoicebox:
