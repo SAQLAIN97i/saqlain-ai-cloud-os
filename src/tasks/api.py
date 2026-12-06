@@ -96,7 +96,7 @@ def create_app(
 
         if method == "GET" and path == "/tasks":
             try:
-                return respond(start_response, "200 OK", {"ok": True, "tasks": store.list_tasks()})
+                return respond(start_response, "200 OK", {"ok": True, "tasks": store.list_tasks(owner_id=actor_id)})
             except RuntimeError:
                 return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "task_store_unavailable"})
 
@@ -105,7 +105,7 @@ def create_app(
             if error:
                 return respond(start_response, error[0], {"ok": False, "error": error[1]})
             try:
-                task = store.create_task(payload.get("title"), payload.get("description", ""))
+                task = store.create_task(payload.get("title"), payload.get("description", ""), owner_id=actor_id)
             except ValueError as exc:
                 return respond(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
             except RuntimeError:
@@ -120,7 +120,7 @@ def create_app(
             if job_queue is None or agent_registry is None:
                 return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "job_queue_unavailable"})
             try:
-                task = store.get_task(task_id)
+                task = store.get_task(task_id, owner_id=actor_id)
                 if task is None:
                     return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
                 if task.get("status") != "queued":
@@ -186,7 +186,7 @@ def create_app(
                     return respond(start_response, "404 Not Found", {"ok": False, "error": "agent_not_found"})
                 if agent.get("state") not in {"configured", "online"}:
                     return respond(start_response, "409 Conflict", {"ok": False, "error": "agent_not_ready"})
-                task = store.assign_agent(task_id, agent_id)
+                task = store.assign_agent(task_id, agent_id, owner_id=actor_id)
             except ValueError as exc:
                 return respond(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
             except RuntimeError:
@@ -214,7 +214,7 @@ def create_app(
                 if error:
                     return respond(start_response, error[0], {"ok": False, "error": error[1]})
                 try:
-                    task = store.update_status(task_id, payload.get("status"))
+                    task = store.update_status(task_id, payload.get("status"), owner_id=actor_id)
                 except ValueError as exc:
                     return respond(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
                 except RuntimeError:
