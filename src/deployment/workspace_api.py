@@ -27,6 +27,8 @@ from src.tasks.store import TaskStore
 from src.video.assets import MediaAssetStore
 from src.video.outputs import RenderOutputStore
 from src.video.projects import VideoProjectStore
+from src.mausbot.control import MausBotCoordinator, MausBotRegistry
+from src.mausbot.http import MausBotHTTPAPI
 
 
 def _root(env: Mapping[str, str]) -> Path:
@@ -92,8 +94,10 @@ def build_application(environ: Mapping[str, str] | None = None) -> Callable:
     voices = VoiceLibraryStore(_data_path(env, "VOICE_LIBRARY_PATH", "voice-library.json", root), assets)
     perception = PerceptionService(assets, build_local_provider_router(env))
     outputs = RenderOutputStore(_data_path(env, "RENDER_OUTPUTS_ROOT", "render-outputs", root))
+    mausbot_registry = MausBotRegistry(_data_path(env, "MAUSBOT_REGISTRY_PATH", "mausbot-registry.json", root))
+    mausbot_coordinator = MausBotCoordinator(mausbot_registry)
 
-    return create_app(
+    workspace_app = create_app(
         tasks,
         api_token,
         approval_store=approvals,
@@ -106,6 +110,10 @@ def build_application(environ: Mapping[str, str] | None = None) -> Callable:
         media_asset_store=assets,
         voice_library_store=voices,
         perception_service=perception,
+    )
+    return MausBotHTTPAPI(
+        workspace_app, mausbot_registry, mausbot_coordinator,
+        api_token, default_actor, token_authenticator=authenticator,
     )
 
 
