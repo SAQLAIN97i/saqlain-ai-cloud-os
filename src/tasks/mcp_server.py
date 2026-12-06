@@ -66,7 +66,7 @@ def _path(env_name: str, default_name: str) -> str:
         if not path.is_absolute():
             raise ValueError(f"{env_name} must be an absolute path.")
         return str(path)
-    root = Path(os.environ.get("SAQLAIN_DATA_DIR", str(_REPO_ROOT / "data"))).expanduser()
+    root = Path(os.environ.get("SAQLAIN_DATA_DIR", "/var/lib/saqlain-ai-cloud-os")).expanduser()
     if not root.is_absolute():
         raise ValueError("SAQLAIN_DATA_DIR must be an absolute path.")
     return str(root / default_name)
@@ -102,9 +102,6 @@ def _video_projects() -> VideoProjectStore:
 
 def _media_assets() -> MediaAssetStore:
     return MediaAssetStore(_path("MEDIA_ASSETS_ROOT", "media-assets"))
-
-def _voice_library() -> VoiceLibraryStore:
-    return VoiceLibraryStore(_path("VOICE_LIBRARY_PATH", "voice-library.json"), _media_assets())
 
 def _voice_library() -> VoiceLibraryStore:
     return VoiceLibraryStore(_path("VOICE_LIBRARY_PATH", "voice-library.json"), _media_assets())
