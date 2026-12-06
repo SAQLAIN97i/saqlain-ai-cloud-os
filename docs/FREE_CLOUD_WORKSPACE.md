@@ -1,0 +1,81 @@
+# Run MausBot in a free cloud workspace (no personal server)
+
+This is the supported **development / on-demand** deployment path for an owner who does not have a VPS or personal server. It runs the MausBot API inside one GitHub Codespace, with the Telegram webhook service and unified agent worker started alongside it when their required secrets and reviewed agent runtimes are configured. Your Android phone is only the browser/remote-control device; the code and worker processes execute in the cloud workspace.
+
+## What this does and does not provide
+
+- No VPS purchase, SSH server administration or local PC is required.
+- The Codespace is a remote Linux VM, not a permanent server.
+- On a personal GitHub Free account, GitHub currently includes 120 Codespaces core-hours and 15 GB-month storage per month. On a 2-core machine, 120 core-hours is up to 60 active hours. Usage is limited and resets monthly.
+- Codespaces stop after an idle timeout (30 minutes by default). A stopped Codespace cannot receive Telegram webhooks or execute background jobs.
+- Do not add a payment method or spending limit if you want a hard no-charge boundary; GitHub blocks additional usage after included quota is exhausted.
+- This is suitable for development, testing and on-demand sessions, **not a 24/7 always-on bot**.
+- A free Codespace does not include a GPU. Large local models, high-quality image/video generation and heavy rendering are not realistic there.
+- The agent adapters are included in MausBot, but their upstream CLIs/services and model providers must be installed/configured and individually tested. This setup does not falsely mark uninstalled agents as connected.
+
+Check your own remaining allowance in GitHub billing before creating a Codespace. GitHub's current quota and idle-timeout rules are documented in [Codespaces included usage](https://docs.github.com/en/codespaces/troubleshooting/troubleshooting-included-usage) and [Codespaces billing](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces).
+
+## Create the cloud workspace from Android
+
+1. Open the repository on GitHub while signed in to your personal account.
+2. Open **Code → Codespaces → Create codespace on main**.
+3. Select the smallest available machine (2 cores) to conserve included core-hours.
+4. Wait for the dev container to finish setup. It generates a private API token and webhook secret in the ignored .env file, then starts the MausBot API. The unified worker starts automatically only after at least one specialist is explicitly enabled.
+5. Open the **Ports** tab. Port 8000 is the authenticated MausBot API/web workspace. Keep it private.
+6. To use Telegram, create a Telegram bot with BotFather and obtain your numeric Telegram user ID. Add these as Codespaces repository or account secrets named TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_IDS, then rebuild/restart the Codespace. Never put tokens in Git commits, issue comments or chat messages.
+
+The generated API token is stored in .env inside the Codespace. Do not print it in logs or expose it to browser JavaScript. Use the existing authenticated API client/session flow.
+
+## Telegram webhook
+
+1. After Telegram is configured, make port 8001 public in the Codespaces **Ports** tab. Only do this for the webhook service; keep port 8000 private.
+2. Copy the HTTPS forwarded URL for port 8001.
+3. In the Codespace terminal, set DOMAIN to the forwarded hostname only (no scheme or path), then run:
+
+   ```bash
+   DOMAIN=YOUR-CODESPACES-HTTPS-HOST python -m src.telegram.register_webhook
+   ```
+
+4. Confirm the bot receives a private message and that only the configured numeric user ID is accepted.
+
+The forwarded hostname may change when a Codespace is recreated. Re-register the webhook whenever the public port URL changes. The webhook is unavailable while the Codespace is stopped.
+
+## Enable agents safely
+
+The unified worker runs alongside MausBot Core once a specialist is enabled. It cannot start usefully with an empty adapter list. The current worker image does not bundle third-party agent CLIs; install the chosen runtime in a reviewed derived worker image (configured with SAQLAIN_WORKER_IMAGE) before enabling it. Before enabling an adapter:
+
+1. Install its exact upstream CLI or start its service in the Codespace environment.
+2. Check the official installation and license terms, pin a release/version, and run its own health check.
+3. Configure only that agent's required MAUSBOT_* variables in the ignored .env.
+4. Enable one specialist at a time, then run an owner-bound approval and harmless end-to-end task.
+5. Keep agent credentials separate from Telegram/API credentials. Do not put secrets in task prompts.
+
+Hermes is the planned primary execution runtime. Its official Linux installer is documented at [Hermes installation](https://hermes-agent.nousresearch.com/docs/getting-started/installation). OpenCode, Aider, OpenHands and OpenClaw have separate upstream install and configuration steps; they are not silently installed or declared healthy by this base Codespace configuration.
+
+For production-grade per-agent isolation, use dedicated containers and mounts rather than treating a shared worker process as a kernel security boundary. See [worker security boundary](WORKER_SECURITY_BOUNDARY.md).
+
+## Start, stop and resume
+
+From the Codespace terminal:
+
+```bash
+docker compose --profile agent-worker ps
+docker compose --profile agent-worker logs --tail=100
+docker compose --profile agent-worker down
+bash .devcontainer/start.sh
+```
+
+Stopping the Codespace pauses all services. Persistent files inside the Codespace storage survive a normal stop/start, but deleting/rebuilding the Codespace deletes its local data unless you export/back it up first. Do not store the only copy of important creative work or private media there.
+
+## Completion gate
+
+The cloud workspace is considered operational only after all of the following pass in the live Codespace:
+
+- [ ] API health check passes with authentication.
+- [ ] Unified worker starts and reports a heartbeat.
+- [ ] One real specialist CLI/service is installed and reports ready.
+- [ ] A task is planned by MausBot, requires approval, is executed by the worker and returns a durable result.
+- [ ] Telegram webhook is registered and owner allowlisting is verified (if Telegram is enabled).
+- [ ] Stop/restart preserves task state and the webhook is re-registered if its URL changed.
+
+This path is intentionally honest about the difference between a reproducible cloud development workspace and a continuously available production server.

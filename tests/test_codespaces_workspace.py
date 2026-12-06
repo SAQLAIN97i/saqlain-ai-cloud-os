@@ -1,0 +1,46 @@
+"""Static checks for the optional GitHub Codespaces runtime profile."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class CodespacesWorkspaceTests(unittest.TestCase):
+    def test_devcontainer_config_is_valid_and_forwards_expected_ports(self):
+        config = json.loads((ROOT / ".devcontainer" / "devcontainer.json").read_text())
+        self.assertIn("ghcr.io/devcontainers/features/docker-in-docker:4", config["features"])
+        self.assertIn("ghcr.io/devcontainers/features/python:1", config["features"])
+        self.assertEqual(config["forwardPorts"], [8000, 8001])
+        self.assertEqual(config["portsAttributes"]["8000"]["visibility"], "private")
+        self.assertEqual(config["portsAttributes"]["8001"]["visibility"], "private")
+
+    def test_startup_runs_core_and_unified_worker_together(self):
+        script = (ROOT / ".devcontainer" / "start.sh").read_text()
+        self.assertIn("docker compose up -d --build api", script)
+        self.assertIn("docker compose --profile agent-worker up -d --build agent-worker", script)
+        self.assertIn("OPENCODE|HERMES|AIDER|OPENCLAW|OPENHANDS|MCP_AGENT", script)
+        self.assertIn("docker compose up -d telegram", script)
+        self.assertIn("TELEGRAM_ALLOWED_USER_IDS", script)
+
+    def test_setup_generates_local_secrets_without_printing_them(self):
+        script = (ROOT / ".devcontainer" / "setup.sh").read_text()
+        self.assertIn("secrets.token_urlsafe", script)
+        self.assertIn('path.chmod(0o600)', script)
+        self.assertNotIn("print(api_token)", script)
+        self.assertNotIn("print(webhook_secret)", script)
+
+    def test_docs_disclose_ephemeral_quota_and_agent_gates(self):
+        docs = (ROOT / "docs" / "FREE_CLOUD_WORKSPACE.md").read_text()
+        self.assertIn("not a permanent server", docs)
+        self.assertIn("not a 24/7 always-on bot", docs)
+        self.assertIn("120 Codespaces core-hours", docs)
+        self.assertIn("cannot start usefully with an empty adapter list", docs)
+        self.assertIn("current worker image does not bundle third-party agent CLIs", docs)
+
+
+if __name__ == "__main__":
+    unittest.main()

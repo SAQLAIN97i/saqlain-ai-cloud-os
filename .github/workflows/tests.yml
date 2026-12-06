@@ -20,11 +20,24 @@ jobs:
         run: python -m pip install -r requirements-mcp.txt
       - name: Check dashboard JavaScript syntax
         run: node --check web/app.js
+      - name: Validate Codespaces configuration and scripts
+        run: |
+          python -m json.tool .devcontainer/devcontainer.json >/dev/null
+          bash -n .devcontainer/setup.sh
+          bash -n .devcontainer/start.sh
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Validate Docker Compose configuration
         run: |
           cp .env.example .env
+          bash .devcontainer/setup.sh
+          python - <<'PY'
+          from pathlib import Path
+          values = dict(line.split('=', 1) for line in Path('.env').read_text().splitlines() if line and not line.startswith('#') and '=' in line)
+          assert len(values['SAQLAIN_API_TOKEN']) >= 40
+          assert len(values['TELEGRAM_WEBHOOK_SECRET']) >= 32
+          assert values['SAQLAIN_ACTOR_ID'] == 'user:owner'
+          PY
           docker compose config --quiet
       - name: Build deployment image
         run: docker build --tag saqlain-ai-cloud-os:ci .
