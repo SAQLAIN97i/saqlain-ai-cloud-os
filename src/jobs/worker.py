@@ -87,6 +87,7 @@ class Worker:
             finished = self.queue.finish(
                 job["id"], self.worker_id, False, "agent_adapter_unavailable"
             )
+            self._sync_task(finished)
             return {"job": finished, "result": None}
 
         def heartbeat() -> bool:
