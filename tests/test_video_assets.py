@@ -118,6 +118,38 @@ class MediaAssetStoreTests(unittest.TestCase):
         rows = self.store.list_assets("user:alice", limit=10)
         self.assertEqual({row["filename"] for row in rows}, {"first.png", "second.png"})
 
+    def test_materialize_copies_large_owned_asset_with_bounded_memory(self):
+        raw = b"\\x89PNG\\r\\n\\x1a\\n" + b"x" * 5_000_100
+        record = self.store.save_stream(
+            "user:alice", "large.png", "image/png", io.BytesIO(raw),
+            content_length=len(raw),
+        )
+        with tempfile.TemporaryDirectory() as workspace:
+            materialized = self.store.materialize_to_directory(
+                "user:alice", record["id"], workspace,
+            )
+            self.assertIsNotNone(materialized)
+            metadata, path = materialized
+            self.assertEqual(metadata["id"], record["id"])
+            self.assertEqual(path.name, record["id"] + ".png")
+            self.assertEqual(path.stat().st_size, len(raw))
+            self.assertEqual(path.read_bytes(), raw)
+            self.assertIsNone(self.store.materialize_to_directory(
+                "user:bob", record["id"], workspace,
+            ))
+
+    def test_materialize_rejects_corrupt_source_and_cleans_destination(self):
+        record = self.store.save_base64(
+            "user:alice", "scene.png", "image/png",
+            base64.b64encode(self.png).decode(),
+        )
+        source = self.store._asset_path("user:alice", record["id"], ".png")
+        source.write_bytes(self.png + b"tampered")
+        with tempfile.TemporaryDirectory() as workspace:
+            with self.assertRaisesRegex(RuntimeError, "integrity"):
+                self.store.materialize_to_directory("user:alice", record["id"], workspace)
+            self.assertEqual(list(Path(workspace).iterdir()), [])
+
     def test_invalid_index_is_not_overwritten(self):
         self.store.root.mkdir(parents=True, exist_ok=True)
         self.store.index_path.write_text("invalid", encoding="utf-8")
