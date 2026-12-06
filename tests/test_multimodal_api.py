@@ -74,6 +74,9 @@ class MultimodalApiTests(unittest.TestCase):
         self.assertTrue(status.startswith("200"))
         self.assertEqual(providers["providers"][0]["runtime_status"], "configured_not_probed")
         asset_id = self.upload("photo.png", "image/png", b"\x89PNG\r\n\x1a\nimage")
+        status, assets = self.request("GET", "/multimodal/assets")
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual(assets["assets"][0]["id"], asset_id)
         status, result = self.request("POST", "/multimodal/analyze", {
             "kind": "image", "asset_id": asset_id, "prompt": "Describe this image",
         })
