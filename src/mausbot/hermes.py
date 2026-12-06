@@ -16,9 +16,6 @@ _ENV_NAME = re.compile(r"^[A-Z_][A-Z0-9_]{0,63}$")
 _TOOLSET = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")
 _DEFAULT_ENV = (
     "PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "HERMES_HOME",
-    "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY",
-    "OPENROUTER_API_KEY", "DEEPSEEK_API_KEY", "GROQ_API_KEY",
-    "TOGETHER_API_KEY", "HF_TOKEN",
 )
 
 
