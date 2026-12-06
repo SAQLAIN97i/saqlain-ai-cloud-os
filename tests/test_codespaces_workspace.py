@@ -25,7 +25,8 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertIn("docker compose --profile local-model up -d llama", script)
         self.assertIn("SAQLAIN_LOCAL_MODEL_ENABLED", script)
         self.assertIn("MAUSBOT_HERMES_ENABLED", script)
-        self.assertIn("OPENCODE|AIDER|OPENCLAW|OPENHANDS|MCP_AGENT", script)
+        self.assertIn("OPENCODE|AIDER|OPENHANDS|MCP_AGENT", script)
+        self.assertIn("MAUSBOT_OPENCLAW_ENABLED", script)
         self.assertIn("docker compose up -d telegram", script)
         self.assertIn("TELEGRAM_ALLOWED_USER_IDS", script)
 
@@ -44,7 +45,11 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertIn("not a 24/7 always-on bot", docs)
         self.assertIn("120 Codespaces core-hours", docs)
         self.assertIn("Qwen3-4B", docs)
-        self.assertIn("Other agent CLIs (OpenCode, Aider, OpenHands and OpenClaw) are not bundled", docs)
+        self.assertIn("OpenClaw Gateway", docs)
+        worker_script = (ROOT / "scripts" / "start-agent-worker.sh").read_text()
+        self.assertIn("openclaw gateway --port 18789", worker_script)
+        self.assertIn("gateway.bind loopback", worker_script)
+        self.assertIn("Other agent CLIs (OpenCode, Aider and OpenHands) are not bundled", docs)
 
 
 if __name__ == "__main__":
