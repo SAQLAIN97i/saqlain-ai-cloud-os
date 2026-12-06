@@ -27,7 +27,7 @@ class LocalAdapterTests(unittest.TestCase):
         request = PerceptionRequest("owner:a", "Read the sign", frozenset({Capability.VISION}),
                                     (MediaPart("image/png", b"pngbytes"),), "image")
         payload = {"choices": [{"message": {"content": "A stop sign."}}]}
-        with patch("src.multimodal.providers.openai_compatible.urlopen", return_value=FakeResponse(json.dumps(payload).encode())) as mocked:
+        with patch("src.multimodal.providers.openai_compatible._open_local", return_value=FakeResponse(json.dumps(payload).encode())) as mocked:
             result = provider.analyze(request)
         self.assertEqual(result.text, "A stop sign.")
         sent = json.loads(mocked.call_args.args[0].data.decode())
@@ -39,7 +39,7 @@ class LocalAdapterTests(unittest.TestCase):
         provider = OpenAICompatibleASRProvider("qwen3-asr-0.6b")
         request = PerceptionRequest("owner:a", "Transcribe Hindi speech", frozenset({Capability.SPEECH_TO_TEXT}),
                                     (MediaPart("audio/wav", b"RIFF....WAVE"),), "audio")
-        with patch("src.multimodal.providers.openai_compatible.urlopen", return_value=FakeResponse(b'{"text":"Namaste"}')) as mocked:
+        with patch("src.multimodal.providers.openai_compatible._open_local", return_value=FakeResponse(b'{"text":"Namaste"}')) as mocked:
             result = provider.analyze(request)
         self.assertEqual(result.transcript, "Namaste")
         req = mocked.call_args.args[0]
@@ -55,7 +55,7 @@ class LocalAdapterTests(unittest.TestCase):
                                       base64.b64encode(b"RIFF....WAVE").decode())
             provider = OpenAICompatibleASRProvider("qwen3-asr-0.6b")
             service = PerceptionService(store, ProviderRouter([ProviderRegistration(provider)]))
-            with patch("src.multimodal.providers.openai_compatible.urlopen",
+            with patch("src.multimodal.providers.openai_compatible._open_local",
                        return_value=FakeResponse(b'{"text":"Namaste"}')):
                 result = service.analyze_audio("owner:a", asset["id"], "Transcribe", transcribe=True)
             self.assertEqual(result.transcript, "Namaste")
@@ -69,7 +69,7 @@ class LocalAdapterTests(unittest.TestCase):
             (MediaPart("video/mp4", b"fake-mp4"),), "video",
         )
         payload = {"choices": [{"message": {"content": "A person walks across the room."}}]}
-        with patch("src.multimodal.providers.openai_compatible.urlopen",
+        with patch("src.multimodal.providers.openai_compatible._open_local",
                    return_value=FakeResponse(json.dumps(payload).encode())) as mocked:
             result = provider.analyze(request)
         self.assertIn("walks", result.text)
@@ -80,7 +80,7 @@ class LocalAdapterTests(unittest.TestCase):
         self.assertTrue(sent["messages"][0]["content"][0]["video_url"]["url"].startswith("data:video/mp4;base64,"))
 
     def test_remote_endpoint_rejected_by_default(self):
-        for url in ("https://example.com/v1", "http://192.168.1.10:8000/v1", "http://evil.example:8000/v1"):
+        for url in ("https://example.com/v1", "http://192.168.1.10:8000/v1", "http://evil.example:8000/v1", "http://localhost:8000/v1"):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 OpenAICompatibleVisionProvider("model", base_url=url)
 
