@@ -40,7 +40,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Authenticated worker health and queue summary API with redacted recent-job metadata.
 - Persistent specialist-agent registry and approval-request lifecycle stores.
 - Responsive web workspace with server-backed task CRUD integration and a polling cloud-runtime monitor panel (secure backend session/proxy still required).
-- Controlled browser controller and MCP tools for HTTPS navigation, bounded page reading, selector-based click/fill, and fail-closed behavior until a trusted browser runtime is injected.
+- Controlled browser controller and MCP tools for HTTPS navigation, bounded page reading, selector-based click/fill, and fail-closed behavior until a trusted browser runtime is injected.\n- Coding workspace foundation with bounded source inspection, path/symlink restrictions and review-only unified-diff proposals; no file writes or code execution.
 - Automated unit tests through GitHub Actions.
 
 ## Planned milestones
@@ -63,7 +63,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Scope MCP task, agent, approval and job tools to a server-configured tenant identity (separate process per tenant required)\n- [x] Add owner-scoped persistent workspace memory store and MCP tools (explicit notes; substring search)
 - [x] Add managed text-file storage with per-owner metadata, opaque IDs and safe MCP access
 - [x] Add browser policy/controller and MCP adapter contract (live browser runtime still pending)
-- [ ] Add coding tools
+- [x] Add read-only coding inspection and review-only diff proposal MCP tools (apply/execute integration pending)
 - [ ] Add video workflow integration
 - [ ] Connect Telegram bot to a deployed backend
 - [ ] Evaluate Telegram Serverless deployment compatibility
