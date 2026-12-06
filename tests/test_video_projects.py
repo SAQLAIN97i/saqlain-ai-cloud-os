@@ -67,6 +67,18 @@ class VideoProjectStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.create("user:alice", "Bad language", "9:16", [{"language": "not a tag"}])
 
+
+    def test_update_persists_scene_voice_selection_and_is_owner_scoped(self):
+        project = self.store.create("user:alice", "Voice edit", "9:16", self.scenes)
+        scenes = [{"narration": "Line", "voice_profile": "Hero", "language": "hi-IN",
+                   "speech_speed": 1.2, "delivery_style": "Excited"}]
+        updated = self.store.update("user:alice", project["id"], "Voice edit", "9:16", scenes)
+        self.assertEqual(updated["scenes"][0]["voice_profile"], "Hero")
+        self.assertEqual(updated["scenes"][0]["speech_speed"], 1.2)
+        self.assertIsNone(self.store.update("user:bob", project["id"], "No access", "9:16", scenes))
+        reopened = VideoProjectStore(self.store.path)
+        self.assertEqual(reopened.get("user:alice", project["id"])["scenes"][0]["voice_profile"], "Hero")
+
     def test_invalid_store_is_not_overwritten(self):
         self.store.path.write_text("not json", encoding="utf-8")
         with self.assertRaises(RuntimeError):
