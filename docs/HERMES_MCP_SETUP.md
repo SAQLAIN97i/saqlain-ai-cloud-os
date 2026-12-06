@@ -71,6 +71,8 @@ Add this under `mcp_servers` in `~/.hermes/config.yaml`. Replace the path with t
             - get_workspace_task
             - create_workspace_task
             - update_workspace_task_status
+            - enqueue_assigned_workspace_task
+            - list_workspace_jobs
             - list_workspace_agents
             - create_approval_request
             - list_pending_approval_requests
@@ -91,6 +93,17 @@ Add this under `mcp_servers` in `~/.hermes/config.yaml`. Replace the path with t
             - create_video_project
             - list_video_projects
             - get_video_project
+            - queue_video_render
+            - list_render_outputs
+            - list_multimodal_providers
+            - analyze_image_asset
+            - transcribe_audio_asset
+            - understand_audio_asset
+            - analyze_video_asset
+            - upload_media_asset
+            - list_media_assets
+            - read_media_asset
+            - delete_media_asset
           resources: false
           prompts: false
 
