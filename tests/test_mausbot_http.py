@@ -89,6 +89,32 @@ class MausBotHTTPAPITests(unittest.TestCase):
         self.assertTrue(result["plan"]["approval_required"])
         self.assertIn("Plan only", result["note"])
 
+    def test_chat_endpoint_routes_to_registered_local_model(self):
+        class FakeModel:
+            def complete(self, messages, **kwargs):
+                return {"text": "Hello from the local model", "model": "test-model"}
+
+        self.registry.register_model(
+            "qwen-local", "vllm", "Qwen/Qwen3-8B", ["general"],
+            owner_id="user:alice", endpoint="http://127.0.0.1:8000/v1",
+        )
+        self.app.coordinator.model_adapters["qwen-local"] = FakeModel()
+        status, result = self.request("POST", "/mausbot/chat", payload={
+            "messages": [{"role": "user", "content": "Hello"}],
+            "required_capabilities": ["general"],
+        })
+        self.assertEqual(status, "200 OK")
+        self.assertEqual(result["result"]["model_id"], "qwen-local")
+        self.assertEqual(result["result"]["text"], "Hello from the local model")
+
+    def test_chat_endpoint_rejects_non_boolean_remote_consent(self):
+        status, result = self.request("POST", "/mausbot/chat", payload={
+            "messages": [{"role": "user", "content": "Hello"}],
+            "required_capabilities": ["general"], "allow_remote": "false",
+        })
+        self.assertEqual(status, "400 Bad Request")
+        self.assertEqual(result["error"], "invalid_request")
+
     def test_unauthorized_and_oversized_requests_rejected(self):
         raw = b'{}'
         env = {"REQUEST_METHOD": "GET", "PATH_INFO": "/mausbot/agents",

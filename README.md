@@ -58,7 +58,8 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Hermes MCP tools for listing configured models and analysing owned image, audio and uploaded-video assets; local model services remain opt-in.
 - Persistent owner-scoped voice library with reference-audio cloning profiles, Hermes tools to create/list/delete voices, storyboard voice assignment, and dashboard upload/list/delete controls. No model weights or inference server are bundled.
 - MausBot control engine with persistent owner-scoped agent/model registries, capability routing, local-first model selection, explicit remote-data consent and approval-aware plans.
-- Authenticated MausBot catalog, registry and dry-run planning endpoints.
+- Authenticated MausBot catalog, registry and dry-run planning endpoints, plus local OpenAI-compatible chat routing through registered model endpoints.
+- A generic OpenAI-compatible local chat adapter for Ollama, vLLM, LM Studio, llama.cpp and other compatible model servers.
 - A loopback-only OpenCode HTTP adapter and dedicated lease-aware worker factory with fixed trusted workspace configuration, an explicit local-model provider allowlist and one-time owner-bound approval consumption before each queued coding task.
 - Integration catalog metadata for OpenCode, OpenHands, Aider, Cline, Continue, Hermes, OpenClaw and multiple model families; catalog entries are not installed integrations.
 - Automated unit tests through GitHub Actions.
