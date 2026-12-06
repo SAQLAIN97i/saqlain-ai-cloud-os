@@ -37,7 +37,7 @@ The forwarded hostname may change when a Codespace is recreated. Re-register the
 
 ## Enable agents safely
 
-The Codespaces worker image installs Hermes CLI and OpenClaw Gateway and routes both to the local Qwen3-4B server without a hosted model API key. The OpenClaw Gateway binds only to loopback inside the worker container; its generated token is passed only to that worker. Other agent CLIs (OpenCode, Aider and OpenHands) are not bundled; keep them disabled until their runtimes and isolated services are installed. Before enabling another adapter:
+The Codespaces worker image installs OpenCode v2, Hermes CLI and OpenClaw Gateway and routes all three to the local Qwen3-4B server without a hosted model API key. The OpenCode server and OpenClaw Gateway bind only to loopback inside the worker container; their generated passwords/tokens are passed only to that worker. Other agent CLIs (Aider and OpenHands) are not bundled; keep them disabled until their runtimes and isolated services are installed. Before enabling another adapter:
 
 1. Install its exact upstream CLI or start its service in the Codespace environment.
 2. Check the official installation and license terms, pin a release/version, and run its own health check.
@@ -45,7 +45,7 @@ The Codespaces worker image installs Hermes CLI and OpenClaw Gateway and routes 
 4. Enable one specialist at a time, then run an owner-bound approval and harmless end-to-end task.
 5. Keep agent credentials separate from Telegram/API credentials. Do not put secrets in task prompts.
 
-Hermes is installed in the Codespaces worker image using the [official non-interactive installer](https://hermes-agent.nousresearch.com/docs/getting-started/installation), with computer-use omitted in the headless workspace. OpenClaw is installed at a pinned release and its [Gateway](https://docs.openclaw.ai/gateway) exposes only its loopback OpenAI-compatible endpoint to the MausBot worker. The local model is [Qwen3-4B-GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF), Apache-2.0, served by [llama.cpp](https://github.com/ggml-org/llama.cpp). OpenCode, Aider and OpenHands still require separate upstream runtime images and configuration.
+Hermes is installed in the Codespaces worker image using the [official non-interactive installer](https://hermes-agent.nousresearch.com/docs/getting-started/installation), with computer-use omitted in the headless workspace. OpenClaw is installed at a pinned release and its [Gateway](https://docs.openclaw.ai/gateway) exposes only its loopback OpenAI-compatible endpoint to the MausBot worker. OpenCode v2 is installed at a pinned release and its password-protected API server is also loopback-only. The local model is [Qwen3-4B-GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF), Apache-2.0, served by [llama.cpp](https://github.com/ggml-org/llama.cpp). Aider and OpenHands still require separate upstream runtime images and configuration.
 
 For production-grade per-agent isolation, use dedicated containers and mounts rather than treating a shared worker process as a kernel security boundary. See [worker security boundary](WORKER_SECURITY_BOUNDARY.md).
 
@@ -68,7 +68,7 @@ The cloud workspace is considered operational only after all of the following pa
 
 - [ ] API health check passes with authentication.
 - [ ] Unified worker starts and reports a heartbeat.
-- [ ] Hermes and OpenClaw each complete an approved task against the local Qwen3 model and return durable results.
+- [ ] OpenCode, Hermes and OpenClaw each complete an approved task against the local Qwen3 model and return durable results.
 - [ ] A task is planned by MausBot, requires approval, is executed by the worker and returns a durable result.
 - [ ] Telegram webhook is registered and owner allowlisting is verified (if Telegram is enabled).
 - [ ] Stop/restart preserves task state and the webhook is re-registered if its URL changed.
