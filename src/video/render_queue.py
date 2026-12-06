@@ -1,6 +1,7 @@
 """Queue integration for owner-scoped storyboard rendering."""
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Callable
 
 from src.jobs.sqlite_queue import SQLiteJobQueue
@@ -61,14 +62,22 @@ class QueuedVideoRenderAdapter:
         result = execute_render(
             self.renderer, project, read_asset, budget, heartbeat
         )
-        raw = result.get("output_bytes_data")
         mime_type = result.get("mime_type")
         filename = result.get("filename", f"{project_id}.mp4")
-        if not isinstance(raw, bytes):
-            raise ValueError("Renderer must return output_bytes_data as bytes.")
-        if result.get("output_bytes") != len(raw):
-            raise ValueError("Renderer output byte count does not match its data.")
-        record = self.outputs.save(
-            owner_id, project_id, filename, mime_type, raw,
-        )
+        output_path = result.get("output_path")
+        if output_path is not None:
+            path = Path(output_path)
+            try:
+                if not path.is_file() or path.stat().st_size != result.get("output_bytes"):
+                    raise ValueError("Renderer output file size does not match its metadata.")
+                record = self.outputs.save_file(owner_id, project_id, filename, mime_type, path)
+            finally:
+                path.unlink(missing_ok=True)
+        else:
+            raw = result.get("output_bytes_data")
+            if not isinstance(raw, bytes):
+                raise ValueError("Renderer must return output_path or output_bytes_data.")
+            if result.get("output_bytes") != len(raw):
+                raise ValueError("Renderer output byte count does not match its data.")
+            record = self.outputs.save(owner_id, project_id, filename, mime_type, raw)
         return {"output": record}
