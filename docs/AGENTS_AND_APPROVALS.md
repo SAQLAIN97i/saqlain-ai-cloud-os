@@ -160,3 +160,15 @@ finally:
 The health snapshot reports poll count, jobs seen, completed jobs, requeued/failed jobs, worker exceptions, last poll time and last observed job status. Exception messages are not placed in health data. Worker exceptions are counted and the loop continues after the configured idle wait.
 
 **Operational boundary:** this is an in-process loop, not a process manager. It does not daemonize, restart a crashed Python process, enforce CPU/memory limits, terminate an active adapter on shutdown, or provide a network health endpoint. Graceful stop takes effect between worker calls; an adapter must cooperate with its own cancellation and heartbeat contract. Run it only inside a trusted host process with persistent storage.
+
+
+## Authenticated worker and queue monitoring API
+
+When configured with a `job_queue` and `worker_supervisor`, the workspace WSGI API exposes:
+
+- `GET /worker/health` — current in-process supervisor state and counters.
+- `GET /jobs/summary` — queue totals by status and recent job metadata.
+
+Both endpoints inherit the API's bearer-token authentication. Queue monitoring deliberately omits job payloads and lease-owner details so prompts and worker ownership data are not exposed through the dashboard API. Recent job records include identifiers, agent/task IDs, status, attempt counts, bounded error labels and timestamps.
+
+If the corresponding dependency is not configured, the endpoint returns HTTP 503. These are live in-memory supervisor counters and a SQLite snapshot, not a distributed monitoring service. The API does not start or control the supervisor. Protect the API with HTTPS, keep bearer credentials server-side, and avoid exposing raw exception text or sensitive task content in monitoring data.
