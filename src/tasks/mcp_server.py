@@ -94,7 +94,7 @@ def update_workspace_task_status(task_id: str, status: str) -> str:
              annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=True, open_world_hint=False))
 def enqueue_assigned_workspace_task(task_id: str) -> str:
     """Queue an assigned task for a worker; this does not execute the task."""
-    task = _store().get_task(task_id)
+    task = _store().get_task(task_id, owner_id=_actor_id())
     if task is None:
         return json.dumps({"error": "task_not_found"})
     if task.get("status") != "queued":
@@ -124,7 +124,7 @@ def list_workspace_jobs(status: str = "", limit: int = 100) -> str:
              annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
 def list_workspace_agents() -> str:
     """List agent metadata and recorded states; no live health probe is performed."""
-    return json.dumps({"agents": _agents().list_agents()}, ensure_ascii=False)
+    return json.dumps({"agents": _agents().list_agents(owner_id=_actor_id())}, ensure_ascii=False)
 
 
 @server.tool(title="Create approval request",
