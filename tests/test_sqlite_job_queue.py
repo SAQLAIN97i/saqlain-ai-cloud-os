@@ -81,6 +81,20 @@ class SQLiteJobQueueTests(unittest.TestCase):
         claimed = [item for item in results if item is not None]
         self.assertEqual(len(claimed), 1)
 
+
+    def test_claim_filters_by_injected_agent_ids(self):
+        coding = self.queue.enqueue("task-coding", "coding", {"x": 1})
+        research = self.queue.enqueue("task-research", "research", {"x": 2})
+        claimed = self.queue.claim_next("research-worker", 30, agent_ids={"research"})
+        self.assertEqual(claimed["id"], research["id"])
+        self.assertEqual(self.queue.get(coding["id"])["status"], "queued")
+        self.assertEqual(self.queue.get(coding["id"])["attempts"], 0)
+
+    def test_empty_agent_filter_claims_nothing(self):
+        job = self.queue.enqueue("task-1", "research", {})
+        self.assertIsNone(self.queue.claim_next("worker", agent_ids=set()))
+        self.assertEqual(self.queue.get(job["id"])["attempts"], 0)
+
     def test_cancel_only_queued_job(self):
         job = self.queue.enqueue("task-1", "research", {})
         cancelled = self.queue.cancel(job["id"])
