@@ -39,12 +39,12 @@ class MausBotTelegramHandler:
             text = text[:_MAX_TELEGRAM_TEXT - 20] + "\n[response truncated]"
         return {"chat_id": chat_id, "text": text}
 
-    def _dispatch(self, owner_id: str, prompt: str, capabilities: list[str]) -> str:
+    def _dispatch(self, owner_id: str, prompt: str, capabilities: list[str], requested_agent: str | None = None) -> str:
         if not prompt.strip() or len(prompt) > 4000:
             return "Task text must contain 1 to 4000 characters."
         try:
             plan = self.coordinator.plan(
-                prompt, capabilities, owner_id=owner_id,
+                prompt, capabilities, owner_id=owner_id, requested_agent=requested_agent,
                 data_classification="internal", risk="write",
             )
         except LookupError:
@@ -191,7 +191,7 @@ class MausBotTelegramHandler:
         elif command == "/task":
             reply = self._dispatch(owner_id, argument, ["general"])
         elif command == "/code":
-            reply = self._dispatch(owner_id, argument, ["coding"])
+            reply = self._dispatch(owner_id, argument, ["coding"], requested_agent="aider")
         elif command == "/approve":
             reply = self._approve(owner_id, argument) if argument else "Usage: /approve <approval_id>"
         elif command == "/enqueue":
