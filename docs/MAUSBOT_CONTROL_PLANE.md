@@ -99,6 +99,20 @@ Set `MAUSBOT_OPENCODE_ENABLED=1`, `SAQLAIN_ACTOR_ID`, `MAUSBOT_OPENCODE_WORKSPAC
 
 To authorize a task, create an approval using action `execute_task` and the exact summary above, approve it through the authenticated decision endpoint, then include its `approval_id` when enqueueing the assigned task. The MCP enqueue tool accepts the same approval ID. An approval is consumed once at worker execution, not merely when the job is queued.
 
+## Generic MCP stdio agent adapter
+
+MausBot can now connect a trusted external agent through a generic MCP stdio tool adapter:
+- Launches one explicitly configured executable with a fixed argument list and `shell=False`.
+- Performs MCP initialize, tool discovery and a configured `tools/call`; the task text is mapped to a configured prompt argument and optional static JSON arguments.
+- Uses a bounded protocol line, output size and timeout; it terminates the MCP process after the task.
+- Registers the agent with protocol `mcp-stdio`, so the common capability router and approval-first dispatch can target arbitrary safe agent IDs.
+- Requires the same exact owner-bound task approval before queue execution.
+- The server command, tool name, arguments, environment and capabilities are deployment-owned. A task payload cannot select a command, tool or environment variable.
+
+This enables integrations for frameworks such as CrewAI, LangGraph, AutoGen or custom agents **only when they expose an MCP server with a task-execution tool**; it does not install or automatically discover those frameworks. Run each MCP server in an isolated unprivileged container with only the required mounts and secrets. MCP tools can have broad side effects, so review the configured server and tool schema before enabling it.
+
+Official upstream reference: [Model Context Protocol](https://modelcontextprotocol.io/specification/2025-06-18).
+
 ## OpenHands CLI agent adapter
 
 MausBot includes a local OpenHands CLI adapter:
