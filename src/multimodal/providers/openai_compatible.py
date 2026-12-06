@@ -42,7 +42,7 @@ def _local_base_url(value: str) -> str:
 
 
 def _validate_api_key(api_key: str | None) -> str | None:
-    if api_key is not None and (not isinstance(api_key, str) or len(api_key) > 4096 or "\\r" in api_key or "\\n" in api_key):
+    if api_key is not None and (not isinstance(api_key, str) or len(api_key) > 4096 or chr(13) in api_key or chr(10) in api_key):
         raise ValueError("Inference API key is invalid.")
     return api_key
 
@@ -213,7 +213,7 @@ class OpenAICompatibleOmniProvider:
             elif media.mime_type.startswith("audio/"):
                 content.append({"type": "audio_url", "audio_url": {"url": data_url}})
             elif media.mime_type.startswith("video/"):
-                content.append({"type": "video_url", "video_url": {"url": data_url}})
+                content.append({"type": "video_url", "video_url": {"url": data_url, "num_frames": 32}})
             else:
                 raise ValueError("Qwen3-Omni adapter received an unsupported media type.")
         content.append({"type": "text", "text": request.prompt or "Understand the supplied media and answer accurately."})
@@ -222,6 +222,7 @@ class OpenAICompatibleOmniProvider:
             "messages": [{"role": "user", "content": content}],
             "modalities": ["text"],
             "temperature": 0.2,
+            "mm_processor_kwargs": {"use_audio_in_video": True} if request.task_kind == "video" else {},
         }
         result = _post_json(self.base_url + "/chat/completions", payload,
                             self.timeout_seconds, self.api_key)
