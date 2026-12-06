@@ -43,9 +43,7 @@ class MausBotWorkerFactoryTests(unittest.TestCase):
         row = next(x for x in registry.list_agents(owner_id="user:alice") if x["id"] == "opencode")
         self.assertTrue(row["requires_approval"])
         self.assertEqual(row["endpoint"], "http://127.0.0.1:4096")
-        model = next(x for x in registry.list_models(owner_id="user:alice") if x["id"] == "opencode-local")
-        self.assertEqual(model["data_policy"], "local")
-        self.assertEqual(model["provider"], "ollama")
+        self.assertFalse(any(x["id"] == "opencode-local" for x in registry.list_models(owner_id="user:alice")))
 
     def test_rejects_remote_model_provider_by_default(self):
         values = self.env()
