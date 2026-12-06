@@ -17,6 +17,7 @@ from src.video.outputs import RenderOutputStore
 from src.video.projects import VideoProjectStore
 from src.video.assets import MediaAssetStore
 from src.multimodal.voice_library import VoiceLibraryStore
+from src.multimodal import enqueue_storyboard_image_generation
 from src.video.render_queue import enqueue_video_render, RENDER_AGENT_ID
 from .store import TaskStore
 
@@ -266,20 +267,50 @@ def create_app(
             return respond(start_response, "201 Created", {"ok": True, "project": project})
 
 
+        image_generation_match = re.fullmatch(
+            r"/video/projects/([0-9a-f-]{36})/scenes/([0-9]{1,3})/image", path
+        )
+        if method == "POST" and image_generation_match:
+            project_id, scene_text = image_generation_match.groups()
+            if not TASK_ID_RE.fullmatch(project_id):
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            if os.environ.get("SAQLAIN_IMAGE_ENABLED", "0").strip().lower() not in {"1", "true", "yes", "on"}:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "image_generation_not_configured"})
+            if video_project_store is None or job_queue is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "image_generation_queue_unavailable"})
+            payload, error = read_payload(environ)
+            if error:
+                return respond(start_response, error[0], {"ok": False, "error": error[1]})
+            try:
+                job = enqueue_storyboard_image_generation(
+                    job_queue, video_project_store, actor_id, project_id, int(scene_text),
+                    prompt_override=payload.get("prompt_override"),
+                    negative_prompt=payload.get("negative_prompt", ""),
+                    seed=payload.get("seed"),
+                )
+            except LookupError:
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            except IndexError:
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "scene_not_found"})
+            except ValueError as exc:
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
+            except (OSError, RuntimeError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "image_generation_enqueue_failed"})
+            return respond(start_response, "202 Accepted", {"ok": True, "job": {
+                "id": job["id"], "status": job["status"], "agent_id": job["agent_id"],
+                "created_at": job["created_at"]
+            }})
+
         render_match = re.fullmatch(r"/video/projects/([0-9a-f-]{36})/render", path)
         if method == "POST" and render_match:
             project_id = render_match.group(1)
             if not TASK_ID_RE.fullmatch(project_id):
                 return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
-            if video_project_store is None or job_queue is None or agent_registry is None:
+            if video_project_store is None or job_queue is None:
                 return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "video_render_queue_unavailable"})
             project = video_project_store.get(actor_id, project_id)
             if project is None:
                 return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
-            agent = next((row for row in agent_registry.list_agents(owner_id=actor_id)
-                          if row.get("id") == RENDER_AGENT_ID), None)
-            if agent is None or agent.get("state") not in {"configured", "online"}:
-                return respond(start_response, "409 Conflict", {"ok": False, "error": "video_renderer_not_ready"})
             payload, error = read_payload(environ)
             if error:
                 return respond(start_response, error[0], {"ok": False, "error": error[1]})
