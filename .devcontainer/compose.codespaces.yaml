@@ -1,0 +1,7 @@
+services:
+  api:
+    ports:
+      - "8000:8000"
+  telegram:
+    ports:
+      - "8001:8001"
