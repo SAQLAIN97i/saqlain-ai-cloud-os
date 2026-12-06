@@ -127,8 +127,21 @@ class PerceptionService:
                 raise ValueError("Video extractor returned an unsupported audio MIME type.")
             media.append(MediaPart(extracted.audio_mime_type, extracted.audio, label="video audio track"))
             required.add(Capability.AUDIO_UNDERSTANDING)
-        request = PerceptionRequest(owner_id, prompt, frozenset(required), tuple(media), "video",
-                                    {"duration_seconds": extracted.duration_seconds, "frame_count": len(extracted.frames)})
+        sampling_context = (
+            f"Source video duration is {extracted.duration_seconds:.1f} seconds. "
+            "Visual keyframes are sampled across the source at their attached timestamps."
+        )
+        if extracted.audio is None:
+            sampling_context += " No audio sample was available; do not infer soundtrack details."
+        elif any("sampled the first" in warning for warning in extracted.warnings):
+            sampling_context += " The attached audio is only an opening excerpt, not the full soundtrack."
+        else:
+            sampling_context += " The attached audio covers the available source audio."
+        request_prompt = prompt.rstrip() + "\n\nVideo sampling context: " + sampling_context
+        request = PerceptionRequest(
+            owner_id, request_prompt, frozenset(required), tuple(media), "video",
+            {"duration_seconds": extracted.duration_seconds, "frame_count": len(extracted.frames)},
+        )
         result = self.router.analyze(request, allow_remote=allow_remote)
         if extracted.warnings:
             return PerceptionResult(
