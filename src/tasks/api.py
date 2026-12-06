@@ -109,6 +109,18 @@ def create_app(
             return respond(start_response, "401 Unauthorized", {"ok": False, "error": "unauthorized"})
         actor_id = actor.actor_id if actor is not None else authenticated_actor.strip()
 
+        if method == "GET" and path == "/media/assets":
+            if media_asset_store is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "media_assets_unavailable"})
+            try:
+                assets = media_asset_store.list_assets(actor_id, limit=200)
+            except (OSError, RuntimeError, ValueError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "media_assets_unavailable"})
+            safe_assets = [{key: row.get(key) for key in (
+                "id", "filename", "mime_type", "size_bytes", "sha256", "created_at"
+            )} for row in assets]
+            return respond(start_response, "200 OK", {"ok": True, "assets": safe_assets})
+
         if method == "POST" and path == "/media/assets":
             if media_asset_store is None:
                 return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "media_assets_unavailable"})
