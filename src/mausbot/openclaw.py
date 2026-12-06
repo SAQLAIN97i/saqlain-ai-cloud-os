@@ -25,7 +25,7 @@ class OpenClawHTTPAdapter:
     """Invoke a configured OpenClaw agent over a loopback-only Gateway endpoint."""
 
     def __init__(
-        self, base_url: str, api_token: str, *, agent_id: str = "main",
+        self, base_url: str, api_token: str, *, agent_id: str,
         model: str = "openclaw/default", timeout_seconds: int = 900,
         max_response_bytes: int = 8_000_000, http_open=_open_local,
     ):
