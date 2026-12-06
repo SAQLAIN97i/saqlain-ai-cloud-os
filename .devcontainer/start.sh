@@ -81,6 +81,7 @@ if [[ "$hermes_enabled" == "yes" || "$openclaw_enabled" == "yes" ]]; then
     exit 1
   fi
   if [[ "$local_model_enabled" != "yes" ]]; then
+    docker compose --profile agent-worker stop agent-worker >/dev/null 2>&1 || true
     echo "Hermes/OpenClaw is enabled but SAQLAIN_LOCAL_MODEL_ENABLED is off. Enable the local model or disable both agents."
     exit 1
   fi
