@@ -93,6 +93,10 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [ ] Connect Telegram bot to a deployed backend
 - [ ] Evaluate Telegram Serverless deployment compatibility
 
+## Local ComfyUI setup
+
+The optional FLUX.1-schnell storyboard image generator requires a trusted local ComfyUI API workflow. Follow the [ComfyUI deployment runbook](docs/COMFYUI_DEPLOYMENT.md) for installation, workflow export, node-ID configuration and loopback-only networking.
+
 ## Architecture decision
 
 - [Hermes orchestrator evaluation decision](docs/ADR-001-hermes-orchestrator.md)
