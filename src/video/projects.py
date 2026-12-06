@@ -1,0 +1,137 @@
+"""Validated, owner-scoped video project plans.
+
+This module stores storyboard metadata only. It does not fetch assets, invoke
+models, encode media or launch render processes.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import tempfile
+import threading
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+MAX_PROJECTS_PER_OWNER = 100
+MAX_SCENES = 100
+MAX_SCENE_TEXT = 4000
+MAX_PROJECT_TITLE = 160
+MAX_PROJECT_BYTES = 500_000
+ASPECT_RATIOS = {"9:16", "16:9", "1:1", "4:5"}
+_SCENE_KEYS = {"narration", "visual_prompt", "duration_seconds", "asset_ids"}
+
+
+class VideoProjectStore:
+    def __init__(self, path: str | Path):
+        self.path = Path(path).expanduser().resolve()
+        self._lock = threading.RLock()
+
+    @staticmethod
+    def _owner(owner_id: str) -> str:
+        if not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 120:
+            raise ValueError("A valid project owner is required.")
+        return owner_id.strip()
+
+    @staticmethod
+    def _read(path: Path) -> list[dict[str, Any]]:
+        if not path.exists():
+            return []
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise RuntimeError("Video project store is unreadable; refusing to overwrite it.") from exc
+        if not isinstance(data, list) or any(not isinstance(row, dict) for row in data):
+            raise RuntimeError("Video project store has an invalid format.")
+        return data
+
+    def _write(self, rows: list[dict[str, Any]]) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd, name = tempfile.mkstemp(prefix=".video-projects-", suffix=".tmp", dir=str(self.path.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(rows, handle, ensure_ascii=False, indent=2)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(name, self.path)
+        finally:
+            try:
+                os.unlink(name)
+            except FileNotFoundError:
+                pass
+
+    @staticmethod
+    def _validate(title: str, aspect_ratio: str, scenes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if not isinstance(title, str) or not title.strip() or len(title.strip()) > MAX_PROJECT_TITLE:
+            raise ValueError("Project title must contain 1–160 characters.")
+        if aspect_ratio not in ASPECT_RATIOS:
+            raise ValueError("Unsupported aspect ratio.")
+        if not isinstance(scenes, list) or not 1 <= len(scenes) <= MAX_SCENES:
+            raise ValueError("A project must contain 1–100 scenes.")
+        normalized = []
+        for index, scene in enumerate(scenes, 1):
+            if not isinstance(scene, dict) or set(scene) - _SCENE_KEYS:
+                raise ValueError(f"Scene {index} has unsupported fields.")
+            narration = scene.get("narration", "")
+            prompt = scene.get("visual_prompt", "")
+            duration = scene.get("duration_seconds", 5)
+            assets = scene.get("asset_ids", [])
+            if not isinstance(narration, str) or len(narration) > MAX_SCENE_TEXT:
+                raise ValueError(f"Scene {index} narration is invalid or too long.")
+            if not isinstance(prompt, str) or len(prompt) > MAX_SCENE_TEXT:
+                raise ValueError(f"Scene {index} visual prompt is invalid or too long.")
+            if not isinstance(duration, (int, float)) or isinstance(duration, bool) or not 0.5 <= duration <= 120:
+                raise ValueError(f"Scene {index} duration must be between 0.5 and 120 seconds.")
+            if not isinstance(assets, list) or len(assets) > 20 or any(
+                not isinstance(item, str) or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", item)
+                for item in assets
+            ):
+                raise ValueError(f"Scene {index} asset references must be opaque UUIDs.")
+            normalized.append({
+                "scene_number": index,
+                "narration": narration,
+                "visual_prompt": prompt,
+                "duration_seconds": float(duration),
+                "asset_ids": assets,
+            })
+        return normalized
+
+    def create(self, owner_id: str, title: str, aspect_ratio: str,
+               scenes: list[dict[str, Any]]) -> dict[str, Any]:
+        owner = self._owner(owner_id)
+        normalized = self._validate(title, aspect_ratio, scenes)
+        record = {
+            "id": str(uuid.uuid4()),
+            "owner_id": owner,
+            "title": title.strip(),
+            "aspect_ratio": aspect_ratio,
+            "status": "planned",
+            "scenes": normalized,
+            "total_duration_seconds": round(sum(row["duration_seconds"] for row in normalized), 2),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        if len(json.dumps(record, ensure_ascii=False).encode("utf-8")) > MAX_PROJECT_BYTES:
+            raise ValueError("Video project exceeds the storage size limit.")
+        with self._lock:
+            rows = self._read(self.path)
+            if sum(row.get("owner_id") == owner for row in rows) >= MAX_PROJECTS_PER_OWNER:
+                raise ValueError("Project limit reached for this owner.")
+            rows.append(record)
+            self._write(rows)
+        return record
+
+    def list_projects(self, owner_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        owner = self._owner(owner_id)
+        if not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise ValueError("Limit must be between 1 and 100.")
+        with self._lock:
+            rows = [row for row in self._read(self.path) if row.get("owner_id") == owner]
+            return list(reversed(rows[-limit:]))
+
+    def get(self, owner_id: str, project_id: str) -> dict[str, Any] | None:
+        owner = self._owner(owner_id)
+        with self._lock:
+            return next((row for row in self._read(self.path)
+                         if row.get("owner_id") == owner and row.get("id") == project_id), None)
