@@ -23,6 +23,7 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         script = (ROOT / ".devcontainer" / "start.sh").read_text()
         self.assertIn("docker compose up -d --build api", script)
         self.assertIn("docker compose --profile agent-worker --profile local-model up -d --build agent-worker", script)
+        self.assertIn("Unsupported agent flags are enabled", script)
         self.assertIn("docker compose --profile local-model up -d llama", script)
         self.assertIn("SAQLAIN_LOCAL_MODEL_ENABLED", script)
         self.assertIn("MAUSBOT_HERMES_ENABLED", script)
