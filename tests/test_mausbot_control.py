@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from src.mausbot.control import (
-    AGENT_CATALOG, MODEL_CATALOG, MausBotCoordinator, MausBotRegistry,
+    AGENT_CATALOG, MODEL_CATALOG, MausBotCoordinator, MausBotRegistry, SQLitePlanStore,
 )
 
 
@@ -136,6 +136,36 @@ class MausBotControlTests(unittest.TestCase):
             self.registry.register_agent("opencode", "Duplicate", "opencode", "cli", ["coding"], owner_id="alice")
         with self.assertRaises(ValueError):
             self.registry.register_model("bad", "provider", "model", ["UPPERCASE"])
+
+
+    def test_plan_survives_coordinator_restart_and_is_single_use(self):
+        path = Path(self.temp.name) / "plans.sqlite3"
+        first = MausBotCoordinator(self.registry, {"opencode": EchoAdapter()}, approval_verifier=lambda plan: True, plan_store=SQLitePlanStore(path))
+        plan = first.plan("Edit code", ["coding"], owner_id="alice")
+        second = MausBotCoordinator(self.registry, {"opencode": EchoAdapter()}, approval_verifier=lambda plan: True, plan_store=SQLitePlanStore(path))
+        self.assertEqual(second.execute(plan, {"prompt": "restart-safe"})["result"]["echo"], "restart-safe")
+        with self.assertRaises(ValueError):
+            first.execute(plan, {"prompt": "replay"})
+
+    def test_plan_store_scopes_plan_reads_by_owner(self):
+        store = SQLitePlanStore(Path(self.temp.name) / "plans.sqlite3")
+        plan = MausBotCoordinator(self.registry, plan_store=store).plan("Read code", ["coding"], owner_id="alice")
+        self.assertIsNone(store.get(plan["plan_id"], "bob"))
+        self.assertIsNotNone(store.get(plan["plan_id"], "alice"))
+
+    def test_adapter_failure_is_durably_marked_failed(self):
+        class FailingAdapter:
+            def execute(self, payload, context):
+                raise RuntimeError("worker crashed")
+        path = Path(self.temp.name) / "plans.sqlite3"
+        store = SQLitePlanStore(path)
+        coordinator = MausBotCoordinator(self.registry, {"opencode": FailingAdapter()}, approval_verifier=lambda plan: True, plan_store=store)
+        plan = coordinator.plan("Edit code", ["coding"], owner_id="alice")
+        with self.assertRaisesRegex(RuntimeError, "worker crashed"):
+            coordinator.execute(plan, {})
+        self.assertEqual(SQLitePlanStore(path).get(plan["plan_id"], "alice")["store_status"], "failed")
+        with self.assertRaises(ValueError):
+            MausBotCoordinator(self.registry, {"opencode": EchoAdapter()}, approval_verifier=lambda plan: True, plan_store=SQLitePlanStore(path)).execute(plan, {})
 
     def test_registry_file_is_private_on_posix(self):
         if __import__("os").name == "posix":
