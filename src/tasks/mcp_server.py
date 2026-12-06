@@ -97,6 +97,9 @@ def _media_assets() -> MediaAssetStore:
 def _voice_library() -> VoiceLibraryStore:
     return VoiceLibraryStore(_path("VOICE_LIBRARY_PATH", "voice-library.json"), _media_assets())
 
+def _voice_library() -> VoiceLibraryStore:
+    return VoiceLibraryStore(_path("VOICE_LIBRARY_PATH", "voice-library.json"), _media_assets())
+
 
 def _render_outputs() -> RenderOutputStore:
     return RenderOutputStore(_path("RENDER_OUTPUTS_ROOT", "render-outputs"))
@@ -330,6 +333,74 @@ def propose_project_edit(path: str, new_content: str) -> str:
         return json.dumps({"error": "coding_workspace_unavailable"})
     result = _coding_workspace.propose_edit(path, new_content)
     return json.dumps(result, ensure_ascii=False)
+
+
+
+
+@server.tool(title="Create voice profile",
+             annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False))
+def create_voice_profile(
+    name: str,
+    reference_asset_id: str,
+    reference_transcript: str,
+    language: str = "",
+    instructions: str = "",
+    voice: str = "default",
+) -> str:
+    """Create a private reusable MOSS voice profile from an owned audio sample and its transcript."""
+    try:
+        profile = _voice_library().create(
+            _actor_id(), name, reference_asset_id, reference_transcript,
+            language=language or None, instructions=instructions or None, voice=voice,
+        )
+    except LookupError:
+        return json.dumps({"error": "voice_reference_not_found_or_not_owned"})
+    except ValueError as exc:
+        return json.dumps({"error": "invalid_voice_profile", "detail": str(exc)})
+    except (OSError, RuntimeError):
+        return json.dumps({"error": "voice_library_unavailable"})
+    return json.dumps({"profile": profile}, ensure_ascii=False)
+
+
+@server.tool(title="List voice profiles",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def list_voice_profiles() -> str:
+    """List the current actor's private reusable voice profiles."""
+    try:
+        profiles = _voice_library().list_profiles(_actor_id())
+    except (OSError, RuntimeError, ValueError):
+        return json.dumps({"error": "voice_library_unavailable"})
+    return json.dumps({"profiles": profiles}, ensure_ascii=False)
+
+
+@server.tool(title="Delete voice profile",
+             annotations=ToolAnnotations(destructive_hint=True, idempotent_hint=True, open_world_hint=False))
+def delete_voice_profile(profile_id: str) -> str:
+    """Delete one of the current actor's voice profile records; its source audio asset is retained."""
+    try:
+        deleted = _voice_library().delete(_actor_id(), profile_id)
+    except (OSError, RuntimeError, ValueError):
+        return json.dumps({"error": "voice_library_unavailable"})
+    return json.dumps({"deleted": deleted})
+
+
+@server.tool(title="Update video storyboard",
+             annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False))
+def update_video_project(project_id: str, title: str, aspect_ratio: str, scenes_json: str) -> str:
+    """Replace an owned storyboard after validating scenes, voice profile IDs and media references."""
+    try:
+        scenes = json.loads(scenes_json)
+    except (TypeError, json.JSONDecodeError):
+        return json.dumps({"error": "invalid_scenes_json"})
+    try:
+        project = _video_projects().update(_actor_id(), project_id, title, aspect_ratio, scenes)
+    except ValueError as exc:
+        return json.dumps({"error": "invalid_video_project", "detail": str(exc)})
+    except (OSError, RuntimeError):
+        return json.dumps({"error": "video_projects_unavailable"})
+    if project is None:
+        return json.dumps({"error": "video_project_not_found"})
+    return json.dumps({"project": project}, ensure_ascii=False)
 
 
 
