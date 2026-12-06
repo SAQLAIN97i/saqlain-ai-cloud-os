@@ -58,6 +58,8 @@ class TaskApiTests(unittest.TestCase):
             "HTTP_AUTHORIZATION": f"Bearer {token}" if token else "",
             "wsgi.input": io.BytesIO(body),
         })
+        if range_header:
+            environ["HTTP_RANGE"] = range_header
         captured = {}
         def start_response(status, headers):
             captured["status"] = status
@@ -67,7 +69,7 @@ class TaskApiTests(unittest.TestCase):
 
 
 
-    def request_raw(self, method="GET", path="/health", payload=None, token="test-secret"):
+    def request_raw(self, method="GET", path="/health", payload=None, token="test-secret", range_header=None):
         body = b"" if payload is None else json.dumps(payload).encode()
         environ = {}
         setup_testing_defaults(environ)
@@ -432,6 +434,52 @@ class TaskApiTests(unittest.TestCase):
         response, hidden = self.request(
             "POST", f"/video/projects/{project['id']}/scenes/1/image", {},
             token="wrong-token",
+        )
+        self.assertTrue(response["status"].startswith("401"))
+
+
+    def test_private_video_preview_streams_full_file_and_byte_ranges(self):
+        content = b"\x00\x00\x00\x18ftypisom" + b"video-preview-fixture" * 20
+        output = self.outputs.save(
+            "human:saqlain", "project-1", "preview.mp4", "video/mp4", content
+        )
+        response, raw = self.request_raw(
+            "GET", f"/video/outputs/{output['id']}/preview"
+        )
+        self.assertTrue(response["status"].startswith("200"))
+        self.assertEqual(response["headers"]["Content-Type"], "video/mp4")
+        self.assertEqual(response["headers"]["Accept-Ranges"], "bytes")
+        self.assertIn("inline", response["headers"]["Content-Disposition"])
+        self.assertEqual(raw, content)
+
+        response, raw = self.request_raw(
+            "GET", f"/video/outputs/{output['id']}/preview",
+            range_header="bytes=4-11",
+        )
+        self.assertTrue(response["status"].startswith("206"))
+        self.assertEqual(response["headers"]["Content-Range"], f"bytes 4-11/{len(content)}")
+        self.assertEqual(raw, content[4:12])
+
+        response, raw = self.request_raw(
+            "GET", f"/video/outputs/{output['id']}/preview",
+            range_header="bytes=-5",
+        )
+        self.assertTrue(response["status"].startswith("206"))
+        self.assertEqual(raw, content[-5:])
+
+    def test_private_video_preview_rejects_invalid_ranges_and_other_owners(self):
+        content = b"\x00\x00\x00\x18ftypisom" + b"video-preview-fixture"
+        output = self.outputs.save(
+            "human:saqlain", "project-1", "preview.mp4", "video/mp4", content
+        )
+        response, _ = self.request_raw(
+            "GET", f"/video/outputs/{output['id']}/preview",
+            range_header="bytes=999999-",
+        )
+        self.assertTrue(response["status"].startswith("416"))
+        self.assertEqual(response["headers"]["Content-Range"], f"bytes */{len(content)}")
+        response, _ = self.request_raw(
+            "GET", f"/video/outputs/{output['id']}/preview", token="wrong-token"
         )
         self.assertTrue(response["status"].startswith("401"))
 
