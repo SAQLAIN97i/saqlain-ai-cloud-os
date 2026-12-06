@@ -1,6 +1,8 @@
-"""Small JSON-backed task store for the first workspace milestone.
+"""Persistent task records and a lease-based worker queue.
 
-This store manages task metadata only. It never executes commands or agents.
+Atomic file replacement protects individual writes. The in-process lock does
+not coordinate multiple OS processes; use a transactional database before
+running multiple independent worker processes.
 """
 from __future__ import annotations
 
@@ -9,7 +11,7 @@ import os
 import tempfile
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -17,14 +19,25 @@ from typing import Any, Dict, List, Optional
 VALID_STATUSES = {"queued", "running", "waiting_approval", "completed", "failed", "cancelled"}
 MAX_TITLE_LENGTH = 160
 MAX_DESCRIPTION_LENGTH = 4000
+MAX_LEASE_SECONDS = 3600
+MAX_ATTEMPTS = 10
+
+
+def _now_dt() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return _now_dt().isoformat()
+
+
+def _parse_time(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
 class TaskStore:
-    """Thread-safe JSON task store with atomic file replacement."""
+    """Thread-safe JSON task store with lease-based queue operations."""
 
     def __init__(self, path: str | Path):
         self.path = Path(path)
@@ -67,17 +80,14 @@ class TaskStore:
             raise ValueError(f"Title must contain 1–{MAX_TITLE_LENGTH} characters.")
         if len(description) > MAX_DESCRIPTION_LENGTH:
             raise ValueError(f"Description must be at most {MAX_DESCRIPTION_LENGTH} characters.")
-
         with self._lock:
             tasks = self._read_all()
             task = {
-                "id": str(uuid.uuid4()),
-                "title": title,
-                "description": description,
-                "status": "queued",
-                "assigned_agent_id": None,
-                "created_at": _now(),
-                "updated_at": _now(),
+                "id": str(uuid.uuid4()), "title": title, "description": description,
+                "status": "queued", "assigned_agent_id": None,
+                "attempts": 0, "max_attempts": 3, "lease_owner": None,
+                "lease_expires_at": None, "last_error": None,
+                "created_at": _now(), "updated_at": _now(),
             }
             tasks.append(task)
             self._write_all(tasks)
@@ -96,6 +106,9 @@ class TaskStore:
                 if task.get("id") == task_id:
                     task["status"] = status
                     task["updated_at"] = _now()
+                    if status != "running":
+                        task["lease_owner"] = None
+                        task["lease_expires_at"] = None
                     self._write_all(tasks)
                     return task
             return None
@@ -107,8 +120,111 @@ class TaskStore:
             tasks = self._read_all()
             for task in tasks:
                 if task.get("id") == task_id:
+                    if task.get("status") != "queued":
+                        raise ValueError("Only queued tasks can be assigned.")
                     task["assigned_agent_id"] = agent_id.strip()
                     task["updated_at"] = _now()
                     self._write_all(tasks)
                     return task
+            return None
+
+    def claim_next(self, worker_id: str, lease_seconds: int = 60,
+                   max_attempts: int = 3) -> Optional[Dict[str, Any]]:
+        if not isinstance(worker_id, str) or not worker_id.strip() or len(worker_id) > 120:
+            raise ValueError("A valid worker ID is required.")
+        if not isinstance(lease_seconds, int) or not 1 <= lease_seconds <= MAX_LEASE_SECONDS:
+            raise ValueError(f"Lease must be between 1 and {MAX_LEASE_SECONDS} seconds.")
+        if not isinstance(max_attempts, int) or not 1 <= max_attempts <= MAX_ATTEMPTS:
+            raise ValueError(f"Max attempts must be between 1 and {MAX_ATTEMPTS}.")
+        with self._lock:
+            tasks = self._read_all()
+            now = _now_dt()
+            changed = False
+            for task in tasks:
+                if task.get("status") == "running":
+                    try:
+                        expired = not task.get("lease_expires_at") or _parse_time(task["lease_expires_at"]) <= now
+                    except (TypeError, ValueError):
+                        expired = True
+                    if expired:
+                        task["lease_owner"] = None
+                        task["lease_expires_at"] = None
+                        if int(task.get("attempts", 0)) >= int(task.get("max_attempts", max_attempts)):
+                            task["status"] = "failed"
+                            task["last_error"] = "worker_lease_expired_max_attempts"
+                        else:
+                            task["status"] = "queued"
+                        task["updated_at"] = now.isoformat()
+                        changed = True
+            for task in tasks:
+                if task.get("status") != "queued" or not task.get("assigned_agent_id"):
+                    continue
+                task["attempts"] = int(task.get("attempts", 0)) + 1
+                task["max_attempts"] = max_attempts
+                task["status"] = "running"
+                task["lease_owner"] = worker_id.strip()
+                task["lease_expires_at"] = (now + timedelta(seconds=lease_seconds)).isoformat()
+                task["last_error"] = None
+                task["updated_at"] = now.isoformat()
+                self._write_all(tasks)
+                return task
+            if changed:
+                self._write_all(tasks)
+            return None
+
+    def heartbeat(self, task_id: str, worker_id: str, lease_seconds: int = 60) -> Optional[Dict[str, Any]]:
+        if not isinstance(lease_seconds, int) or not 1 <= lease_seconds <= MAX_LEASE_SECONDS:
+            raise ValueError("Invalid lease duration.")
+        with self._lock:
+            tasks = self._read_all()
+            now = _now_dt()
+            for task in tasks:
+                if task.get("id") != task_id:
+                    continue
+                if task.get("status") != "running" or task.get("lease_owner") != worker_id:
+                    return None
+                try:
+                    if _parse_time(task["lease_expires_at"]) <= now:
+                        return None
+                except (KeyError, TypeError, ValueError):
+                    return None
+                task["lease_expires_at"] = (now + timedelta(seconds=lease_seconds)).isoformat()
+                task["updated_at"] = now.isoformat()
+                self._write_all(tasks)
+                return task
+            return None
+
+    def finish(self, task_id: str, worker_id: str, success: bool,
+               error: str | None = None) -> Optional[Dict[str, Any]]:
+        if not isinstance(success, bool):
+            raise ValueError("success must be boolean.")
+        if error is not None and (not isinstance(error, str) or len(error) > 1000):
+            raise ValueError("Error detail must be a string of at most 1000 characters.")
+        with self._lock:
+            tasks = self._read_all()
+            now = _now_dt()
+            for task in tasks:
+                if task.get("id") != task_id:
+                    continue
+                if task.get("status") != "running" or task.get("lease_owner") != worker_id:
+                    return None
+                try:
+                    if _parse_time(task["lease_expires_at"]) <= now:
+                        return None
+                except (KeyError, TypeError, ValueError):
+                    return None
+                if success:
+                    task["status"] = "completed"
+                    task["last_error"] = None
+                elif int(task.get("attempts", 0)) < int(task.get("max_attempts", 3)):
+                    task["status"] = "queued"
+                    task["last_error"] = error or "worker_failed"
+                else:
+                    task["status"] = "failed"
+                    task["last_error"] = error or "max_attempts_reached"
+                task["lease_owner"] = None
+                task["lease_expires_at"] = None
+                task["updated_at"] = now.isoformat()
+                self._write_all(tasks)
+                return task
             return None
