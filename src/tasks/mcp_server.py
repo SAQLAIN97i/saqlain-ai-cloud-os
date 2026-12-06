@@ -338,13 +338,16 @@ def propose_project_edit(path: str, new_content: str) -> str:
 
 
 def _voice_profiles_owned(owner_id: str, scenes: list) -> bool:
-    for scene in scenes:
-        if not isinstance(scene, dict):
-            continue
-        profile_id = scene.get("voice_profile")
-        if profile_id and profile_id != "default" and _voice_library().get(owner_id, profile_id) is None:
-            return False
-    return True
+    try:
+        for scene in scenes:
+            if not isinstance(scene, dict):
+                continue
+            profile_id = scene.get("voice_profile")
+            if profile_id and profile_id != "default" and _voice_library().get(owner_id, profile_id) is None:
+                return False
+        return True
+    except (OSError, RuntimeError, ValueError):
+        return False
 
 
 @server.tool(title="Create voice profile",
