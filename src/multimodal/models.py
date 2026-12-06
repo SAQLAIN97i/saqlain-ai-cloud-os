@@ -23,7 +23,7 @@ class MediaPart:
             raise ValueError("A media MIME type is required.")
         if not isinstance(self.data, bytes) or not self.data:
             raise ValueError("Media content must be non-empty bytes.")
-        if self.timestamp_seconds is not None and (isinstance(self.timestamp_seconds, bool) or not isinstance(self.timestamp_seconds, (int, float)) or self.timestamp_seconds < 0):
+        if self.timestamp_seconds is not None and (isinstance(self.timestamp_seconds, bool) or not isinstance(self.timestamp_seconds, (int, float)) or not math.isfinite(self.timestamp_seconds) or self.timestamp_seconds < 0):
             raise ValueError("Media timestamps must be non-negative numbers.")
         if self.label is not None and (not isinstance(self.label, str) or len(self.label) > 120):
             raise ValueError("Media labels must be at most 120 characters.")
