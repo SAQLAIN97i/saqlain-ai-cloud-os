@@ -45,8 +45,10 @@ def build_supervisor() -> WorkerSupervisor:
 
     base_url = os.environ.get("MAUSBOT_OPENCLAW_BASE_URL", "http://127.0.0.1:18789/v1").strip()
     token = os.environ.get("MAUSBOT_OPENCLAW_API_TOKEN", "").strip()
-    agent_id = os.environ.get("MAUSBOT_OPENCLAW_AGENT_ID", "main").strip()
-    model = os.environ.get("MAUSBOT_OPENCLAW_MODEL", "openclaw/default").strip()
+    agent_id = os.environ.get("MAUSBOT_OPENCLAW_AGENT_ID", "").strip()
+    model = os.environ.get("MAUSBOT_OPENCLAW_MODEL", f"openclaw/{agent_id}").strip()
+    if not agent_id:
+        raise ValueError("MAUSBOT_OPENCLAW_AGENT_ID must name a dedicated least-privilege OpenClaw agent.")
     if not token:
         raise ValueError("MAUSBOT_OPENCLAW_API_TOKEN is required.")
     lease_seconds = int(os.environ.get("SAQLAIN_WORKER_LEASE_SECONDS", "3600"))
