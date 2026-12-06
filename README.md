@@ -60,6 +60,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - MausBot control engine with persistent owner-scoped agent/model registries, capability routing, local-first model selection, explicit remote-data consent and approval-aware plans.
 - Authenticated MausBot catalog, registry and dry-run planning endpoints, plus local OpenAI-compatible chat routing through registered model endpoints.
 - A generic OpenAI-compatible local chat adapter for Ollama, vLLM, LM Studio, llama.cpp and other compatible model servers.
+- A local Hermes CLI adapter and approval-gated lease-aware worker factory.
 - A loopback-only OpenCode HTTP adapter and dedicated lease-aware worker factory with fixed trusted workspace configuration, an explicit local-model provider allowlist and one-time owner-bound approval consumption before each queued coding task.
 - Integration catalog metadata for OpenCode, OpenHands, Aider, Cline, Continue, Hermes, OpenClaw and multiple model families; catalog entries are not installed integrations.
 - Automated unit tests through GitHub Actions.
@@ -89,6 +90,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [ ] Benchmark and pin Qwen3-Omni, Molmo2, Qwen3-ASR and MOSS-TTS per capability after hardware/license/quality validation
 - [x] Add MausBot deterministic control engine, persistent agent/model registries and authenticated dry-run planning API (live adapter execution pending)
 - [x] Add OpenCode HTTP adapter and approval-gated queue worker (live OpenCode server still requires host installation and validation)
+- [x] Add local Hermes CLI adapter and approval-gated queue worker (Hermes CLI and LM Studio model still require host installation and validation)
 - [ ] Implement trusted execution adapters for Hermes, OpenHands, OpenClaw, Aider and other selected agents
 - [ ] Install and validate a pinned Hermes Agent runtime
 - [ ] Verify the MCP workspace adapter against a live Hermes process
