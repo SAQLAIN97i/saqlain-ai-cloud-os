@@ -66,12 +66,21 @@ def build_supervisor() -> WorkerSupervisor:
     if not workspace:
         raise ValueError("MAUSBOT_OPENCODE_WORKSPACE_DIR must point to a trusted project directory.")
     model_raw = os.environ.get("MAUSBOT_OPENCODE_MODEL_JSON", "").strip()
-    model = None
-    if model_raw:
-        try:
-            model = json.loads(model_raw)
-        except json.JSONDecodeError as exc:
-            raise ValueError("MAUSBOT_OPENCODE_MODEL_JSON must be valid JSON.") from exc
+    if not model_raw:
+        raise ValueError("MAUSBOT_OPENCODE_MODEL_JSON must explicitly select a local model.")
+    try:
+        model = json.loads(model_raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError("MAUSBOT_OPENCODE_MODEL_JSON must be valid JSON.") from exc
+    if not isinstance(model, dict) or set(model) != {"providerID", "modelID"}:
+        raise ValueError("MAUSBOT_OPENCODE_MODEL_JSON must contain providerID and modelID.")
+    local_providers = {
+        item.strip() for item in os.environ.get(
+            "MAUSBOT_OPENCODE_LOCAL_PROVIDER_IDS", "ollama,lmstudio,vllm,llamacpp"
+        ).split(",") if item.strip()
+    }
+    if model.get("providerID") not in local_providers:
+        raise ValueError("OpenCode worker accepts local model providers only; configure a reviewed local provider ID.")
     timeout = int(os.environ.get("MAUSBOT_OPENCODE_TIMEOUT_SECONDS", "900"))
     lease_seconds = int(os.environ.get("SAQLAIN_WORKER_LEASE_SECONDS", "3600"))
     adapter = OpenCodeHTTPAdapter(
@@ -100,6 +109,13 @@ def build_supervisor() -> WorkerSupervisor:
         )
     else:
         mausbot_registry.update_agent_state("opencode", "configured", owner_id=actor_id)
+    mausbot_models = mausbot_registry.list_models(owner_id=actor_id)
+    if not any(row.get("id") == "opencode-local" for row in mausbot_models):
+        mausbot_registry.register_model(
+            "opencode-local", model["providerID"], model["modelID"],
+            ["coding", "reasoning"], owner_id=actor_id,
+            data_policy="local", priority=50,
+        )
 
     worker_id = os.environ.get("SAQLAIN_WORKER_ID", socket.gethostname() or "opencode-worker")
     worker = Worker(
