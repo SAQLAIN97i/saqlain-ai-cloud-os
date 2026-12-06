@@ -4,12 +4,17 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 
 ## Project direction
 
-- **Primary orchestrator:** Hermes Agent (planned; integration subject to runtime compatibility)
+- **Product-level controller:** MausBot (deterministic capability router and authenticated planning API implemented; live execution adapters pending)
+- **Execution runtime:** Hermes Agent (planned behind MausBot; integration subject to runtime compatibility)
 - **Specialist agents:** coding, research, browser, file and video workflows
 - **Shared services:** task coordination, memory, files and tool adapters
 - **User interface:** custom responsive web workspace
 - **Remote control:** Telegram bot
 - **Deployment topology:** Telegram/serverless webhook control plane plus a separate persistent worker; GPU model inference must run on a compatible private compute host
+
+## Architecture decisions
+
+- [MausBot central multi-agent control plane](docs/MAUSBOT_CONTROL_PLANE.md)
 
 ## Architecture principles
 
@@ -52,6 +57,10 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Local ComfyUI image generation via a deployment-owned FLUX workflow, with a dashboard scene action, queued per-scene generation, validated private asset storage and atomic storyboard attachment; image generation is disabled by default.
 - Hermes MCP tools for listing configured models and analysing owned image, audio and uploaded-video assets; local model services remain opt-in.
 - Persistent owner-scoped voice library with reference-audio cloning profiles, Hermes tools to create/list/delete voices, storyboard voice assignment, and dashboard upload/list/delete controls. No model weights or inference server are bundled.
+- MausBot control engine with persistent owner-scoped agent/model registries, capability routing, local-first model selection, explicit remote-data consent and approval-aware plans.
+- Authenticated MausBot catalog, registry and dry-run planning endpoints.
+- A loopback-only OpenCode HTTP adapter and dedicated lease-aware worker factory with fixed trusted workspace configuration and one-time owner-bound approval consumption before each queued coding task.
+- Integration catalog metadata for OpenCode, OpenHands, Aider, Cline, Continue, Hermes, OpenClaw and multiple model families; catalog entries are not installed integrations.
 - Automated unit tests through GitHub Actions.
 
 ## Planned milestones
@@ -77,6 +86,9 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Connect the dashboard Voice Library UI to the persistent MOSS voice library API
 - [ ] Deploy the local MOSS-TTS service and connect the configured voice library to a live storyboard render worker
 - [ ] Benchmark and pin Qwen3-Omni, Molmo2, Qwen3-ASR and MOSS-TTS per capability after hardware/license/quality validation
+- [x] Add MausBot deterministic control engine, persistent agent/model registries and authenticated dry-run planning API (live adapter execution pending)
+- [x] Add OpenCode HTTP adapter and approval-gated queue worker (live OpenCode server still requires host installation and validation)
+- [ ] Implement trusted execution adapters for Hermes, OpenHands, OpenClaw, Aider and other selected agents
 - [ ] Install and validate a pinned Hermes Agent runtime
 - [ ] Verify the MCP workspace adapter against a live Hermes process
 - [x] Add foundational agent registry and approval records (execution/auth integration still pending)
