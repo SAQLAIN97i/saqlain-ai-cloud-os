@@ -25,6 +25,7 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertIn("docker compose --profile local-model up -d llama", script)
         self.assertIn("SAQLAIN_LOCAL_MODEL_ENABLED", script)
         self.assertIn("MAUSBOT_HERMES_ENABLED", script)
+        self.assertIn("MAUSBOT_OPENCLAW_ENABLED", script)
         self.assertIn("OPENCODE|AIDER|OPENHANDS|MCP_AGENT", script)
         self.assertIn("MAUSBOT_OPENCLAW_ENABLED", script)
         self.assertIn("docker compose up -d telegram", script)
