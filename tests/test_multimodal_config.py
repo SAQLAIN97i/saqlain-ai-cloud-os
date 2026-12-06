@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from src.multimodal.config import build_local_provider_router, build_local_tts_provider, build_local_tts_renderer_adapter
+from src.multimodal.config import build_local_ffmpeg_renderer, build_local_provider_router, build_local_tts_provider, build_local_tts_renderer_adapter
 from src.multimodal.providers.tts import MossTTSRendererAdapter
 from src.video.assets import MediaAssetStore
 
@@ -61,6 +61,24 @@ class LocalProviderConfigTests(unittest.TestCase):
             self.assertEqual(adapter.owner_id, "owner:a")
             self.assertEqual(adapter.default_language, "Hindi")
             self.assertEqual(adapter.voice_library.path, Path(temp) / "voices.json")
+
+
+    def test_shared_ffmpeg_renderer_resolves_persistent_voice_profiles_per_job_owner(self):
+        with tempfile.TemporaryDirectory() as temp:
+            assets = MediaAssetStore(Path(temp) / "assets")
+            voice_path = Path(temp) / "voice-library.json"
+            renderer = build_local_ffmpeg_renderer(
+                assets,
+                {
+                    "SAQLAIN_TTS_ENABLED": "1",
+                    "SAQLAIN_TTS_DEFAULT_LANGUAGE": "Hindi",
+                    "VOICE_LIBRARY_PATH": str(voice_path),
+                },
+            )
+            self.assertIsInstance(renderer.speech_synthesizer, MossTTSRendererAdapter)
+            self.assertIsNone(renderer.speech_synthesizer.owner_id)
+            self.assertEqual(renderer.speech_synthesizer.default_language, "Hindi")
+            self.assertEqual(renderer.speech_synthesizer.voice_library.path, voice_path)
 
     def test_invalid_enable_flag_rejected(self):
         with self.assertRaises(ValueError):
