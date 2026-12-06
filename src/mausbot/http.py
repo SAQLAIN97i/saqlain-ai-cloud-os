@@ -1,7 +1,8 @@
 """Authenticated WSGI endpoints for MausBot's registry and dry-run planner.
 
-This API registers integration metadata, routes local model chat requests and
-produces dry-run task plans. It does not launch agents or execute task plans.
+This API registers integration metadata, routes local model chat requests,
+produces dry-run plans and creates approval-first task dispatch requests. It does
+not launch agents or execute task plans.
 """
 from __future__ import annotations
 
