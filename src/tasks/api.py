@@ -52,6 +52,10 @@ def create_app(
         raise ValueError("An API token is required.")
     if not isinstance(authenticated_actor, str) or not authenticated_actor.strip():
         raise ValueError("An authenticated actor identifier is required.")
+    if perception_service is not None and media_asset_store is not None and perception_service.assets is not media_asset_store:
+        raise ValueError("Perception service and API must share the same media asset store.")
+    if voice_library_store is not None and media_asset_store is not None and voice_library_store.assets is not media_asset_store:
+        raise ValueError("Voice library and API must share the same media asset store.")
 
     def respond(start_response, status: str, payload: dict):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
