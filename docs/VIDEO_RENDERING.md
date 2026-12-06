@@ -174,3 +174,21 @@ The Voicebox adapter can query the local service's documented profile endpoints:
 - `GET /profiles/presets/{engine}` lists built-in preset voices for supported engines (the current upstream route explicitly implements Kokoro and Qwen Custom Voice presets).
 
 Use `VoiceboxTTS.list_profiles()` and `VoiceboxTTS.list_preset_voices("kokoro")` to populate a future voice selector. Saved profiles expose their profile ID separately from the display name; preset voices expose their engine-specific voice ID. The adapter returns `selection_value` as a convenience, but callers must use the selection format expected by the chosen synthesis route. The existing OpenAI-compatible `/v1/audio/speech` integration has not yet been proven to accept every profile ID or preset ID, so discovery must not be treated as proof of synthesis compatibility. The API is queried only when the configured Voicebox host is reachable. No profile list is bundled or hard-coded.
+
+## Dashboard voice library
+
+The authenticated workspace API exposes read-only voice discovery routes when
+constructed with a configured `VoiceboxTTS` client:
+
+- `GET /video/voices/profiles` returns saved Voicebox profiles.
+- `GET /video/voices/presets/{engine}` returns preset voices for an engine.
+
+The web workspace includes a Voice Library panel that calls these same-origin
+routes, displays saved profiles and preset voices, and shows the selected
+voice's metadata. The API returns `503 voicebox_unavailable` until the trusted
+backend injects a Voicebox client. A deployment can configure it with
+`VoiceboxTTS(base_url=...)` and pass it as `voicebox_client` to
+`create_app(...)`. Keep the Voicebox service on a trusted network; do not
+expose its local API directly to an untrusted browser. The current panel is a
+voice browser/selector preview, not yet a storyboard editor and it does not
+persist a selected voice to a scene.
