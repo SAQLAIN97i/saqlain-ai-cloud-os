@@ -93,10 +93,10 @@ class LocalAdapterTests(unittest.TestCase):
     def make_wav():
         buffer = BytesIO()
         with wave.open(buffer, "wb") as stream:
-            stream.setnchannels(1)
+            stream.setnchannels(2)
             stream.setsampwidth(2)
             stream.setframerate(48000)
-            stream.writeframes(b"\x00\x00" * 4800)
+            stream.writeframes(b"\x00\x00\x00\x00" * 4800)
         return buffer.getvalue()
 
     def test_moss_tts_generates_hindi_wav_and_uses_owner_scoped_voice_reference(self):
@@ -117,6 +117,7 @@ class LocalAdapterTests(unittest.TestCase):
             self.assertEqual(result.mime_type, "audio/wav")
             self.assertAlmostEqual(result.duration_seconds, 0.1, places=2)
             self.assertEqual(result.sample_rate, 48000)
+            self.assertEqual(result.channels, 2)
             payload = json.loads(mocked.call_args.args[0].data.decode())
             self.assertEqual(payload["language"], "Hindi")
             self.assertEqual(payload["ref_text"], "Hello there.")
