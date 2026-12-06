@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-umask 000
+umask 077
 
 opencode_enabled=0
 openclaw_enabled=0
@@ -59,8 +59,8 @@ path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
 path.chmod(0o600)
 PY
 
-  OPENCODE_PASSWORD="$MAUSBOT_OPENCODE_PASSWORD" opencode serve \
-    --hostname 127.0.0.1 --port 4096 >/tmp/opencode-server.log 2>&1 &
+  (umask 000; OPENCODE_PASSWORD="$MAUSBOT_OPENCODE_PASSWORD" opencode serve \
+    --hostname 127.0.0.1 --port 4096) >/tmp/opencode-server.log 2>&1 &
   opencode_pid=$!
   python3 - <<'PY'
 import base64
@@ -122,7 +122,7 @@ if [[ "${MAUSBOT_OPENCLAW_ENABLED:-0}" =~ ^(1|true|yes|on)$ ]]; then
   openclaw config set gateway.http.endpoints.chatCompletions.enabled true
   openclaw config set agents.defaults.workspace "$MAUSBOT_OPENCLAW_WORKSPACE_DIR"
 
-  openclaw gateway --port 18789 >/tmp/openclaw-gateway.log 2>&1 &
+  (umask 000; openclaw gateway --port 18789) >/tmp/openclaw-gateway.log 2>&1 &
   gateway_pid=$!
   python3 - <<'PY'
 import os
@@ -153,7 +153,7 @@ PY
   fi
 fi
 
-python -m src.jobs.worker_service &
+(umask 000; python -m src.jobs.worker_service) &
 worker_pid=$!
 cleanup() {
   kill -TERM "$worker_pid" 2>/dev/null || true
