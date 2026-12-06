@@ -36,8 +36,8 @@ class AiderCLIAdapter:
         if not executable_path.is_file() or not os.access(executable_path, os.X_OK):
             raise ValueError("Aider executable must be an executable file.")
         parsed = urlsplit(base_url)
-        if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"} or parsed.username or parsed.password or parsed.query or parsed.fragment:
-            raise ValueError("Aider model endpoint must use a loopback HTTP URL.")
+        if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1", "llama"} or parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("Aider model endpoint must use loopback HTTP or the trusted in-network llama service.")
         if not isinstance(model, str) or not model.strip() or len(model) > 200:
             raise ValueError("model must be a non-empty string of at most 200 characters.")
         if api_key is not None and (not isinstance(api_key, str) or not api_key or len(api_key) > 1024 or any(ord(ch) < 32 for ch in api_key)):
@@ -85,7 +85,8 @@ class AiderCLIAdapter:
                 if key in os.environ
             }
             env.setdefault("PATH", str(Path(self.executable).parent) + os.pathsep + os.defpath)
-            env.setdefault("HOME", str(Path.home()))
+            env["HOME"] = str(Path(tempfile.gettempdir()) / "mausbot-aider-home")
+            Path(env["HOME"]).mkdir(mode=0o700, parents=True, exist_ok=True)
             env.setdefault("LANG", "C.UTF-8")
             env["AIDER_OPENAI_API_KEY"] = self.api_key
             process = subprocess.Popen(

@@ -79,12 +79,35 @@ services:
       telegram:
         condition: service_healthy
 
-  # Opt-in only. Build a reviewed derived image containing the selected agent
-  # CLIs and their sandbox/runtime dependencies before enabling this profile.
+  # CPU-only local text model for free/on-demand Codespaces sessions.
+  # Downloads the public Apache-2.0 Qwen3-4B GGUF on first start (about 2.5 GB).
+  llama:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    profiles: ["local-model"]
+    command: ["-hf", "Qwen/Qwen3-4B-GGUF:Q4_K_M", "--host", "0.0.0.0", "--port", "8080", "-c", "4096", "-t", "2", "--parallel", "1", "--jinja"]
+    environment:
+      HF_HOME: /models/huggingface
+    volumes:
+      - model-cache:/models/huggingface
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+
+  # The reviewed Codespaces worker image includes Hermes CLI; additional agent
+  # CLIs must be added to a derived image before their adapters are enabled.
   agent-worker:
-    image: ${SAQLAIN_WORKER_IMAGE:-saqlain-ai-cloud-os:local}
+    image: ${SAQLAIN_WORKER_IMAGE:-saqlain-ai-cloud-os:agents}
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
     profiles: ["agent-worker"]
-    command: ["python", "-m", "src.jobs.worker_service"]
+    command: ["bash", "/app/scripts/start-agent-worker.sh"]
     # Deliberately do NOT load the full .env file here. The worker process
     # must never inherit Telegram/API credentials or unrelated model secrets.
     # Only explicitly allowlisted worker settings are passed into this service.
@@ -117,7 +140,7 @@ services:
       MAUSBOT_HERMES_BASE_URL: ${MAUSBOT_HERMES_BASE_URL:-}
       MAUSBOT_HERMES_API_KEY: ${MAUSBOT_HERMES_API_KEY:-}
       MAUSBOT_HERMES_TOOLSETS: ${MAUSBOT_HERMES_TOOLSETS:-}
-      MAUSBOT_HERMES_ENV_ALLOWLIST: ${MAUSBOT_HERMES_ENV_ALLOWLIST:-PATH,HOME,LANG,LC_ALL,TMPDIR,HERMES_HOME}
+      MAUSBOT_HERMES_ENV_ALLOWLIST: ${MAUSBOT_HERMES_ENV_ALLOWLIST:-PATH,HOME,LANG,LC_ALL,TMPDIR,HERMES_HOME,XDG_CACHE_HOME}
       MAUSBOT_HERMES_MAX_TURNS: ${MAUSBOT_HERMES_MAX_TURNS:-40}
       MAUSBOT_HERMES_TIMEOUT_SECONDS: ${MAUSBOT_HERMES_TIMEOUT_SECONDS:-1800}
       MAUSBOT_AIDER_ENABLED: ${MAUSBOT_AIDER_ENABLED:-0}
@@ -130,9 +153,10 @@ services:
       MAUSBOT_OPENCLAW_ENABLED: ${MAUSBOT_OPENCLAW_ENABLED:-0}
       MAUSBOT_OPENCLAW_BASE_URL: ${MAUSBOT_OPENCLAW_BASE_URL:-http://127.0.0.1:18789/v1}
       MAUSBOT_OPENCLAW_API_TOKEN: ${MAUSBOT_OPENCLAW_API_TOKEN:-}
-      MAUSBOT_OPENCLAW_AGENT_ID: ${MAUSBOT_OPENCLAW_AGENT_ID:-mausbot}
-      MAUSBOT_OPENCLAW_MODEL: ${MAUSBOT_OPENCLAW_MODEL:-openclaw/mausbot}
+      MAUSBOT_OPENCLAW_AGENT_ID: ${MAUSBOT_OPENCLAW_AGENT_ID:-main}
+      MAUSBOT_OPENCLAW_MODEL: ${MAUSBOT_OPENCLAW_MODEL:-openclaw/default}
       MAUSBOT_OPENCLAW_TIMEOUT_SECONDS: ${MAUSBOT_OPENCLAW_TIMEOUT_SECONDS:-900}
+      MAUSBOT_OPENCLAW_WORKSPACE_DIR: ${MAUSBOT_OPENCLAW_WORKSPACE_DIR:-/workspaces/default}
       MAUSBOT_OPENHANDS_ENABLED: ${MAUSBOT_OPENHANDS_ENABLED:-0}
       MAUSBOT_OPENHANDS_WORKSPACE_DIR: ${MAUSBOT_OPENHANDS_WORKSPACE_DIR:-}
       MAUSBOT_OPENHANDS_MODEL: ${MAUSBOT_OPENHANDS_MODEL:-}
@@ -158,6 +182,10 @@ services:
     volumes:
       - app-data:/var/lib/saqlain-ai-cloud-os
       - ./workspaces:/workspaces
+      - hermes-data:/app/.hermes
+      - openclaw-data:/app/.openclaw
+      - opencode-config:/app/.config/opencode
+      - opencode-data:/app/.local/share/opencode
     restart: unless-stopped
     init: true
     security_opt:
@@ -174,3 +202,8 @@ volumes:
   app-data:
   caddy-data:
   caddy-config:
+  model-cache:
+  hermes-data:
+  openclaw-data:
+  opencode-config:
+  opencode-data:
