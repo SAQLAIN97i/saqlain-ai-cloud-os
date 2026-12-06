@@ -91,7 +91,7 @@ class OpenClawQueueAdapterTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.approvals = ApprovalStore(Path(self.temp.name) / "approvals.json")
         self.adapter = OpenClawHTTPAdapter(
-            "http://127.0.0.1:18789/v1", "token",
+            "http://127.0.0.1:18789/v1", "token", agent_id="mausbot",
             http_open=lambda request, timeout=None: FakeResponse(
                 json.dumps({"choices": [{"message": {"content": "done"}}]}).encode()
             ),
