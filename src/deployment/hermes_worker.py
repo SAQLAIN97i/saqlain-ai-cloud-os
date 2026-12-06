@@ -60,7 +60,7 @@ def build_supervisor() -> WorkerSupervisor:
     model = os.environ.get("MAUSBOT_HERMES_MODEL", "").strip()
     if not model:
         raise ValueError("MAUSBOT_HERMES_MODEL must explicitly select a local model.")
-    provider = os.environ.get("MAUSBOT_HERMES_PROVIDER", "lmstudio").strip()
+    provider = os.environ.get("MAUSBOT_HERMES_PROVIDER", "custom").strip()
     base_url = os.environ.get("MAUSBOT_HERMES_BASE_URL") or None
     toolsets = [
         item.strip() for item in os.environ.get("MAUSBOT_HERMES_TOOLSETS", "").split(",")
