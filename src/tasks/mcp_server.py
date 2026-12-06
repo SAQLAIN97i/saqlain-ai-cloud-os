@@ -27,6 +27,7 @@ from src.coding.workspace import CodingWorkspace
 from src.video.projects import VideoProjectStore
 from src.video.assets import MediaAssetStore
 from src.video.outputs import RenderOutputStore
+from src.multimodal import PerceptionService, build_local_provider_router
 from src.video.render_queue import enqueue_video_render
 import base64
 from src.tasks.store import TaskStore, VALID_STATUSES
@@ -34,6 +35,7 @@ from src.tasks.store import TaskStore, VALID_STATUSES
 server = MCPServer("saqlain-workspace")
 _browser: BrowserController | None = None
 _coding_workspace: CodingWorkspace | None = None
+_perception_instance: PerceptionService | None = None
 
 
 def configure_coding_workspace(root: str) -> None:
@@ -95,6 +97,20 @@ def _media_assets() -> MediaAssetStore:
 
 def _render_outputs() -> RenderOutputStore:
     return RenderOutputStore(_path("RENDER_OUTPUTS_ROOT", "render-outputs"))
+
+def configure_perception_service(service: PerceptionService) -> None:
+    """Inject a trusted, owner-scoped perception service from the host process."""
+    global _perception_instance
+    if not isinstance(service, PerceptionService):
+        raise TypeError("A PerceptionService instance is required.")
+    _perception_instance = service
+
+
+def _perception_service() -> PerceptionService:
+    global _perception_instance
+    if _perception_instance is None:
+        _perception_instance = PerceptionService(_media_assets(), build_local_provider_router())
+    return _perception_instance
 
 
 @server.tool(title="List workspace tasks",
@@ -377,6 +393,79 @@ def list_render_outputs(limit: int = 50) -> str:
     """List private render output metadata for this actor; never returns raw video bytes."""
     rows = _render_outputs().list_outputs(_actor_id(), limit)
     return json.dumps({"outputs": rows}, ensure_ascii=False)
+
+
+
+@server.tool(title="List configured multimodal models",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def list_multimodal_providers() -> str:
+    """List locally configured model IDs and their declared perception capabilities."""
+    return json.dumps({"providers": _perception_service().router.available()}, ensure_ascii=False)
+
+
+@server.tool(title="Understand image asset",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def analyze_image_asset(asset_id: str, prompt: str = "Describe this image accurately.") -> str:
+    """Analyse an owned private image asset using a configured local vision model."""
+    try:
+        result = _perception_service().analyze_image(_actor_id(), asset_id, prompt)
+    except LookupError:
+        return json.dumps({"error": "media_asset_not_found_or_not_owned"})
+    except (ValueError, RuntimeError) as exc:
+        return json.dumps({"error": "image_perception_unavailable", "detail": str(exc)})
+    return json.dumps({
+        "provider_id": result.provider_id, "model_id": result.model_id,
+        "analysis": result.text, "warnings": result.warnings,
+    }, ensure_ascii=False)
+
+
+@server.tool(title="Transcribe audio asset",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def transcribe_audio_asset(asset_id: str, prompt: str = "Transcribe the speech accurately.") -> str:
+    """Transcribe an owned private audio asset using the configured specialist ASR model."""
+    try:
+        result = _perception_service().analyze_audio(_actor_id(), asset_id, prompt, transcribe=True)
+    except LookupError:
+        return json.dumps({"error": "media_asset_not_found_or_not_owned"})
+    except (ValueError, RuntimeError) as exc:
+        return json.dumps({"error": "audio_transcription_unavailable", "detail": str(exc)})
+    return json.dumps({
+        "provider_id": result.provider_id, "model_id": result.model_id,
+        "transcript": result.transcript or result.text, "warnings": result.warnings,
+    }, ensure_ascii=False)
+
+
+@server.tool(title="Understand audio asset",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def understand_audio_asset(asset_id: str, prompt: str = "Describe the sounds and events in this audio.") -> str:
+    """Analyse sounds and non-speech audio events using a configured local omni model."""
+    try:
+        result = _perception_service().analyze_audio(_actor_id(), asset_id, prompt, transcribe=False)
+    except LookupError:
+        return json.dumps({"error": "media_asset_not_found_or_not_owned"})
+    except (ValueError, RuntimeError) as exc:
+        return json.dumps({"error": "audio_understanding_unavailable", "detail": str(exc)})
+    return json.dumps({
+        "provider_id": result.provider_id, "model_id": result.model_id,
+        "analysis": result.text, "warnings": result.warnings,
+    }, ensure_ascii=False)
+
+
+@server.tool(title="Understand uploaded video asset",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def analyze_video_asset(asset_id: str, prompt: str = "Summarize the video, its events and sounds.") -> str:
+    """Analyse an owned uploaded video with a local video-capable multimodal model."""
+    try:
+        result = _perception_service().analyze_video(_actor_id(), asset_id, prompt)
+    except LookupError:
+        return json.dumps({"error": "media_asset_not_found_or_not_owned"})
+    except (ValueError, RuntimeError) as exc:
+        return json.dumps({"error": "video_perception_unavailable", "detail": str(exc)})
+    return json.dumps({
+        "provider_id": result.provider_id, "model_id": result.model_id,
+        "analysis": result.text, "warnings": result.warnings,
+    }, ensure_ascii=False)
+
 
 @server.tool(title="Upload media asset",
              annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False))
