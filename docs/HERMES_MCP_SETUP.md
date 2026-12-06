@@ -1,6 +1,6 @@
 # Hermes to Saqlain workspace MCP adapter
 
-This repository contains a small MCP server exposing task metadata, agent registry reads and human-approval request creation/listing.
+This repository contains a tenant-scoped MCP server exposing task, agent, approval-request, memory, private-file, browser, coding-inspection, media, voice and storyboard tools. The local Hermes CLI adapter and dedicated worker factory can launch a preinstalled Hermes process, but remain disabled until the host is configured.
 
 ## Exposed tools
 
@@ -21,7 +21,7 @@ This repository contains a small MCP server exposing task metadata, agent regist
 
 The MCP server reads a server-configured tenant identity from `SAQLAIN_ACTOR_ID` (default: `system:legacy`). Every task, agent, approval and job tool is scoped to that identity; tools never accept a caller-supplied owner ID. Run a separate MCP process and separate environment configuration per tenant. The environment value is trusted deployment configuration, not user authentication. Do not share one process across untrusted users or allow users to alter its environment.
 
-The MCP server deliberately does not expose an approval-decision tool. A model must not approve its own requested actions. A future authenticated human interface/API will handle decisions. These tools do not run shell commands, start agents, access arbitrary files or browse the web. Video rendering and scene-image generation are queued background jobs; the MCP call does not run a media model or renderer synchronously. Multimodal tools read only the current actor's opaque media asset IDs and call explicitly enabled loopback model endpoints; all model integrations are disabled by default.
+The MCP server deliberately does not expose an approval-decision tool. A model must not approve its own requested actions. OpenCode and Hermes task enqueue require an approved, exact task-bound approval ID; the worker consumes it once before execution. Human decisions remain in the authenticated workspace API. These tools do not run shell commands, start agents, access arbitrary files or browse the web. Video rendering and scene-image generation are queued background jobs; the MCP call does not run a media model or renderer synchronously. Multimodal tools read only the current actor's opaque media asset IDs and call explicitly enabled loopback model endpoints; all model integrations are disabled by default.
 
 ## Requirements
 
@@ -140,4 +140,4 @@ The reference sample is never made public. A profile cannot be deleted while an 
 - This is not a remote MCP endpoint and does not work by itself on Telegram Serverless.
 - The browser dashboard still uses localStorage and is not connected to this MCP server or the REST API.
 - Do not expose a bearer token in the browser. A future remote deployment needs a separately designed authenticated HTTP MCP transport and user identity model.
-- No Hermes process has been installed or launched by this repository change.
+- No Hermes binary or local model server is installed or started automatically. The repository includes an adapter that can launch an already-installed Hermes CLI when the dedicated worker is explicitly enabled and configured.
