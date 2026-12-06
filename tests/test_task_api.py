@@ -110,7 +110,7 @@ class TaskApiTests(unittest.TestCase):
         self.assertTrue(response["status"].startswith("404"))
 
     def test_human_approval_decision_uses_server_identity(self):
-        approval = self.approvals.create("publish_video", "Publish export", "agent:video")
+        approval = self.approvals.create("publish_video", "Publish export", "agent:video", owner_id="human:saqlain")
         response, body = self.request("POST", f"/approvals/{approval['id']}/decision",
                                       {"decision": "approved", "decided_by": "attacker"})
         self.assertTrue(response["status"].startswith("200"))
@@ -123,7 +123,7 @@ class TaskApiTests(unittest.TestCase):
         })
         app = create_app(self.store, "unused-legacy-token", self.approvals,
                          authenticated_actor="fallback", token_authenticator=authenticator)
-        approval = self.approvals.create("publish_video", "Publish export", "agent:video")
+        approval = self.approvals.create("publish_video", "Publish export", "agent:video", owner_id="user:bob")
         body = json.dumps({"decision": "approved"}).encode()
         environ = {}
         setup_testing_defaults(environ)
@@ -187,15 +187,61 @@ class TaskApiTests(unittest.TestCase):
         self.assertTrue(status.startswith("200"))
         self.assertEqual(alice_get["task"]["status"], "queued")
 
+    def test_approval_api_isolates_listing_and_decisions_by_actor(self):
+        authenticator = TokenAuthenticator({
+            "a" * 40: Actor("user:alice"),
+            "b" * 40: Actor("user:bob"),
+        })
+        app = create_app(self.store, "unused-legacy-token", self.approvals,
+                         authenticated_actor="fallback", token_authenticator=authenticator)
+
+        def call(token, method, path, payload=None):
+            body = b"" if payload is None else json.dumps(payload).encode()
+            environ = {}
+            setup_testing_defaults(environ)
+            environ.update({
+                "REQUEST_METHOD": method, "PATH_INFO": path,
+                "CONTENT_LENGTH": str(len(body)), "CONTENT_TYPE": "application/json",
+                "HTTP_AUTHORIZATION": "Bearer " + token,
+                "wsgi.input": io.BytesIO(body),
+            })
+            captured = {}
+            raw = b"".join(app(environ, lambda status, headers: captured.update(status=status)))
+            return captured["status"], json.loads(raw.decode())
+
+        status, created = call("a" * 40, "POST", "/approvals",
+                               {"action": "publish", "summary": "Alice publish request"})
+        self.assertTrue(status.startswith("201"))
+        approval_id = created["approval"]["id"]
+        self.assertEqual(created["approval"]["owner_id"], "user:alice")
+
+        status, alice_rows = call("a" * 40, "GET", "/approvals/pending")
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual([row["id"] for row in alice_rows["approvals"]], [approval_id])
+
+        status, bob_rows = call("b" * 40, "GET", "/approvals/pending")
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual(bob_rows["approvals"], [])
+
+        status, bob_decision = call("b" * 40, "POST", f"/approvals/{approval_id}/decision",
+                                    {"decision": "approved"})
+        self.assertTrue(status.startswith("404"))
+        self.assertEqual(bob_decision["error"], "not_found")
+
+        status, alice_decision = call("a" * 40, "POST", f"/approvals/{approval_id}/decision",
+                                      {"decision": "approved"})
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual(alice_decision["approval"]["decided_by"], "user:alice")
+
     def test_approval_decision_requires_auth(self):
-        approval = self.approvals.create("publish_video", "Publish export", "agent:video")
+        approval = self.approvals.create("publish_video", "Publish export", "agent:video", owner_id="human:saqlain")
         response, _ = self.request("POST", f"/approvals/{approval['id']}/decision",
                                    {"decision": "approved"}, token="")
         self.assertTrue(response["status"].startswith("401"))
         self.assertEqual(self.approvals.list_pending()[0]["id"], approval["id"])
 
     def test_invalid_approval_decision_is_conflict(self):
-        approval = self.approvals.create("publish_video", "Publish export", "agent:video")
+        approval = self.approvals.create("publish_video", "Publish export", "agent:video", owner_id="human:saqlain")
         response, _ = self.request("POST", f"/approvals/{approval['id']}/decision",
                                    {"decision": "execute"})
         self.assertTrue(response["status"].startswith("409"))
