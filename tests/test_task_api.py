@@ -795,6 +795,24 @@ class TaskApiTests(unittest.TestCase):
         self.assertTrue(accepted["status"].startswith("202"))
         self.assertEqual(body["job"]["payload"]["approval_id"], exact["id"])
 
+    def test_hermes_enqueue_requires_exact_approved_task(self):
+        _, created = self.request("POST", "/tasks", {"title": "Research", "description": "Use the local Hermes agent"})
+        task_id = created["task"]["id"]
+        self.agents.register("hermes", "Hermes Agent", "General agent", "hermes-cli", owner_id="human:saqlain")
+        self.agents.update_state("hermes", "configured", owner_id="human:saqlain")
+        assigned, _ = self.request("PATCH", f"/tasks/{task_id}/assignment", {"agent_id": "hermes"})
+        self.assertTrue(assigned["status"].startswith("200"))
+        denied, _ = self.request("POST", f"/tasks/{task_id}/enqueue", {"approval_id": "missing"})
+        self.assertTrue(denied["status"].startswith("409"))
+        approval = self.approvals.create(
+            "execute_task", f"Execute task {task_id} with agent hermes",
+            "human:saqlain", owner_id="human:saqlain",
+        )
+        self.approvals.decide(approval["id"], "approved", "human:saqlain", owner_id="human:saqlain")
+        accepted, body = self.request("POST", f"/tasks/{task_id}/enqueue", {"approval_id": approval["id"]})
+        self.assertTrue(accepted["status"].startswith("202"))
+        self.assertEqual(body["job"]["payload"]["approval_id"], approval["id"])
+
     def test_assignment_rejects_unknown_agent(self):
         _, created = self.request("POST", "/tasks", {"title": "Research"})
         response, _ = self.request("PATCH", f"/tasks/{created['task']['id']}/assignment",

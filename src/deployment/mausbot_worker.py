@@ -109,13 +109,7 @@ def build_supervisor() -> WorkerSupervisor:
         )
     else:
         mausbot_registry.update_agent_state("opencode", "configured", owner_id=actor_id)
-    mausbot_models = mausbot_registry.list_models(owner_id=actor_id)
-    if not any(row.get("id") == "opencode-local" for row in mausbot_models):
-        mausbot_registry.register_model(
-            "opencode-local", model["providerID"], model["modelID"],
-            ["coding", "reasoning"], owner_id=actor_id,
-            data_policy="local", priority=50,
-        )
+
 
     worker_id = os.environ.get("SAQLAIN_WORKER_ID", socket.gethostname() or "opencode-worker")
     worker = Worker(
