@@ -81,6 +81,11 @@ Add this under `mcp_servers` in `~/.hermes/config.yaml`. Replace the path with t
             - browser_read_page
             - browser_click
             - browser_fill
+            - inspect_project_file
+            - propose_project_edit
+            - create_video_project
+            - list_video_projects
+            - get_video_project
           resources: false
           prompts: false
 
