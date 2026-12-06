@@ -96,7 +96,7 @@ class LocalAdapterTests(unittest.TestCase):
             stream.setnchannels(1)
             stream.setsampwidth(2)
             stream.setframerate(48000)
-            stream.writeframes(b"\\x00\\x00" * 4800)
+            stream.writeframes(b"\x00\x00" * 4800)
         return buffer.getvalue()
 
     def test_moss_tts_generates_hindi_wav_and_uses_owner_scoped_voice_reference(self):
