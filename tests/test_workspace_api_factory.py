@@ -83,7 +83,7 @@ class WorkspaceApiFactoryTests(unittest.TestCase):
             assets = MediaAssetStore(Path(temp) / "media-assets")
             asset = assets.save_base64(
                 "owner:saqlain", "photo.png", "image/png",
-                base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\nimage").decode(),
+                base64.b64encode(b"\x89PNG\r\n\x1a\nimage").decode(),
             )
             status, result = request(
                 app, "POST", f"/media/assets/{asset['id']}/analyze", token, {},
