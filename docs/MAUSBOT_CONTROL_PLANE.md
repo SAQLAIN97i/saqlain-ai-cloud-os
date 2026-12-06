@@ -111,7 +111,7 @@ MausBot also has a local Hermes CLI adapter:
 
 Official upstream references: [Hermes CLI commands](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/reference/cli-commands.md) and [Hermes native MCP client](https://github.com/NousResearch/hermes-agent/blob/main/skills/autonomous-ai-agents/hermes-agent/references/native-mcp.md).
 
-Set `MAUSBOT_HERMES_ENABLED=1`, `SAQLAIN_ACTOR_ID`, `MAUSBOT_HERMES_WORKSPACE_DIR`, `MAUSBOT_HERMES_PROVIDER=lmstudio` and `MAUSBOT_HERMES_MODEL`; then use `SAQLAIN_WORKER_FACTORY=src.deployment.hermes_worker:build_supervisor`. Run one worker per actor/tenant. Queue jobs must carry the matching approval ID.
+Set `MAUSBOT_HERMES_ENABLED=1`, `SAQLAIN_ACTOR_ID`, `MAUSBOT_HERMES_WORKSPACE_DIR`, `MAUSBOT_HERMES_PROVIDER=custom`, a loopback `MAUSBOT_HERMES_BASE_URL` and `MAUSBOT_HERMES_MODEL`; then use `SAQLAIN_WORKER_FACTORY=src.deployment.hermes_worker:build_supervisor`. Run one worker per actor/tenant. Queue jobs must carry the matching approval ID.
 
 ## OpenAI-compatible local model runtime
 
