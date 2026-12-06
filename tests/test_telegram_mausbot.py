@@ -55,7 +55,7 @@ class MausBotTelegramHandlerTests(unittest.TestCase):
 
     def update(self, text, user_id=12345):
         return {"message": {
-            "from": {"id": user_id}, "chat": {"id": 999},
+            "from": {"id": user_id}, "chat": {"id": 999, "type": "private"},
             "text": text,
         }}
 
