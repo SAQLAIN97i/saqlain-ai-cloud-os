@@ -407,7 +407,7 @@ async function analyzeMultimodal() {
     status.textContent = "Analysis complete. The uploaded media remains private in your workspace.";
   } catch (error) {
     resultTarget.textContent = "Analysis failed: " + error.message +
-      (uploadedAsset ? "\\n\\nPrivate asset ID: " + uploadedAsset.asset.id : "");
+      (uploadedAsset ? "\n\nPrivate asset ID: " + uploadedAsset.asset.id : "");
     status.textContent = "Check local model configuration and worker availability. Uploaded media, if accepted, remains private.";
   } finally {
     button.disabled = false;
