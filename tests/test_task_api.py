@@ -5,7 +5,6 @@ import os
 import tempfile
 import unittest
 from unittest.mock import patch
-import unittest
 from pathlib import Path
 from wsgiref.util import setup_testing_defaults
 
