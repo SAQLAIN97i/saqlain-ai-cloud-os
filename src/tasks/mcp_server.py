@@ -5,6 +5,7 @@ The server uses stdio. Do not print to stdout; it is the MCP protocol stream.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import sys
@@ -29,7 +30,6 @@ from src.video.assets import MediaAssetStore
 from src.video.outputs import RenderOutputStore
 from src.multimodal import PerceptionService, build_local_provider_router
 from src.video.render_queue import enqueue_video_render
-import base64
 from src.tasks.store import TaskStore, VALID_STATUSES
 
 server = MCPServer("saqlain-workspace")
