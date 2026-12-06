@@ -8,6 +8,7 @@ from typing import Callable
 
 from src.agents.registry import AgentRegistry
 from src.approvals.store import ApprovalStore
+from src.jobs.sqlite_queue import SQLiteJobQueue
 from .store import TaskStore
 
 MAX_BODY_BYTES = 16_384
@@ -21,6 +22,7 @@ def create_app(
     approval_store: ApprovalStore | None = None,
     agent_registry: AgentRegistry | None = None,
     authenticated_actor: str = "api-user",
+    job_queue: SQLiteJobQueue | None = None,
 ) -> Callable:
     """Build a bearer-authenticated WSGI app.
 
@@ -86,6 +88,35 @@ def create_app(
             except RuntimeError:
                 return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "task_store_unavailable"})
             return respond(start_response, "201 Created", {"ok": True, "task": task})
+
+        enqueue_match = re.fullmatch(r"/tasks/([^/]+)/enqueue", path)
+        if method == "POST" and enqueue_match:
+            task_id = enqueue_match.group(1)
+            if not TASK_ID_RE.fullmatch(task_id):
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            if job_queue is None or agent_registry is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "job_queue_unavailable"})
+            try:
+                task = store.get_task(task_id)
+                if task is None:
+                    return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+                if task.get("status") != "queued":
+                    return respond(start_response, "409 Conflict", {"ok": False, "error": "task_not_queued"})
+                agent_id = task.get("assigned_agent_id")
+                agent = next((row for row in agent_registry.list_agents() if row.get("id") == agent_id), None)
+                if agent is None:
+                    return respond(start_response, "409 Conflict", {"ok": False, "error": "task_agent_not_registered"})
+                if agent.get("state") not in {"configured", "online"}:
+                    return respond(start_response, "409 Conflict", {"ok": False, "error": "task_agent_not_ready"})
+                job = job_queue.enqueue(task["id"], agent_id, {
+                    "task_id": task["id"], "title": task["title"],
+                    "description": task["description"], "agent_id": agent_id,
+                })
+            except (RuntimeError, OSError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "job_queue_unavailable"})
+            except ValueError as exc:
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
+            return respond(start_response, "202 Accepted", {"ok": True, "job": job})
 
         if method == "GET" and path == "/approvals/pending":
             if approval_store is None:
