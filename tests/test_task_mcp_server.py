@@ -59,7 +59,7 @@ class TaskMcpServerTests(unittest.TestCase):
             "list_multimodal_providers", "analyze_image_asset",
             "transcribe_audio_asset", "understand_audio_asset", "analyze_video_asset",
             "create_voice_profile", "list_voice_profiles", "delete_voice_profile",
-            "update_video_project",
+            "update_video_project", "queue_storyboard_scene_image_generation",
         })
 
     def test_task_lifecycle_tools(self):
