@@ -6,6 +6,24 @@ if [[ ! -f .env ]]; then
   exit 1
 fi
 
+if [[ -n "${CODESPACE_NAME:-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-}" ]]; then
+  python3 - <<'PY'
+from pathlib import Path
+import os
+p = Path(".env")
+lines = p.read_text(encoding="utf-8").splitlines()
+domain = f"{os.environ['CODESPACE_NAME']}-8001.{os.environ['GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN']}"
+for i, line in enumerate(lines):
+    if line.startswith("DOMAIN="):
+        lines[i] = "DOMAIN=" + domain
+        break
+else:
+    lines.append("DOMAIN=" + domain)
+p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+p.chmod(0o600)
+PY
+fi
+
 read_flag() {
   local key="$1"
   awk -F= -v key="$key" '
@@ -89,7 +107,11 @@ p.write_text("\n".join(lines) + "\n", encoding="utf-8")
 p.chmod(0o600)
 PY
   docker compose up -d telegram
-  echo "Telegram webhook service is running."
+  if docker compose exec -T telegram python -m src.telegram.register_webhook; then
+    echo "Telegram webhook is registered and owner allowlisting is active."
+  else
+    echo "Telegram service is running, but webhook registration failed. Check DOMAIN, port 8001 visibility, bot token and webhook secret."
+  fi
 else
   docker compose stop telegram >/dev/null 2>&1 || true
   echo "Telegram awaits a real bot token and numeric allowlist."
