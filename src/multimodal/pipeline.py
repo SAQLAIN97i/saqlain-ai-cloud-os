@@ -66,7 +66,16 @@ class PerceptionService:
         if not record["mime_type"].startswith("video/"):
             raise ValueError("The selected asset is not a video.")
         if self.video_extractor is None:
-            raise RuntimeError("Video extraction runtime is not configured; no video model has been invoked.")
+            # Native video-capable omni models can consume the original private
+            # video bytes directly; this path does not require FFmpeg extraction.
+            request = PerceptionRequest(
+                owner_id, prompt,
+                frozenset({Capability.VISION, Capability.VIDEO_UNDERSTANDING, Capability.AUDIO_UNDERSTANDING}),
+                (MediaPart(record["mime_type"], raw, label=record["filename"]),),
+                "video",
+                {"native_video_input": True},
+            )
+            return self.router.analyze(request, allow_remote=allow_remote)
         extracted = self.video_extractor.extract(raw, max_frames=MAX_VIDEO_FRAMES)
         if not isinstance(extracted, ExtractedVideo):
             raise TypeError("Video extractor must return ExtractedVideo.")
