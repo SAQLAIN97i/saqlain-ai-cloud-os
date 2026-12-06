@@ -127,6 +127,28 @@ class SQLiteJobQueue:
                 rows = db.execute("SELECT * FROM jobs WHERE status=? ORDER BY created_at,id LIMIT ?", (status, limit)).fetchall()
         return [_record(row) for row in rows]
 
+
+    def monitoring_snapshot(self, recent_limit: int = 10) -> dict[str, Any]:
+        """Return aggregate queue counts and redacted recent job metadata."""
+        if not isinstance(recent_limit, int) or isinstance(recent_limit, bool) or not 1 <= recent_limit <= 50:
+            raise ValueError("recent_limit must be between 1 and 50.")
+        statuses = ("queued", "running", "completed", "failed", "cancelled")
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT status, COUNT(*) AS count FROM jobs GROUP BY status"
+            ).fetchall()
+            counts = {status: 0 for status in statuses}
+            counts.update({row["status"]: row["count"] for row in rows})
+            recent = db.execute("""SELECT id,task_id,agent_id,status,attempts,
+                max_attempts,last_error,created_at,updated_at
+                FROM jobs ORDER BY updated_at DESC,id DESC LIMIT ?""",
+                (recent_limit,)).fetchall()
+        return {
+            "counts": counts,
+            "total": sum(counts.values()),
+            "recent": [dict(row) for row in recent],
+        }
+
     def _recover_expired(self, db: sqlite3.Connection, now: str) -> None:
         db.execute("""UPDATE jobs SET
             status=CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,
