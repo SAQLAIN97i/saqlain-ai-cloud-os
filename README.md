@@ -4,7 +4,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 
 ## Project direction
 
-- **Product-level controller:** MausBot (deterministic capability router and authenticated planning API implemented; live execution adapters pending)
+- **Product-level controller:** MausBot (deterministic capability router, authenticated planning API, and approval-gated OpenCode/Hermes adapters implemented; other agents pending)
 - **Execution runtime:** Hermes Agent (local CLI adapter and approval-gated worker implemented; live host installation and validation required)
 - **Specialist agents:** coding, research, browser, file and video workflows
 - **Shared services:** task coordination, memory, files and tool adapters
@@ -90,7 +90,8 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [ ] Benchmark and pin Qwen3-Omni, Molmo2, Qwen3-ASR and MOSS-TTS per capability after hardware/license/quality validation
 - [x] Add MausBot deterministic control engine, persistent agent/model registries and authenticated dry-run planning API (live adapter execution pending)
 - [x] Add OpenCode HTTP adapter and approval-gated queue worker (live OpenCode server still requires host installation and validation)
-- [ ] Implement trusted execution adapters for Hermes, OpenHands, OpenClaw, Aider and other selected agents
+- [x] Implement approval-gated Hermes CLI adapter and worker (live Hermes/model host validation pending)
+- [ ] Implement trusted execution adapters for OpenHands, OpenClaw, Aider and other selected agents
 - [ ] Install and validate a pinned Hermes Agent runtime
 - [ ] Verify the MCP workspace adapter against a live Hermes process
 - [x] Add foundational agent registry and approval records (execution/auth integration still pending)
