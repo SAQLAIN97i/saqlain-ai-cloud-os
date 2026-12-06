@@ -1,0 +1,144 @@
+"""Local MOSS-TTS speech synthesis adapter for SGLang-Omni."""
+from __future__ import annotations
+
+import base64
+import json
+import wave
+from dataclasses import dataclass
+from io import BytesIO
+from urllib.error import HTTPError, URLError
+from urllib.request import Request
+
+from src.multimodal.providers.openai_compatible import (
+    _local_base_url,
+    _open_local,
+    _validate_api_key,
+)
+from src.video.assets import MediaAssetStore
+
+
+_MAX_TTS_RESPONSE_BYTES = 100_000_000
+_MAX_TTS_TEXT_LENGTH = 12_000
+
+
+@dataclass(frozen=True)
+class SpeechSynthesisResult:
+    provider_id: str
+    model_id: str
+    audio_bytes: bytes
+    mime_type: str
+    duration_seconds: float
+    sample_rate: int
+    channels: int
+
+
+class MossTTSProvider:
+    """Hindi-capable MOSS-TTS Local Transformer v1.5 over /v1/audio/speech.
+
+    Reference voice assets are read by owner-scoped opaque ID and sent as a
+    base64 data URI to the configured local inference server.
+    """
+
+    provider_id = "local-moss-tts"
+
+    def __init__(
+        self,
+        assets: MediaAssetStore,
+        model_id: str = "OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5",
+        *,
+        base_url: str = "http://127.0.0.1:8000",
+        api_key: str | None = "EMPTY",
+        timeout_seconds: int = 900,
+    ):
+        if not isinstance(model_id, str) or not model_id.strip() or len(model_id) > 200:
+            raise ValueError("A valid MOSS-TTS model identifier is required.")
+        if not isinstance(timeout_seconds, int) or isinstance(timeout_seconds, bool) or not 1 <= timeout_seconds <= 1800:
+            raise ValueError("TTS timeout must be between 1 and 1800 seconds.")
+        self.assets = assets
+        self.model_id = model_id.strip()
+        self.base_url = _local_base_url(base_url)
+        self.api_key = _validate_api_key(api_key)
+        self.timeout_seconds = timeout_seconds
+
+    @staticmethod
+    def _wav_metadata(audio: bytes) -> tuple[float, int, int]:
+        try:
+            with wave.open(BytesIO(audio), "rb") as stream:
+                rate = stream.getframerate()
+                frames = stream.getnframes()
+                channels = stream.getnchannels()
+                if rate <= 0 or frames <= 0 or channels <= 0:
+                    raise ValueError
+                return frames / float(rate), rate, channels
+        except (wave.Error, EOFError, ValueError) as exc:
+            raise RuntimeError("MOSS-TTS returned an invalid or empty WAV file.") from exc
+
+    def synthesize(
+        self,
+        owner_id: str,
+        text: str,
+        *,
+        voice: str = "default",
+        language: str | None = None,
+        instructions: str | None = None,
+        reference_asset_id: str | None = None,
+        reference_transcript: str | None = None,
+    ) -> SpeechSynthesisResult:
+        if not isinstance(text, str) or not text.strip() or len(text) > _MAX_TTS_TEXT_LENGTH:
+            raise ValueError(f"Speech text must contain 1–{_MAX_TTS_TEXT_LENGTH} characters.")
+        if not isinstance(voice, str) or not voice.strip() or len(voice) > 100:
+            raise ValueError("A valid voice identifier is required.")
+        if language is not None and (not isinstance(language, str) or not language.strip() or len(language) > 32):
+            raise ValueError("Language hint must contain 1–32 characters.")
+        if instructions is not None and (not isinstance(instructions, str) or len(instructions) > 2000):
+            raise ValueError("Speech instructions must be at most 2000 characters.")
+        if (reference_asset_id is None) != (reference_transcript is None):
+            raise ValueError("Voice cloning requires both a reference asset and its transcript.")
+        if reference_transcript is not None and (
+            not isinstance(reference_transcript, str) or not reference_transcript.strip()
+            or len(reference_transcript) > 8000
+        ):
+            raise ValueError("Reference transcript must contain 1–8000 characters.")
+
+        payload = {
+            "model": self.model_id,
+            "voice": voice.strip(),
+            "input": text,
+            "response_format": "wav",
+        }
+        if language:
+            payload["language"] = language.strip()
+        if instructions:
+            payload["instructions"] = instructions
+        if reference_asset_id is not None:
+            found = self.assets.read_bytes(owner_id, reference_asset_id)
+            if found is None:
+                raise LookupError("Voice reference asset not found.")
+            record, raw = found
+            if not record["mime_type"].startswith("audio/"):
+                raise ValueError("Voice reference asset must contain audio.")
+            data = base64.b64encode(raw).decode("ascii")
+            payload["ref_audio"] = f"data:{record['mime_type']};base64,{data}"
+            payload["ref_text"] = reference_transcript
+
+        headers = {"Content-Type": "application/json", "Accept": "audio/wav"}
+        if self.api_key:
+            headers["Authorization"] = "Bearer " + self.api_key
+        request = Request(
+            self.base_url + "/v1/audio/speech",
+            data=json.dumps(payload, separators=(",", ":")).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        try:
+            with _open_local(request, timeout=self.timeout_seconds) as response:
+                audio = response.read(_MAX_TTS_RESPONSE_BYTES + 1)
+        except (HTTPError, URLError, TimeoutError, OSError) as exc:
+            raise RuntimeError("Local MOSS-TTS inference request failed.") from exc
+        if len(audio) > _MAX_TTS_RESPONSE_BYTES:
+            raise RuntimeError("MOSS-TTS returned an oversized audio response.")
+        duration, sample_rate, channels = self._wav_metadata(audio)
+        return SpeechSynthesisResult(
+            self.provider_id, self.model_id, audio, "audio/wav",
+            duration, sample_rate, channels,
+        )
