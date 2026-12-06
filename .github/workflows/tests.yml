@@ -40,7 +40,7 @@ jobs:
             exit 1
           fi
           for attempt in $(seq 1 30); do
-            api_status=$(docker compose exec -T api python -c 'import urllib.request; print(urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=3).status)' 2>/dev/null || true)
+            api_status=$(docker compose exec -T api python -c 'import os,urllib.request; request=urllib.request.Request("http://127.0.0.1:8000/health", headers={"Authorization":"Bearer "+os.environ["SAQLAIN_API_TOKEN"]}); print(urllib.request.urlopen(request, timeout=3).status)' 2>/dev/null || true)
             telegram_status=$(docker compose exec -T telegram python -c 'import urllib.request; print(urllib.request.urlopen("http://127.0.0.1:8001/ready", timeout=3).status)' 2>/dev/null || true)
             if [ "$api_status" = "200" ] && [ "$telegram_status" = "200" ]; then
               echo "API and Telegram are ready"
