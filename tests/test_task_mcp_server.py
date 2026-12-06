@@ -10,6 +10,7 @@ from mcp import Client
 
 from src.agents.registry import AgentRegistry
 from src.tasks.store import TaskStore
+from src.tasks import mcp_server
 from src.tasks.mcp_server import server
 
 
@@ -274,6 +275,18 @@ class TaskMcpServerTests(unittest.TestCase):
         self.assertEqual(invalid["error"], "invalid_status")
         self.assertEqual(current["task"]["status"], "queued")
 
+
+
+    def test_mcp_store_defaults_follow_shared_absolute_data_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.dict(os.environ, {"SAQLAIN_DATA_DIR": temp}, clear=False):
+                self.assertEqual(
+                    mcp_server._path("UNSET_STORE_PATH", "voice-library.json"),
+                    str(Path(temp) / "voice-library.json"),
+                )
+            with patch.dict(os.environ, {"TASK_STORE_PATH": "relative/tasks.json"}, clear=False):
+                with self.assertRaises(ValueError):
+                    mcp_server._path("TASK_STORE_PATH", "tasks.json")
 
 if __name__ == "__main__":
     unittest.main()

@@ -41,6 +41,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Authenticated worker health and queue summary API with redacted recent-job metadata.
 - Persistent specialist-agent registry and approval-request lifecycle stores.
 - Responsive web workspace with server-backed task CRUD integration and a polling cloud-runtime monitor panel (secure backend session/proxy still required).
+- Reference authenticated WSGI workspace API factory with persistent shared data roots and single- or multi-actor bearer-token mapping; deployment and secure reverse proxy remain host responsibilities.
 - Controlled browser controller and MCP tools for HTTPS navigation, bounded page reading, selector-based click/fill, and fail-closed behavior until a trusted browser runtime is injected.
 - Coding workspace foundation with bounded source inspection, path/symlink restrictions and review-only unified-diff proposals; no file writes or code execution.
 - Owner-scoped video storyboard store and MCP tools with scene narration, visual prompts, aspect ratios, duration totals and opaque asset references; authenticated REST CRUD and dashboard scene editor with per-scene Voicebox voice assignment.
@@ -88,6 +89,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Add bounded video render orchestration contract and fake-renderer tests (real Remotion/FFmpeg adapter and deployment pending)
 - [x] Connect video render jobs to SQLite queue and private owner-scoped output storage (real Remotion/FFmpeg adapter pending)
 - [x] Expose owner-scoped video render queue and output metadata through MCP (worker/runtime registration pending)
+- [ ] Deploy the workspace API and dedicated video worker on a private persistent host behind an authenticated HTTPS proxy
 - [ ] Connect Telegram bot to a deployed backend
 - [ ] Evaluate Telegram Serverless deployment compatibility
 
