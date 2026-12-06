@@ -36,7 +36,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - In-process polling supervisor with idle backoff, graceful stop, bounded runs and basic health counters.
 - Authenticated worker health and queue summary API with redacted recent-job metadata.
 - Persistent specialist-agent registry and approval-request lifecycle stores.
-- Responsive web workspace preview with local demo tasks and a polling cloud-runtime monitor panel (secure backend session/proxy still required).
+- Responsive web workspace with server-backed task CRUD integration and a polling cloud-runtime monitor panel (secure backend session/proxy still required).
 - Automated unit tests through GitHub Actions.
 
 ## Planned milestones
@@ -49,7 +49,8 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Synchronize workspace task status from worker job outcomes (best-effort across JSON and SQLite stores; transactional reconciliation pending)
 - [x] Add a polling worker supervisor with graceful shutdown and health counters (process manager and deployment still pending)
 - [x] Expose authenticated worker health and queue monitoring endpoints
-- [x] Add dashboard runtime monitor UI for worker state, queue totals and recent jobs (backend session/proxy and cloud task sync pending)
+- [x] Add dashboard runtime monitor UI for worker state, queue totals and recent jobs (backend session/proxy pending)
+- [x] Connect dashboard task loading, creation and status updates to the authenticated task API (session/proxy deployment and multi-user authorization pending)
 - [ ] Install and validate a pinned Hermes Agent runtime
 - [ ] Verify the MCP workspace adapter against a live Hermes process
 - [x] Add foundational agent registry and approval records (execution/auth integration still pending)
