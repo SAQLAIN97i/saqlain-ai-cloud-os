@@ -69,9 +69,20 @@ The TTS adapter sends to `http://127.0.0.1:8002/v1/audio/speech`. The example po
 - Dedicated Hindi-capable Qwen3-ASR route is kept separate from Qwen3-Omni because the latter's published speech-input list does not include Hindi.
 - Fake-adapter tests; no model weights, provider SDK, decoder or remote endpoint is bundled.
 
+## Workspace analysis API
+
+The authenticated workspace API exposes `POST /media/assets/{asset_id}/analyze`. It resolves the asset through the authenticated actor's private MediaAssetStore and dispatches by MIME type:
+
+- Images use the configured local vision provider.
+- Audio defaults to speech transcription; send `{"mode":"understand"}` for audio-event understanding.
+- Videos use native Qwen3-Omni video input unless a trusted VideoExtractor is injected.
+- An optional `prompt` lets the user ask a targeted question. The response includes provider/model IDs, analysis text, optional transcript and warnings.
+
+The dashboard Media Library exposes Analyze controls for uploaded assets. The persistent workspace API factory injects the local provider router from environment configuration. All providers remain disabled by default; the endpoint returns 503 until a compatible local model is explicitly enabled and running. No hosted provider is enabled automatically.
+
 ## Not yet connected
 
-No model weights, ComfyUI server, inference server, ASR/TTS runtime, FFmpeg decoder, streaming input, live camera or microphone service is installed or enabled by this package. The adapters are ready to connect to separately deployed local inference servers. A trusted video extractor is required only for fallback frame/audio extraction; the native Qwen3-Omni video path does not require that separate decoder. A provider must declare every capability it actually supports. An absent provider fails closed with an actionable error; the code does not return pretend analysis.
+No model weights, ComfyUI server, inference server, ASR/TTS runtime, FFmpeg decoder, live camera or microphone service is installed or enabled by this package. Raw large-file uploads are streamed to private storage, but analysis currently loads an asset into memory before sending it to a model; this is not a streaming inference pipeline. Native video requests are subject to the configured model server's request-size/context limits. A trusted file-based video sampler is the next step for long/large videos. A trusted video extractor is required only for fallback frame/audio extraction; the native Qwen3-Omni video path does not require that separate decoder. A provider must declare every capability it actually supports. An absent provider fails closed with an actionable error; the code does not return pretend analysis.
 
 ## Security and privacy
 
@@ -89,7 +100,7 @@ No model weights, ComfyUI server, inference server, ASR/TTS runtime, FFmpeg deco
 4. Deploy Qwen3-ASR separately for Hindi transcription and verify accuracy on Indian-accented/noisy speech.
 5. Deploy SGLang-Omni with MOSS-TTS-Local-Transformer-v1.5 and run live Hindi TTS and voice-cloning tests against the existing persistent Voice Library.
 6. Deploy ComfyUI with a reviewed FLUX.1-schnell API workflow; benchmark scene consistency, prompt adherence, output size and latency on the selected GPU host.
-7. Add dashboard controls for queued scene-image generation and render-progress previews; verify the full image-to-video path on real hardware.
+7. Add a trusted file-based FFmpeg video sampler so large/long uploaded videos can be reduced to timestamped frames and audio without buffering the entire source file; validate on real hardware.
 
 
 ## Image generation upstream references

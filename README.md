@@ -46,7 +46,8 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Owner-scoped video storyboard store and MCP tools with scene narration, visual prompts, aspect ratios, duration totals and opaque asset references; authenticated REST CRUD and dashboard scene editor with per-scene Voicebox voice assignment.
 - Private media asset manager with owner isolation, opaque IDs, small base64 uploads plus authenticated raw streaming uploads for large files, MIME/signature checks, SHA-256 integrity verification and storyboard ownership validation; no public asset URLs or CDN. See [streaming media upload docs](docs/MEDIA_UPLOADS.md).
 - Bounded video render orchestration contract connected to owner-scoped SQLite render jobs, private MP4/WebM output storage, SHA-256 verification and MCP enqueue/output-metadata tools; authenticated storyboard CRUD, per-scene voice editor, guarded render enqueue, job monitoring and private export downloads; a trusted renderer remains injectable and no rendering runtime is bundled.
-- Provider-neutral multimodal perception contracts and capability-aware routing for owner-scoped image, audio/transcription and uploaded-video analysis; remote media sharing is disabled unless explicitly allowed.
+- Provider-neutral multimodal perception contracts and capability-aware routing for owner-scoped image, audio/transcription and uploaded-video analysis; the authenticated workspace API and dashboard can run local analysis when enabled, and remote media sharing remains disabled by default.
+- Dashboard Analyze controls call the authenticated workspace API for image descriptions, speech transcription, sound understanding and video summaries; local model servers remain opt-in and must be deployed separately.
 - Local OpenAI-compatible vision, Qwen3-Omni multimodal, Qwen3-ASR and MOSS-TTS adapters for separately hosted open-weight models; MOSS-TTS has an owner-aware shared storyboard-renderer adapter with persistent voice-library lookup and FFmpeg speech-speed processing.
 - Local ComfyUI image generation via a deployment-owned FLUX workflow, with queued per-scene generation, validated private asset storage and atomic storyboard attachment; image generation is disabled by default.
 - Hermes MCP tools for listing configured models and analysing owned image, audio and uploaded-video assets; local model services remain opt-in.
@@ -68,6 +69,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Add provider-neutral multimodal perception contracts, capability routing and image/audio/video orchestration
 - [x] Add local OpenAI-compatible vision, Qwen3-Omni multimodal, Hindi ASR and MOSS-TTS synthesis adapters (inference servers and model weights must be deployed separately)
 - [x] Expose owner-scoped image, audio, transcription and video perception tools through Hermes MCP
+- [x] Expose authenticated multimodal analysis endpoints and dashboard controls for private media assets
 - [x] Add persistent multi-voice library and Hermes MCP tools for voice creation, listing, deletion and storyboard voice assignment
 - [ ] Deploy and validate the selected local inference servers on a private GPU worker, including ComfyUI with a reviewed FLUX.1-schnell workflow
 - [x] Add a reference persistent video worker factory with shared Voice Library and adapter-filtered queue claims

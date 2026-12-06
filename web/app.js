@@ -571,9 +571,12 @@ async function loadMediaAssets() {
       '</small><code>' + escapeHTML(asset.id) + '</code></div><div class="media-asset-actions">' +
       (asset.mime_type.startsWith("image/") ?
         '<button class="secondary-btn" type="button" data-attach-media="' + escapeHTML(asset.id) + '">Attach image</button>' : "") +
+      '<button class="secondary-btn" type="button" data-analyze-media="' + escapeHTML(asset.id) + '" data-media-type="' + escapeHTML(asset.mime_type) + '">Analyze</button>' +
       '<button class="secondary-btn" type="button" data-copy-media="' + escapeHTML(asset.id) + '">Copy ID</button></div></article>'
     ).join("") : "<p>No media uploaded yet.</p>";
     target.querySelectorAll("[data-attach-media]").forEach(button => button.addEventListener("click", () => attachMediaToScene(button.dataset.attachMedia)));
+    target.querySelectorAll("[data-analyze-media]").forEach(button => button.addEventListener("click", () =>
+      analyzeMediaAsset(button.dataset.analyzeMedia, button.dataset.mediaType, button)));
     target.querySelectorAll("[data-copy-media]").forEach(button => button.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(button.dataset.copyMedia);
@@ -583,11 +586,40 @@ async function loadMediaAssets() {
       }
     }));
     if (status && !status.textContent.startsWith("Uploaded")) {
-      status.textContent = assets.length + " private asset(s) loaded. Video/audio IDs can be passed to Hermes perception tools.";
+      status.textContent = assets.length + " private asset(s) loaded. Use Analyze to run an enabled local model, or copy an ID for Hermes.";
     }
   } catch {
     target.innerHTML = "<p>Media library unavailable. Inject a MediaAssetStore into the authenticated workspace API.</p>";
     if (status) status.textContent = "Could not load private media metadata.";
+  }
+}
+async function analyzeMediaAsset(assetId, mimeType, button) {
+  const panel = document.querySelector("#media-analysis-result");
+  const prompt = document.querySelector("#media-analysis-prompt")?.value?.trim() || "";
+  const mode = mimeType.startsWith("audio/") ?
+    (document.querySelector("#media-audio-mode")?.value || "transcribe") : "auto";
+  if (!panel) return;
+  if (button) button.disabled = true;
+  panel.innerHTML = "<p>Sending private media to the configured local model. This may take a while for long audio or video…</p>";
+  try {
+    const result = await apiRequest("/media/assets/" + encodeURIComponent(assetId) + "/analyze", {
+      method: "POST",
+      body: JSON.stringify({prompt, mode})
+    });
+    const transcript = result.transcript ?
+      '<section><b>Transcript</b><p>' + escapeHTML(result.transcript) + '</p></section>' : "";
+    const warnings = Array.isArray(result.warnings) && result.warnings.length ?
+      '<small class="media-analysis-warning">' + escapeHTML(result.warnings.join(" · ")) + '</small>' : "";
+    panel.innerHTML = '<article class="media-analysis-card"><header><b>' +
+      escapeHTML(result.provider_id) + '</b><span>' + escapeHTML(result.model_id) +
+      '</span></header><section><b>Analysis</b><p>' + escapeHTML(result.analysis) +
+      '</p></section>' + transcript + warnings + '</article>';
+  } catch (error) {
+    panel.innerHTML = '<p class="media-analysis-error">Analysis unavailable: ' +
+      escapeHTML(error.message || "local_model_unavailable") +
+      '. Enable a compatible local model in the worker environment and ensure it is reachable on loopback.</p>';
+  } finally {
+    if (button) button.disabled = false;
   }
 }
 function attachMediaToScene(assetId) {
