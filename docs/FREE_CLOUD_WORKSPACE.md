@@ -1,6 +1,6 @@
 # Run MausBot in a free cloud workspace (no personal server)
 
-This is the supported **development / on-demand** deployment path for an owner who does not have a VPS or personal server. It runs the MausBot API inside one GitHub Codespace, with the Telegram webhook service and unified agent worker started alongside it when their required secrets and reviewed agent runtimes are configured. Your Android phone is only the browser/remote-control device; the code and worker processes execute in the cloud workspace.
+This is the supported **development / on-demand** deployment path for an owner who does not have a VPS or personal server. It runs the MausBot API, a local Qwen3-4B model server and a Hermes-enabled worker together inside one GitHub Codespace. Telegram starts when its owner token and numeric allowlist are configured. Your Android phone is only the browser/remote-control device; the code and worker processes execute in the cloud workspace.
 
 ## What this does and does not provide
 
