@@ -72,8 +72,11 @@ class VideoProjectStore:
             raise ValueError("A project must contain 1–100 scenes.")
         normalized = []
         for index, scene in enumerate(scenes, 1):
-            if not isinstance(scene, dict) or set(scene) - _SCENE_KEYS:
+            if not isinstance(scene, dict) or set(scene) - (_SCENE_KEYS | {"scene_number"}):
                 raise ValueError(f"Scene {index} has unsupported fields.")
+            supplied_number = scene.get("scene_number", index)
+            if not isinstance(supplied_number, int) or isinstance(supplied_number, bool) or supplied_number != index:
+                raise ValueError(f"Scene {index} has an invalid derived scene number.")
             narration = scene.get("narration", "")
             prompt = scene.get("visual_prompt", "")
             duration = scene.get("duration_seconds", 5)

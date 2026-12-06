@@ -49,7 +49,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Provider-neutral multimodal perception contracts and capability-aware routing for owner-scoped image, audio/transcription and uploaded-video analysis; the authenticated workspace API and dashboard can run local analysis when enabled, and remote media sharing remains disabled by default.
 - Dashboard Analyze controls call the authenticated workspace API for image descriptions, speech transcription, sound understanding and video summaries; local model servers remain opt-in and must be deployed separately.
 - Local OpenAI-compatible vision, Qwen3-Omni multimodal, Qwen3-ASR and MOSS-TTS adapters for separately hosted open-weight models; MOSS-TTS has an owner-aware shared storyboard-renderer adapter with persistent voice-library lookup and FFmpeg speech-speed processing.
-- Local ComfyUI image generation via a deployment-owned FLUX workflow, with queued per-scene generation, validated private asset storage and atomic storyboard attachment; image generation is disabled by default.
+- Local ComfyUI image generation via a deployment-owned FLUX workflow, with a dashboard scene action, queued per-scene generation, validated private asset storage and atomic storyboard attachment; image generation is disabled by default.
 - Hermes MCP tools for listing configured models and analysing owned image, audio and uploaded-video assets; local model services remain opt-in.
 - Persistent owner-scoped voice library with reference-audio cloning profiles, Hermes tools to create/list/delete voices, storyboard voice assignment, and dashboard upload/list/delete controls. No model weights or inference server are bundled.
 - Automated unit tests through GitHub Actions.

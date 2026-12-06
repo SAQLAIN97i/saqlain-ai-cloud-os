@@ -460,6 +460,81 @@ document.querySelector("#scene-speed")?.addEventListener("input", event => {
 });
 loadStoryboards();
 
+async function queueSceneImageGeneration() {
+  const button = document.querySelector("#generate-scene-image");
+  const status = document.querySelector("#image-generation-status");
+  if (!activeProjectId) {
+    status.textContent = "Save this storyboard before generating a scene image.";
+    return;
+  }
+  draftScenes[activeSceneIndex] = readSceneEditor();
+  const scene = draftScenes[activeSceneIndex];
+  if (!scene.visual_prompt?.trim()) {
+    status.textContent = "Add a visual prompt to this scene first.";
+    return;
+  }
+  button.disabled = true;
+  status.textContent = "Saving storyboard and queueing local image generation…";
+  try {
+    const saved = await apiRequest("/video/projects/" + encodeURIComponent(activeProjectId), {
+      method:"PUT",
+      body:JSON.stringify({
+        title:document.querySelector("#project-title").value.trim(),
+        aspect_ratio:document.querySelector("#project-ratio").value,
+        scenes:draftScenes
+      })
+    });
+    storyboardProjects = [saved.project, ...storyboardProjects.filter(row => row.id !== activeProjectId)];
+    const sceneNumber = activeSceneIndex + 1;
+    const queued = await apiRequest(
+      "/video/projects/" + encodeURIComponent(activeProjectId) + "/scenes/" + sceneNumber + "/image",
+      {method:"POST", body:JSON.stringify({prompt_override:scene.visual_prompt})}
+    );
+    status.textContent = "Image job queued: " + queued.job.id.slice(0, 8) + ". Generation runs on the private ComfyUI worker.";
+    await watchImageGenerationJob(queued.job.id, activeProjectId, sceneNumber);
+  } catch (error) {
+    const reason = String(error.message || "");
+    status.textContent = reason.includes("image_generation_not_configured")
+      ? "Image generation is disabled. Enable SAQLAIN_IMAGE_ENABLED and configure a trusted ComfyUI workflow on the API and worker."
+      : "Image generation could not be queued: " + (reason || "workspace API unavailable");
+  } finally {
+    button.disabled = false;
+  }
+}
+document.querySelector("#generate-scene-image")?.addEventListener("click", queueSceneImageGeneration);
+
+async function watchImageGenerationJob(jobId, projectId, sceneNumber) {
+  const target = document.querySelector("#image-generation-status");
+  for (let attempt = 0; attempt < 180; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    try {
+      const response = await apiRequest("/jobs/" + encodeURIComponent(jobId));
+      const job = response.job;
+      target.textContent = "Image job " + job.status + " · attempt " + job.attempts + "/" + job.max_attempts;
+      if (job.status === "completed") {
+        const projectResponse = await apiRequest("/video/projects/" + encodeURIComponent(projectId));
+        const project = projectResponse.project;
+        storyboardProjects = [project, ...storyboardProjects.filter(row => row.id !== project.id)];
+        draftScenes = project.scenes.map(scene => ({...scene}));
+        activeSceneIndex = Math.min(sceneNumber - 1, draftScenes.length - 1);
+        writeSceneEditor(draftScenes[activeSceneIndex] || emptyScene());
+        renderSceneTabs();
+        await loadMediaAssets();
+        target.textContent = "Scene " + sceneNumber + " image generated and attached to the storyboard.";
+        return;
+      }
+      if (job.status === "failed" || job.status === "cancelled") {
+        target.textContent += job.last_error ? " · " + job.last_error : "";
+        return;
+      }
+    } catch {
+      target.textContent = "Could not refresh image job status. Reconnect to the workspace.";
+      return;
+    }
+  }
+  target.textContent = "Image generation is still queued or running. Refresh later to check the job.";
+}
+
 document.querySelector("#queue-render")?.addEventListener("click", async () => {
   if (!activeProjectId) {
     document.querySelector("#storyboard-status").textContent = "Save this storyboard before requesting a render.";
@@ -484,15 +559,12 @@ document.querySelector("#queue-render")?.addEventListener("click", async () => {
     const queued = await apiRequest("/video/projects/" + encodeURIComponent(activeProjectId) + "/render", {
       method:"POST", body:JSON.stringify({budget:{preset:"draft",width:720,height:1280,fps:24}})
     });
-    document.querySelector("#storyboard-status").textContent = "Render job queued: " + queued.job.id.slice(0,8) + ". A configured video-renderer worker must be online to process it.";
+    document.querySelector("#storyboard-status").textContent = "Render job queued: " + queued.job.id.slice(0,8) + ". The trusted video worker will process it.";
     renderSceneTabs();
     watchRenderJob(queued.job.id, activeProjectId);
   } catch (error) {
-    const reason = String(error.message || "");
     document.querySelector("#storyboard-status").textContent =
-      reason.includes("video_renderer_not_ready")
-        ? "Storyboard saved. Rendering is not enabled yet: register and configure the video-renderer agent on the trusted worker."
-        : "Storyboard saved, but render enqueue failed. Check queue and worker configuration.";
+      "Storyboard saved, but render enqueue failed. Check the authenticated API and trusted worker configuration.";
   }
 });
 
