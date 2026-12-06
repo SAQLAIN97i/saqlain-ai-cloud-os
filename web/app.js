@@ -377,3 +377,38 @@ document.querySelector("#scene-speed")?.addEventListener("input", event => {
   document.querySelector("#scene-speed-value").textContent = Number(event.target.value).toFixed(2) + "×";
 });
 loadStoryboards();
+
+document.querySelector("#queue-render")?.addEventListener("click", async () => {
+  if (!activeProjectId) {
+    document.querySelector("#storyboard-status").textContent = "Save this storyboard before requesting a render.";
+    return;
+  }
+  draftScenes[activeSceneIndex] = readSceneEditor();
+  const saveResponse = await (async () => {
+    try {
+      return await apiRequest("/video/projects/" + encodeURIComponent(activeProjectId), {
+        method:"PUT",
+        body:JSON.stringify({title:document.querySelector("#project-title").value.trim(),
+          aspect_ratio:document.querySelector("#project-ratio").value, scenes:draftScenes})
+      });
+    } catch { return null; }
+  })();
+  if (!saveResponse) {
+    document.querySelector("#storyboard-status").textContent = "Save failed. Render was not queued.";
+    return;
+  }
+  storyboardProjects = [saveResponse.project, ...storyboardProjects.filter(row => row.id !== activeProjectId)];
+  try {
+    const queued = await apiRequest("/video/projects/" + encodeURIComponent(activeProjectId) + "/render", {
+      method:"POST", body:JSON.stringify({budget:{preset:"draft",width:720,height:1280,fps:24}})
+    });
+    document.querySelector("#storyboard-status").textContent = "Render job queued: " + queued.job.id.slice(0,8) + ". A configured video-renderer worker must be online to process it.";
+    renderSceneTabs();
+  } catch (error) {
+    const reason = String(error.message || "");
+    document.querySelector("#storyboard-status").textContent =
+      reason.includes("video_renderer_not_ready")
+        ? "Storyboard saved. Rendering is not enabled yet: register and configure the video-renderer agent on the trusted worker."
+        : "Storyboard saved, but render enqueue failed. Check queue and worker configuration.";
+  }
+});
