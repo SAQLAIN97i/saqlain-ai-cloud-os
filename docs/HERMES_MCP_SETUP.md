@@ -119,6 +119,15 @@ Hermes `trust: untrusted` is intentional: write-capable MCP calls should require
 
 After installing the dependency and restarting Hermes, inspect its MCP tools/status and confirm all forty-one tools are registered. Test list operations, create a dummy task and approval request, then inspect them. Approval decisions must remain outside model-callable MCP tools; the authenticated REST API remains the human decision surface.
 
+## Creating and using multiple narration voices
+
+1. Upload a clean voice sample with `upload_media_asset` (audio MIME type).
+2. Create a reusable profile with `create_voice_profile`, including the exact words spoken in the reference sample and an optional language/style hint.
+3. Use the returned profile UUID as the scene's `voice_profile` when calling `create_video_project` or `update_video_project`.
+4. The private render worker resolves that profile through `VOICE_LIBRARY_PATH`, reads its owner-scoped reference audio, and sends it only to the enabled local MOSS-TTS server.
+
+The reference sample is never made public. Profile deletion retains the audio asset; the audio asset deletion tool refuses to delete samples still referenced by a profile.
+
 ## Data and runtime caveats
 
 - The MCP server and Hermes must run on the same machine for this stdio example. Each tenant must have a separately configured MCP process and separate storage paths if data-at-rest separation is required.
