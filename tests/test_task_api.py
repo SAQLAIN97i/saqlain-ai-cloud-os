@@ -61,6 +61,51 @@ class TaskApiTests(unittest.TestCase):
         return captured, json.loads(result.decode())
 
 
+    def test_storyboard_api_rejects_media_asset_ids_from_other_owners(self):
+        raw = b"\\x89PNG\\r\\n\\x1a\\nimage"
+        owned = self.media_assets.save_base64(
+            "human:saqlain", "owned.png", "image/png", base64.b64encode(raw).decode(),
+        )
+        other = self.media_assets.save_base64(
+            "user:other", "private.png", "image/png", base64.b64encode(raw).decode(),
+        )
+        scenes = [{"narration": "", "visual_prompt": "Use uploaded image",
+                   "duration_seconds": 3, "asset_ids": [owned["id"]]}]
+        response, created = self.request("POST", "/video/projects", {
+            "title": "Owned asset", "aspect_ratio": "9:16", "scenes": scenes,
+        })
+        self.assertTrue(response["status"].startswith("201"))
+        project_id = created["project"]["id"]
+
+        other_app = create_app(
+            self.store, "other-secret", video_project_store=self.video_projects,
+            media_asset_store=self.media_assets, authenticated_actor="user:other",
+        )
+        payload = {"title": "Stolen reference", "aspect_ratio": "9:16", "scenes": [
+            {"narration": "", "visual_prompt": "Do not attach another owner's file",
+             "duration_seconds": 3, "asset_ids": [owned["id"]]}
+        ]}
+        body = json.dumps(payload).encode()
+        environ = {}
+        setup_testing_defaults(environ)
+        environ.update({
+            "REQUEST_METHOD": "POST", "PATH_INFO": "/video/projects",
+            "CONTENT_LENGTH": str(len(body)), "CONTENT_TYPE": "application/json",
+            "HTTP_AUTHORIZATION": "Bearer other-secret", "wsgi.input": io.BytesIO(body),
+        })
+        denied = {}
+        response_body = b"".join(other_app(environ, lambda status, headers: denied.update(status=status)))
+        self.assertTrue(denied["status"].startswith("404"))
+        self.assertEqual(json.loads(response_body.decode())["error"], "media_asset_not_found_or_not_owned")
+
+        invalid_scenes = [{"narration": "", "visual_prompt": "Other owner's asset",
+                           "duration_seconds": 3, "asset_ids": [other["id"]]}]
+        response, rejected = self.request("PUT", f"/video/projects/{project_id}", {
+            "title": "Owned asset", "aspect_ratio": "9:16", "scenes": invalid_scenes,
+        })
+        self.assertTrue(response["status"].startswith("404"))
+        self.assertEqual(rejected["error"], "media_asset_not_found_or_not_owned")
+
     def test_media_asset_listing_returns_safe_owner_scoped_metadata(self):
         asset = self.media_assets.save_base64(
             "human:saqlain", "photo.png", "image/png",
