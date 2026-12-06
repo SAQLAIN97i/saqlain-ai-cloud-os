@@ -19,6 +19,7 @@ from mcp.types import ToolAnnotations
 
 from src.agents.registry import AgentRegistry
 from src.approvals.store import ApprovalStore
+from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.tasks.store import TaskStore, VALID_STATUSES
 
 server = MCPServer("saqlain-workspace")
@@ -38,6 +39,10 @@ def _agents() -> AgentRegistry:
 
 def _approvals() -> ApprovalStore:
     return ApprovalStore(_path("APPROVAL_STORE_PATH", "approvals.json"))
+
+
+def _jobs() -> SQLiteJobQueue:
+    return SQLiteJobQueue(_path("JOB_QUEUE_PATH", "jobs.sqlite3"))
 
 
 @server.tool(title="List workspace tasks",
@@ -75,6 +80,36 @@ def update_workspace_task_status(task_id: str, status: str) -> str:
     if task is None:
         return json.dumps({"error": "task_not_found"})
     return json.dumps({"task": task}, ensure_ascii=False)
+
+
+@server.tool(title="Enqueue assigned workspace task",
+             annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=True, open_world_hint=False))
+def enqueue_assigned_workspace_task(task_id: str) -> str:
+    """Queue an assigned task for a worker; this does not execute the task."""
+    task = _store().get_task(task_id)
+    if task is None:
+        return json.dumps({"error": "task_not_found"})
+    if task.get("status") != "queued":
+        return json.dumps({"error": "task_not_queued"})
+    agent_id = task.get("assigned_agent_id")
+    agent = next((row for row in _agents().list_agents() if row.get("id") == agent_id), None)
+    if agent is None:
+        return json.dumps({"error": "task_agent_not_registered"})
+    if agent.get("state") not in {"configured", "online"}:
+        return json.dumps({"error": "task_agent_not_ready"})
+    job = _jobs().enqueue(task["id"], agent_id, {
+        "task_id": task["id"], "title": task["title"],
+        "description": task["description"], "agent_id": agent_id,
+    })
+    return json.dumps({"job": job}, ensure_ascii=False)
+
+
+@server.tool(title="List workspace jobs",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def list_workspace_jobs(status: str = "", limit: int = 100) -> str:
+    """List persistent queue metadata; this does not inspect or execute workers."""
+    jobs = _jobs().list_jobs(status or None, limit)
+    return json.dumps({"jobs": jobs}, ensure_ascii=False)
 
 
 @server.tool(title="List registered agents",
