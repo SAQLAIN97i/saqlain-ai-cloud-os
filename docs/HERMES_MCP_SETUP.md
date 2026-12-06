@@ -61,6 +61,10 @@ Add this under `mcp_servers` in `~/.hermes/config.yaml`. Replace the path with t
             - list_workspace_agents
             - create_approval_request
             - list_pending_approval_requests
+            - save_workspace_memory
+            - search_workspace_memory
+            - list_workspace_memories
+            - delete_workspace_memory
           resources: false
           prompts: false
 
