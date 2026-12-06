@@ -9,7 +9,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - **Specialist agents:** coding, research, browser, file and video workflows
 - **Shared services:** task coordination, memory, files and tool adapters
 - **User interface:** custom responsive web workspace
-- **Remote control:** Telegram bot
+- **Remote control:** Telegram bot via `src.telegram.wsgi:application` (allowlisted MausBot commands, approval-first agent dispatch, local chat and private image/audio/video analysis)
 - **Deployment topology:** Telegram webhook control plane plus separate persistent agent workers; Telegram background media analysis needs a persistent WSGI process. GPU model inference must run on compatible private compute.
 
 ## Architecture decisions
