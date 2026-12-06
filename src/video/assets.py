@@ -46,7 +46,7 @@ class MediaAssetStore:
     @contextmanager
     def _locked(self):
         """Serialize index operations across threads and cooperating POSIX processes."""
-        with self._locked():
+        with self._lock:
             self.root.mkdir(parents=True, exist_ok=True)
             lock_fd = os.open(self.root / ".index.lock", os.O_CREAT | os.O_RDWR, 0o600)
             fcntl_module = None
