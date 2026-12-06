@@ -25,6 +25,8 @@ from src.files.store import WorkspaceFileStore
 from src.browser.controller import BrowserController, BrowserPolicy
 from src.coding.workspace import CodingWorkspace
 from src.video.projects import VideoProjectStore
+from src.video.assets import MediaAssetStore
+import base64
 from src.tasks.store import TaskStore, VALID_STATUSES
 
 server = MCPServer("saqlain-workspace")
@@ -325,6 +327,41 @@ def get_video_project(project_id: str) -> str:
     if record is None:
         return json.dumps({"error": "video_project_not_found"})
     return json.dumps({"project": record}, ensure_ascii=False)
+
+
+@server.tool(title="Upload media asset",
+             annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False))
+def upload_media_asset(filename: str, mime_type: str, content_base64: str) -> str:
+    """Store a base64 image/audio/video asset privately; maximum 5 MB."""
+    record = _media_assets().save_base64(_actor_id(), filename, mime_type, content_base64)
+    return json.dumps({"asset": record}, ensure_ascii=False)
+
+
+@server.tool(title="List media assets",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def list_media_assets(limit: int = 100) -> str:
+    """List private media asset metadata for this workspace actor."""
+    rows = _media_assets().list_assets(_actor_id(), limit)
+    return json.dumps({"assets": rows}, ensure_ascii=False)
+
+
+@server.tool(title="Read media asset",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def read_media_asset(asset_id: str) -> str:
+    """Read a private asset as base64 after owner and integrity checks."""
+    result = _media_assets().read_bytes(_actor_id(), asset_id)
+    if result is None:
+        return json.dumps({"error": "media_asset_not_found"})
+    record, raw = result
+    return json.dumps({"asset": record, "content_base64": base64.b64encode(raw).decode("ascii")})
+
+
+@server.tool(title="Delete media asset",
+             annotations=ToolAnnotations(destructive_hint=True, idempotent_hint=True, open_world_hint=False))
+def delete_media_asset(asset_id: str) -> str:
+    """Delete a private media asset owned by this workspace actor."""
+    deleted = _media_assets().delete(_actor_id(), asset_id)
+    return json.dumps({"deleted": deleted})
 
 
 if __name__ == "__main__":
