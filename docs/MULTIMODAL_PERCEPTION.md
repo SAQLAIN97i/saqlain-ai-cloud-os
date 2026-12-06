@@ -31,6 +31,12 @@ A documented local server launch is:
 
 The Qwen3-Omni vLLM-Omni example uses the OpenAI-compatible Chat Completions endpoint and `video_url`; its UI example sets `mm_processor_kwargs.use_audio_in_video=true` to include the video's audio track. The adapter follows that request shape. Keep the server bound to loopback behind the private worker process; do not expose the inference endpoint publicly.
 
+For Hindi TTS, the documented SGLang-Omni launch is:
+
+`sgl-omni serve --model-path OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5 --port 8000`
+
+The TTS adapter sends to `http://127.0.0.1:8000/v1/audio/speech`. The model accepts an optional language hint and reference audio/transcript for voice cloning; reference audio is read from the user's private asset store and sent only to this local endpoint.
+
 ## Implemented in this milestone
 
 - Typed capability/request/result contracts.
