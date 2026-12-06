@@ -99,7 +99,8 @@ class FFmpegRenderer:
                     audio_paths.append(audio_path)
 
                 total = sum(durations)
-                if total > budget.get("max_duration_seconds", 900):
+                duration_limit = budget.get("max_duration_seconds")
+                if duration_limit is not None and total > duration_limit:
                     raise ValueError("Narration-extended storyboard exceeds the render duration budget.")
 
                 args = [binary, "-hide_banner", "-loglevel", "error", "-y"]

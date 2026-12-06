@@ -10,7 +10,6 @@ from typing import Any, Callable, Protocol
 
 from src.video.projects import VideoProjectStore
 
-MAX_RENDER_SECONDS = 900
 MAX_WIDTH = 1920
 MAX_HEIGHT = 1920
 MAX_FPS = 30
@@ -26,15 +25,19 @@ def validate_render_budget(budget: dict[str, Any]) -> dict[str, Any]:
     width = budget.get("width", 720)
     height = budget.get("height", 1280)
     fps = budget.get("fps", 24)
-    duration = budget.get("max_duration_seconds", MAX_RENDER_SECONDS)
+    duration = budget.get("max_duration_seconds")
     if preset not in ALLOWED_PRESETS:
         raise ValueError("Unsupported render preset.")
     for name, value, maximum in (
         ("width", width, MAX_WIDTH), ("height", height, MAX_HEIGHT),
-        ("fps", fps, MAX_FPS), ("max_duration_seconds", duration, MAX_RENDER_SECONDS),
+        ("fps", fps, MAX_FPS),
     ):
         if not isinstance(value, int) or isinstance(value, bool) or value < 1 or value > maximum:
             raise ValueError(f"{name} must be an integer between 1 and {maximum}.")
+    if duration is not None and (
+        not isinstance(duration, int) or isinstance(duration, bool) or duration < 1
+    ):
+        raise ValueError("max_duration_seconds must be a positive integer or null.")
     if width % 2 or height % 2:
         raise ValueError("Render width and height must be even numbers.")
     return {
@@ -54,7 +57,8 @@ def build_render_payload(
     if project is None:
         raise LookupError("Video project not found.")
     normalized_budget = validate_render_budget(budget or {})
-    if project["total_duration_seconds"] > normalized_budget["max_duration_seconds"]:
+    duration_limit = normalized_budget["max_duration_seconds"]
+    if duration_limit is not None and project["total_duration_seconds"] > duration_limit:
         raise ValueError("Project duration exceeds the render budget.")
     return {"project_id": project_id, "render_budget": normalized_budget}
 
@@ -82,7 +86,8 @@ def execute_render(
     normalized = validate_render_budget(budget)
     if not callable(asset_reader) or not callable(heartbeat):
         raise ValueError("Asset reader and heartbeat callbacks are required.")
-    if project.get("total_duration_seconds", 0) > normalized["max_duration_seconds"]:
+    duration_limit = normalized["max_duration_seconds"]
+    if duration_limit is not None and project.get("total_duration_seconds", 0) > duration_limit:
         raise ValueError("Project duration exceeds the render budget.")
     if not heartbeat():
         raise RuntimeError("Render job lease was lost before execution.")
