@@ -130,10 +130,10 @@ class FFmpegRendererTests(unittest.TestCase):
 
         audio_buffer = BytesIO()
         with wave.open(audio_buffer, "wb") as wav:
-            wav.setnchannels(1)
+            wav.setnchannels(2)
             wav.setsampwidth(2)
             wav.setframerate(48000)
-            wav.writeframes(bytes(9600))
+            wav.writeframes(bytes(19200))
         audio = audio_buffer.getvalue()
 
         class FakeResponse:
@@ -182,7 +182,7 @@ class FFmpegRendererTests(unittest.TestCase):
             self.assertEqual(payload["instructions"], "Warm documentary narration")
             self.assertEqual(payload["ref_text"], "Namaste, how are you?")
             self.assertIn("atempo=1.25", args_file.read_text())
-            self.assertAlmostEqual(result["duration_seconds"], 0.45, places=2)
+            self.assertAlmostEqual(result["duration_seconds"], 0.35, places=2)
             Path(result["output_path"]).unlink()
 
     def test_narration_requires_voicebox_and_respects_duration_budget(self):
