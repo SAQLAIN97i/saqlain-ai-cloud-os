@@ -101,3 +101,17 @@ queue.finish(claimed["id"], "worker-1", success=True)
 SQLite serializes competing claim transactions for workers sharing the same database file on one host. The test suite exercises simultaneous worker claims. This is not a distributed multi-host queue: use a managed transactional database and an explicit coordination design for multiple hosts. SQLite WAL also requires a filesystem with appropriate local locking semantics; do not assume arbitrary network filesystems are safe.
 
 The SQLite queue is currently a standalone queue component. It is not yet wired into the task API, MCP tools, task dispatcher or a running worker loop. Enqueueing a job does not execute it. External side effects still require idempotency keys and adapter-level safeguards.
+
+
+## Task API and MCP queue integration
+
+The authenticated workspace API accepts `POST /tasks/{task_id}/enqueue` when configured with both an `AgentRegistry` and a `SQLiteJobQueue`. It verifies that the task is still queued, has an assigned agent, and that the agent is registered and marked `configured` or `online`. It then creates or returns the active queue job and responds with HTTP 202.
+
+The MCP server exposes:
+
+- `enqueue_assigned_workspace_task(task_id)` — apply the same task/agent readiness checks and enqueue the assigned task.
+- `list_workspace_jobs(status="", limit=100)` — inspect queue metadata.
+
+Set `JOB_QUEUE_PATH` to select the SQLite database path. The default is `data/jobs.sqlite3`. The SQLite queue enforces at most one active (queued or running) job per task, making repeated enqueue requests return the existing active job instead of creating duplicate active jobs.
+
+Enqueueing does not change the task's lifecycle status and does not execute an agent. The queue payload is a snapshot of task metadata. A future worker must claim the job, revalidate authorization and agent readiness, execute through a constrained adapter, heartbeat while working, and acknowledge the result. The task record and job record are not yet reconciled automatically after worker completion.
