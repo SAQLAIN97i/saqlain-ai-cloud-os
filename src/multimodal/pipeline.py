@@ -53,13 +53,7 @@ class PerceptionService:
             raise ValueError("The selected asset is not an image.")
         request = PerceptionRequest(owner_id, prompt, frozenset({Capability.VISION}),
                                     (MediaPart(record["mime_type"], raw, label=record["filename"]),), "image")
-        result = self.router.analyze(request, allow_remote=allow_remote)
-        if extracted.warnings:
-            return PerceptionResult(
-                result.provider_id, result.model_id, result.text, result.transcript,
-                result.structured, result.warnings + extracted.warnings,
-            )
-        return result
+        return self.router.analyze(request, allow_remote=allow_remote)
 
     def analyze_audio(self, owner_id: str, asset_id: str, prompt: str, *, transcribe: bool = True, allow_remote: bool = False) -> PerceptionResult:
         record, raw = self._asset(owner_id, asset_id)
@@ -129,4 +123,10 @@ class PerceptionService:
             required.add(Capability.AUDIO_UNDERSTANDING)
         request = PerceptionRequest(owner_id, prompt, frozenset(required), tuple(media), "video",
                                     {"duration_seconds": extracted.duration_seconds, "frame_count": len(extracted.frames)})
-        return self.router.analyze(request, allow_remote=allow_remote)
+        result = self.router.analyze(request, allow_remote=allow_remote)
+        if extracted.warnings:
+            return PerceptionResult(
+                result.provider_id, result.model_id, result.text, result.transcript,
+                result.structured, result.warnings + extracted.warnings,
+            )
+        return result
