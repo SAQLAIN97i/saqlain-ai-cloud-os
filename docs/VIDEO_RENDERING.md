@@ -11,10 +11,7 @@ outputs privately with owner checks and SHA-256 integrity verification.
 A render job uses the reserved agent ID `video-renderer`. Its payload contains
 only an opaque project ID, validated render budget and owner ID copied from
 trusted server context. The worker host must register that agent as configured
-or online and inject `QueuedVideoRenderAdapter` under that ID. The adapter
-re-fetches the project under its owner, reads referenced media through the
-owner-checked `MediaAssetStore`, and writes verified output to
-`RenderOutputStore`.
+or online and inject `QueuedVideoRenderAdapter` under that ID. The worker injects a reserved owner context from the authoritative SQLite job row; the adapter rejects any mismatch with the queued payload. It then re-fetches the project under that owner, reads referenced media through the owner-checked `MediaAssetStore`, and writes verified output to `RenderOutputStore`.
 
 ## Resource limits
 
