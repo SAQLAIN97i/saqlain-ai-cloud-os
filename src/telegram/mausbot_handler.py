@@ -333,6 +333,7 @@ class MausBotTelegramHandler:
                 "/task <text> — delegate a general task\n"
                 "/code <text> — delegate a coding task to Aider\n"
                 "/opencode <text> — delegate a coding task to OpenCode\n"
+                "/openclaw <text> — delegate a general task to OpenClaw\n"
                 "/agents — list configured agents\n"
                 "/models — list registered models\n"
                 "/approvals — list your pending approvals\n"
@@ -373,6 +374,8 @@ class MausBotTelegramHandler:
             reply = self._dispatch(owner_id, argument, ["coding"], requested_agent="aider")
         elif command == "/opencode":
             reply = self._dispatch(owner_id, argument, ["coding"], requested_agent="opencode")
+        elif command == "/openclaw":
+            reply = self._dispatch(owner_id, argument, ["general"], requested_agent="openclaw")
         elif command == "/approvals":
             rows = self.approval_store.list_pending(owner_id=owner_id)
             reply = "\n".join(f"{row['id']} — {row.get('summary', '')}" for row in rows) or "No pending approvals."
