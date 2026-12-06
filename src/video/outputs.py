@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-OUTPUT_TYPES = {"video/mp4": (".mp4", b"ftyp"), "video/webm": (".webm", b"\\x1aE\\xdf\\xa3")}
+OUTPUT_TYPES = {"video/mp4": (".mp4", b"ftyp"), "video/webm": (".webm", b"\x1aE\xdf\xa3")}
 
 
 class RenderOutputStore:
