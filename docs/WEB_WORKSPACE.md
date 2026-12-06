@@ -9,6 +9,7 @@ Open `web/index.html` in a modern browser or publish the `web/` directory as a s
 - Browser-local activity feed.
 - Agent cards showing planned integrations.
 - Server-backed task loading, creation and status updates when the authenticated API is reachable.
+- Voice Library form for private MOSS-TTS reference samples, reusable voice profiles and per-scene storyboard voice assignment.
 
 ## Important data boundary
 
@@ -38,3 +39,16 @@ The browser uses same-origin credentials and never sends or stores the API beare
 ## Refresh and control behavior
 
 When the task API is connected, the dashboard refreshes the server task list every 15 seconds. Task creation and status controls remain disabled while the API is unavailable. A failed status update triggers a server refresh rather than treating an optimistic browser edit as authoritative.
+
+
+## Private MOSS voice library
+
+The Voice Library dashboard uses the authenticated same-origin API:
+
+- `GET /video/voices/profiles` lists the current actor's saved MOSS voice profiles.
+- `POST /video/voices/profiles` uploads one reference audio sample (WAV/MP3/OGG/M4A, up to the media store's 5 MB asset limit) with its exact transcript, language and optional style instructions, then creates a private profile.
+- `DELETE /video/voices/profiles/{profile_id}` removes an unused profile. Deletion is rejected while an owned storyboard scene references it; the source audio is retained even after profile deletion.
+
+When constructing `create_app`, pass `MediaAssetStore(MEDIA_ASSETS_ROOT)`, `VoiceLibraryStore(VOICE_LIBRARY_PATH, media_asset_store)` and the same `VideoProjectStore` used by the render worker. The worker's `build_local_tts_renderer_adapter` must use the same media-asset and voice-library paths so scene profile IDs resolve to the correct private reference audio. The API's ordinary JSON body limit remains 16 KB; the dedicated voice-upload route has a 7 MB JSON envelope to accommodate base64 encoding of a 5 MB sample.
+
+The browser never calls the TTS inference server directly and never receives the reference audio back. A secure same-origin session/proxy is still required; do not put the backend bearer token in browser code.
