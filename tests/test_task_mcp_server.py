@@ -14,8 +14,12 @@ from src.tasks.mcp_server import server
 class TaskMcpServerTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
-        self.store_path = str(Path(self.temp_dir.name) / "tasks.json")
-        self.env_patch = patch.dict(os.environ, {"TASK_STORE_PATH": self.store_path})
+        root = Path(self.temp_dir.name)
+        self.env_patch = patch.dict(os.environ, {
+            "TASK_STORE_PATH": str(root / "tasks.json"),
+            "AGENT_REGISTRY_PATH": str(root / "agents.json"),
+            "APPROVAL_STORE_PATH": str(root / "approvals.json"),
+        })
         self.env_patch.start()
 
     def tearDown(self):
@@ -25,41 +29,61 @@ class TaskMcpServerTests(unittest.TestCase):
     def run_async(self, coro):
         return asyncio.run(coro)
 
-    def test_exposes_only_four_task_tools(self):
+    def test_exposes_scoped_workspace_tools(self):
         async def scenario():
             async with Client(server) as client:
                 result = await client.list_tools()
                 return {tool.name for tool in result.tools}
-        names = self.run_async(scenario())
-        self.assertEqual(names, {
-            "list_workspace_tasks",
-            "get_workspace_task",
-            "create_workspace_task",
-            "update_workspace_task_status",
+        self.assertEqual(self.run_async(scenario()), {
+            "list_workspace_tasks", "get_workspace_task",
+            "create_workspace_task", "update_workspace_task_status",
+            "list_workspace_agents", "create_approval_request",
+            "list_pending_approval_requests",
         })
 
-    def test_create_list_get_and_update(self):
+    def test_task_lifecycle_tools(self):
         async def scenario():
             async with Client(server) as client:
                 created = await client.call_tool("create_workspace_task", {
                     "title": "Prepare research", "description": "Collect sources"
                 })
-                created_data = json.loads(created.content[0].text)
-                task_id = created_data["task"]["id"]
+                data = json.loads(created.content[0].text)
+                task_id = data["task"]["id"]
                 listed = await client.call_tool("list_workspace_tasks", {})
-                list_data = json.loads(listed.content[0].text)
                 fetched = await client.call_tool("get_workspace_task", {"task_id": task_id})
-                fetched_data = json.loads(fetched.content[0].text)
                 updated = await client.call_tool("update_workspace_task_status", {
                     "task_id": task_id, "status": "running"
                 })
-                updated_data = json.loads(updated.content[0].text)
-                return created_data, list_data, fetched_data, updated_data
+                return data, json.loads(listed.content[0].text), json.loads(fetched.content[0].text), json.loads(updated.content[0].text)
         created, listed, fetched, updated = self.run_async(scenario())
         self.assertEqual(created["task"]["title"], "Prepare research")
         self.assertEqual(len(listed["tasks"]), 1)
         self.assertEqual(fetched["task"]["id"], created["task"]["id"])
         self.assertEqual(updated["task"]["status"], "running")
+
+    def test_agent_listing_is_read_only_and_empty_initially(self):
+        async def scenario():
+            async with Client(server) as client:
+                result = await client.call_tool("list_workspace_agents", {})
+                return json.loads(result.content[0].text)
+        self.assertEqual(self.run_async(scenario()), {"agents": []})
+
+    def test_approval_request_can_be_created_and_listed_but_not_decided_in_mcp(self):
+        async def scenario():
+            async with Client(server) as client:
+                created = await client.call_tool("create_approval_request", {
+                    "action": "publish_video", "summary": "Publish final export",
+                    "requested_by": "agent:video"
+                })
+                listed = await client.call_tool("list_pending_approval_requests", {})
+                tools = await client.list_tools()
+                return (json.loads(created.content[0].text),
+                        json.loads(listed.content[0].text),
+                        {tool.name for tool in tools.tools})
+        created, listed, names = self.run_async(scenario())
+        self.assertEqual(created["approval"]["status"], "pending")
+        self.assertEqual(listed["approvals"][0]["id"], created["approval"]["id"])
+        self.assertNotIn("decide_approval", names)
 
     def test_rejects_invalid_status_without_mutating_task(self):
         async def scenario():
