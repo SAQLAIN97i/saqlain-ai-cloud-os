@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 000
 
 opencode_enabled=0
 openclaw_enabled=0
