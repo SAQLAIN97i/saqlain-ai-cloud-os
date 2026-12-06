@@ -11,7 +11,6 @@ from typing import Any, Callable, Protocol
 from src.video.projects import VideoProjectStore
 
 MAX_RENDER_SECONDS = 900
-MAX_OUTPUT_BYTES = 250_000_000
 MAX_WIDTH = 1920
 MAX_HEIGHT = 1920
 MAX_FPS = 30
@@ -21,7 +20,6 @@ ALLOWED_PRESETS = {"draft", "standard"}
 def validate_render_budget(budget: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(budget, dict) or set(budget) - {
         "preset", "width", "height", "fps", "max_duration_seconds",
-        "max_output_bytes",
     }:
         raise ValueError("Render budget contains unsupported fields.")
     preset = budget.get("preset", "draft")
@@ -29,13 +27,11 @@ def validate_render_budget(budget: dict[str, Any]) -> dict[str, Any]:
     height = budget.get("height", 1280)
     fps = budget.get("fps", 24)
     duration = budget.get("max_duration_seconds", MAX_RENDER_SECONDS)
-    output_bytes = budget.get("max_output_bytes", 100_000_000)
     if preset not in ALLOWED_PRESETS:
         raise ValueError("Unsupported render preset.")
     for name, value, maximum in (
         ("width", width, MAX_WIDTH), ("height", height, MAX_HEIGHT),
         ("fps", fps, MAX_FPS), ("max_duration_seconds", duration, MAX_RENDER_SECONDS),
-        ("max_output_bytes", output_bytes, MAX_OUTPUT_BYTES),
     ):
         if not isinstance(value, int) or isinstance(value, bool) or value < 1 or value > maximum:
             raise ValueError(f"{name} must be an integer between 1 and {maximum}.")
@@ -43,7 +39,7 @@ def validate_render_budget(budget: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Render width and height must be even numbers.")
     return {
         "preset": preset, "width": width, "height": height, "fps": fps,
-        "max_duration_seconds": duration, "max_output_bytes": output_bytes,
+        "max_duration_seconds": duration,
     }
 
 
@@ -96,6 +92,6 @@ def execute_render(
     if not isinstance(result, dict):
         raise TypeError("Renderer result must be a dictionary.")
     size = result.get("output_bytes")
-    if not isinstance(size, int) or isinstance(size, bool) or not 0 <= size <= normalized["max_output_bytes"]:
-        raise ValueError("Renderer output exceeds the configured size limit.")
+    if not isinstance(size, int) or isinstance(size, bool) or size < 0:
+        raise ValueError("Renderer output byte count must be a non-negative integer.")
     return result
