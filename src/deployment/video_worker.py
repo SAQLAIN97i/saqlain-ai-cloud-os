@@ -1,7 +1,7 @@
 """Reference persistent video worker factory.
 
 This module is trusted deployment code loaded by src.jobs.runner. It only
-constructs the local FFmpeg renderer and opt-in local MOSS-TTS adapter; it
+constructs the local FFmpeg renderer, opt-in MOSS-TTS adapter and optional ComfyUI image generator; it
 does not install FFmpeg, download model weights, launch model servers, or
 register public endpoints.
 """
