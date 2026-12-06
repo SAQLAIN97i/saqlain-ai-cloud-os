@@ -136,6 +136,15 @@ def create_app(
             return respond(start_response, "401 Unauthorized", {"ok": False, "error": "unauthorized"})
         actor_id = actor.actor_id if actor is not None else authenticated_actor.strip()
 
+        if method == "GET" and path == "/multimodal/providers":
+            if perception_service is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "perception_service_unavailable"})
+            providers = perception_service.router.available()
+            return respond(start_response, "200 OK", {
+                "ok": True,
+                "providers": [{**provider, "runtime_status": "configured_not_probed"} for provider in providers],
+            })
+
         analysis_match = re.fullmatch(r"/media/assets/([0-9a-f-]{36})/analyze", path)
         if method == "POST" and analysis_match:
             if media_asset_store is None or perception_service is None:
@@ -153,6 +162,8 @@ def create_app(
             if error:
                 return respond(start_response, error[0], {"ok": False, "error": error[1]})
             prompt = payload.get("prompt")
+            if isinstance(prompt, str):
+                prompt = prompt.strip()
             mode = payload.get("mode", "auto")
             if not isinstance(mode, str) or mode not in {"auto", "transcribe", "understand"}:
                 return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_analysis_mode"})
@@ -188,7 +199,7 @@ def create_app(
                 return respond(start_response, "404 Not Found", {"ok": False, "error": "media_asset_not_found_or_not_owned"})
             except ValueError as exc:
                 return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_media_analysis", "detail": str(exc)})
-            except RuntimeError as exc:
+            except (OSError, RuntimeError) as exc:
                 return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "local_model_unavailable", "detail": str(exc)})
             return respond(start_response, "200 OK", {
                 "ok": True, "asset_id": asset_id,
@@ -236,6 +247,33 @@ def create_app(
             except (OSError, RuntimeError):
                 return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "media_assets_unavailable"})
             return respond(start_response, "201 Created", {"ok": True, "asset": record})
+
+
+        media_delete_match = re.fullmatch(r"/media/assets/([0-9a-f-]{36})", path)
+        if method == "DELETE" and media_delete_match:
+            asset_id = media_delete_match.group(1)
+            if not TASK_ID_RE.fullmatch(asset_id):
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            if media_asset_store is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "media_assets_unavailable"})
+            try:
+                if voice_library_store is not None and any(
+                    profile.get("reference_asset_id") == asset_id
+                    for profile in voice_library_store.list_profiles(actor_id)
+                ):
+                    return respond(start_response, "409 Conflict", {"ok": False, "error": "media_asset_in_use_by_voice_profile"})
+                if video_project_store is not None and any(
+                    asset_id in (scene.get("asset_ids") or [])
+                    for project in video_project_store.list_projects(actor_id)
+                    for scene in project.get("scenes", [])
+                ):
+                    return respond(start_response, "409 Conflict", {"ok": False, "error": "media_asset_in_use_by_video_project"})
+                deleted = media_asset_store.delete(actor_id, asset_id)
+            except (OSError, RuntimeError, ValueError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "media_assets_unavailable"})
+            if not deleted:
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            return respond(start_response, "200 OK", {"ok": True, "deleted": True})
 
         job_match = re.fullmatch(r"/jobs/([0-9a-f-]{36})", path)
         if method == "GET" and job_match:
