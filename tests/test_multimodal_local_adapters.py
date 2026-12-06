@@ -84,6 +84,11 @@ class LocalAdapterTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 OpenAICompatibleVisionProvider("model", base_url=url)
 
+
+    def test_credentials_reject_header_injection(self):
+        with self.assertRaises(ValueError):
+            OpenAICompatibleASRProvider("qwen3-asr", api_key="bad" + chr(10) + "header")
+
     def test_vision_adapter_rejects_non_vision_capabilities(self):
         provider = OpenAICompatibleVisionProvider("model")
         request = PerceptionRequest("owner:a", "Analyse video",
