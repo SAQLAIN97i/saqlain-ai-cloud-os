@@ -109,6 +109,10 @@ class MausBotModelRoutingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             registry = MausBotRegistry(Path(tmp) / "models.json")
             registry.register_model(
+                "agent-managed", "hermes", "Hermes internal model", ["general"],
+                owner_id="alice", priority=1,
+            )
+            registry.register_model(
                 "qwen-local", "vllm", "Qwen/Qwen3-8B", ["general", "reasoning"],
                 owner_id="alice", endpoint="http://127.0.0.1:8000/v1",
             )
