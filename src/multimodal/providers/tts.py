@@ -104,7 +104,6 @@ class MossTTSProvider:
             "model": self.model_id,
             "voice": voice.strip(),
             "input": text,
-            "response_format": "wav",
         }
         if language:
             payload["language"] = language.strip()
