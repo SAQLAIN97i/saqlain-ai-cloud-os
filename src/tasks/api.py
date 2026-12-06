@@ -218,7 +218,7 @@ def create_app(
                 return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
             if method == "GET" and not path.endswith("/status"):
                 try:
-                    task = store.get_task(task_id)
+                    task = store.get_task(task_id, owner_id=actor_id)
                 except RuntimeError:
                     return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "task_store_unavailable"})
                 if task is None:
