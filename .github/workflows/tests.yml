@@ -29,6 +29,7 @@ jobs:
       - name: Validate Docker Compose configuration
         run: |
           cp .env.example .env
+          bash .devcontainer/setup.sh
           docker compose config --quiet
       - name: Build deployment image
         run: docker build --tag saqlain-ai-cloud-os:ci .
