@@ -43,6 +43,8 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
         self.assertIn("MAUSBOT_OPENCODE_ENABLED:", self.worker)
         self.assertIn("MAUSBOT_HERMES_ENABLED:", self.worker)
         self.assertIn("MAUSBOT_OPENCLAW_ENABLED:", self.worker)
+        self.assertIn("MAUSBOT_OPENCLAW_TOKEN:", self.worker)
+        self.assertIn("MAUSBOT_OPENCLAW_WORKSPACE_DIR:", self.worker)
         self.assertIn("MAUSBOT_MCP_AGENT_ENABLED:", self.worker)
 
 
