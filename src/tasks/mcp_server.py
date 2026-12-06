@@ -28,7 +28,7 @@ from src.coding.workspace import CodingWorkspace
 from src.video.projects import VideoProjectStore
 from src.video.assets import MediaAssetStore
 from src.video.outputs import RenderOutputStore
-from src.multimodal import PerceptionService, build_local_provider_router
+from src.multimodal import PerceptionService, VoiceLibraryStore, build_local_provider_router
 from src.video.render_queue import enqueue_video_render
 from src.tasks.store import TaskStore, VALID_STATUSES
 
@@ -93,6 +93,12 @@ def _video_projects() -> VideoProjectStore:
 
 def _media_assets() -> MediaAssetStore:
     return MediaAssetStore(_path("MEDIA_ASSETS_ROOT", "media-assets"))
+
+def _voice_library() -> VoiceLibraryStore:
+    return VoiceLibraryStore(_path("VOICE_LIBRARY_PATH", "voice-library.json"), _media_assets())
+
+def _voice_library() -> VoiceLibraryStore:
+    return VoiceLibraryStore(_path("VOICE_LIBRARY_PATH", "voice-library.json"), _media_assets())
 
 
 def _render_outputs() -> RenderOutputStore:
@@ -329,6 +335,102 @@ def propose_project_edit(path: str, new_content: str) -> str:
     return json.dumps(result, ensure_ascii=False)
 
 
+
+
+def _voice_profiles_owned(owner_id: str, scenes: list) -> bool:
+    # Preserve compatibility with other TTS backends unless MOSS is explicitly enabled.
+    if os.environ.get("SAQLAIN_TTS_ENABLED", "0").strip().lower() not in {"1", "true", "yes", "on"}:
+        return True
+    try:
+        for scene in scenes:
+            if not isinstance(scene, dict):
+                continue
+            profile_id = scene.get("voice_profile")
+            if profile_id and profile_id != "default" and _voice_library().get(owner_id, profile_id) is None:
+                return False
+        return True
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
+@server.tool(title="Create voice profile",
+             annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False))
+def create_voice_profile(
+    name: str,
+    reference_asset_id: str,
+    reference_transcript: str,
+    language: str = "",
+    instructions: str = "",
+    voice: str = "default",
+) -> str:
+    """Create a private reusable MOSS voice profile from an owned audio sample and its transcript."""
+    try:
+        profile = _voice_library().create(
+            _actor_id(), name, reference_asset_id, reference_transcript,
+            language=language or None, instructions=instructions or None, voice=voice,
+        )
+    except LookupError:
+        return json.dumps({"error": "voice_reference_not_found_or_not_owned"})
+    except ValueError as exc:
+        return json.dumps({"error": "invalid_voice_profile", "detail": str(exc)})
+    except (OSError, RuntimeError):
+        return json.dumps({"error": "voice_library_unavailable"})
+    return json.dumps({"profile": profile}, ensure_ascii=False)
+
+
+@server.tool(title="List voice profiles",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def list_voice_profiles() -> str:
+    """List the current actor's private reusable voice profiles."""
+    try:
+        profiles = _voice_library().list_profiles(_actor_id())
+    except (OSError, RuntimeError, ValueError):
+        return json.dumps({"error": "voice_library_unavailable"})
+    return json.dumps({"profiles": profiles}, ensure_ascii=False)
+
+
+@server.tool(title="Delete voice profile",
+             annotations=ToolAnnotations(destructive_hint=True, idempotent_hint=True, open_world_hint=False))
+def delete_voice_profile(profile_id: str) -> str:
+    """Delete a voice profile only when no owned storyboard scene still references it."""
+    owner_id = _actor_id()
+    try:
+        projects = _video_projects().list_projects(owner_id)
+        if any(scene.get("voice_profile") == profile_id
+               for project in projects for scene in project.get("scenes", [])):
+            return json.dumps({"error": "voice_profile_in_use_by_video_project"})
+        deleted = _voice_library().delete(owner_id, profile_id)
+    except (OSError, RuntimeError, ValueError):
+        return json.dumps({"error": "voice_library_unavailable"})
+    return json.dumps({"deleted": deleted})
+
+
+@server.tool(title="Update video storyboard",
+             annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False))
+def update_video_project(project_id: str, title: str, aspect_ratio: str, scenes_json: str) -> str:
+    """Replace an owned storyboard after validating scenes, voice profile IDs and media references."""
+    try:
+        scenes = json.loads(scenes_json)
+    except (TypeError, json.JSONDecodeError):
+        return json.dumps({"error": "invalid_scenes_json"})
+    owner_id = _actor_id()
+    if not isinstance(scenes, list):
+        return json.dumps({"error": "invalid_scenes_json"})
+    if not _voice_profiles_owned(owner_id, scenes):
+        return json.dumps({"error": "voice_profile_not_found_or_not_owned"})
+    try:
+        project = _video_projects().update(owner_id, project_id, title, aspect_ratio, scenes)
+    except ValueError as exc:
+        return json.dumps({"error": "invalid_video_project", "detail": str(exc)})
+    except (OSError, RuntimeError):
+        return json.dumps({"error": "video_projects_unavailable"})
+    if project is None:
+        return json.dumps({"error": "video_project_not_found"})
+    return json.dumps({"project": project}, ensure_ascii=False)
+
+
+
+
 @server.tool(title="Create video project",
              annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False))
 def create_video_project(title: str, aspect_ratio: str, scenes_json: str) -> str:
@@ -340,12 +442,15 @@ def create_video_project(title: str, aspect_ratio: str, scenes_json: str) -> str
     if not isinstance(scenes, list):
         return json.dumps({"error": "invalid_scenes_json"})
     owned_assets = {row["id"] for row in _media_assets().list_assets(_actor_id(), limit=200)}
+    owner_id = _actor_id()
     for scene in scenes:
         if isinstance(scene, dict):
             references = scene.get("asset_ids", [])
             if not isinstance(references, list) or any(asset_id not in owned_assets for asset_id in references):
                 return json.dumps({"error": "media_asset_not_found_or_not_owned"})
-    record = _video_projects().create(_actor_id(), title, aspect_ratio, scenes)
+    if not _voice_profiles_owned(owner_id, scenes):
+        return json.dumps({"error": "voice_profile_not_found_or_not_owned"})
+    record = _video_projects().create(owner_id, title, aspect_ratio, scenes)
     return json.dumps({"project": record}, ensure_ascii=False)
 
 
@@ -497,8 +602,15 @@ def read_media_asset(asset_id: str) -> str:
 @server.tool(title="Delete media asset",
              annotations=ToolAnnotations(destructive_hint=True, idempotent_hint=True, open_world_hint=False))
 def delete_media_asset(asset_id: str) -> str:
-    """Delete a private media asset owned by this workspace actor."""
-    deleted = _media_assets().delete(_actor_id(), asset_id)
+    """Delete a private media asset unless a saved voice profile still references it."""
+    owner_id = _actor_id()
+    try:
+        if any(profile.get("reference_asset_id") == asset_id
+               for profile in _voice_library().list_profiles(owner_id)):
+            return json.dumps({"error": "media_asset_in_use_by_voice_profile"})
+    except (OSError, RuntimeError, ValueError):
+        return json.dumps({"error": "voice_library_unavailable"})
+    deleted = _media_assets().delete(owner_id, asset_id)
     return json.dumps({"deleted": deleted})
 
 
