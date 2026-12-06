@@ -158,7 +158,7 @@ class MausBotHTTPAPI:
                     risk=payload.get("risk", "write"),
                 )
                 agent_id = plan["agent"]["id"]
-                if agent_id not in {"opencode", "hermes", "aider", "openclaw"}:
+                if agent_id not in {"opencode", "hermes", "aider", "openclaw", "openhands"}:
                     return self._respond(start_response, "501 Not Implemented", {
                         "ok": False, "error": "agent_dispatch_adapter_not_enabled",
                         "agent_id": agent_id,
