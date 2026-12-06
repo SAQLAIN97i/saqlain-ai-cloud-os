@@ -99,4 +99,4 @@ print("MausBot runtime .env prepared. Generated secrets were not printed.")
 PY
 
 mkdir -p workspaces/default
-chmod -R a+rwX workspaces
+chmod 0777 workspaces workspaces/default
