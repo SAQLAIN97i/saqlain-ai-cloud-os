@@ -37,7 +37,7 @@ _SUBFOLDER_PART_RE = re.compile(r"^[A-Za-z0-9._ -]{1,100}$")
 class GeneratedImage:
     model_id: str
     prompt_id: str
-    seed: int
+    seed: int | None
     mime_type: str
     image_bytes: bytes
 
@@ -190,6 +190,8 @@ class ComfyUIImageProvider:
         if not isinstance(subfolder, str) or len(subfolder) > 300:
             raise RuntimeError("ComfyUI returned an invalid output subfolder.")
         if subfolder:
+            if subfolder in {".", ".."}:
+                raise RuntimeError("ComfyUI returned an unsafe output subfolder.")
             parts = PurePosixPath(subfolder).parts
             if any(part in {"", ".", ".."} or not _SUBFOLDER_PART_RE.fullmatch(part) for part in parts):
                 raise RuntimeError("ComfyUI returned an unsafe output subfolder.")
@@ -210,10 +212,13 @@ class ComfyUIImageProvider:
         if not isinstance(negative_prompt, str) or len(negative_prompt) > _MAX_PROMPT_LENGTH:
             raise ValueError("Negative image prompt is too long.")
         self._dimensions(width, height)
-        if seed is None:
-            seed = secrets.randbelow(2**63)
-        if not isinstance(seed, int) or isinstance(seed, bool) or not 0 <= seed < 2**63:
-            raise ValueError("Image seed must be an integer between 0 and 2^63-1.")
+        if self.seed_node_id:
+            if seed is None:
+                seed = secrets.randbelow(2**63)
+            if not isinstance(seed, int) or isinstance(seed, bool) or not 0 <= seed < 2**63:
+                raise ValueError("Image seed must be an integer between 0 and 2^63-1.")
+        elif seed is not None:
+            raise ValueError("A seed was supplied but the trusted ComfyUI workflow has no configured seed node.")
         alive = heartbeat or (lambda: True)
         workflow = copy.deepcopy(self.workflow_template)
         workflow[self.prompt_node_id]["inputs"][self.prompt_input] = prompt.strip()
