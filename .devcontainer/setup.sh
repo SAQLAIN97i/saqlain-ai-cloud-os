@@ -75,6 +75,9 @@ if os.environ.get("MAUSBOT_CODESPACES_FRESH_ENV") == "1":
     }
     for key, value in defaults.items():
         set_value(key, value)
+
+openclaw_token = values.get("MAUSBOT_OPENCLAW_API_TOKEN", "")
+if not openclaw_token or openclaw_token.startswith("replace_with_"):
     set_value("MAUSBOT_OPENCLAW_API_TOKEN", secrets.token_urlsafe(32))
 
 path.write_text("\n".join(lines) + "\n", encoding="utf-8")
