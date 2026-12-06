@@ -4,6 +4,7 @@ from __future__ import annotations
 import hmac
 import json
 import re
+from urllib.parse import quote
 from typing import Callable
 
 from src.agents.registry import AgentRegistry
@@ -11,6 +12,7 @@ from src.approvals.store import ApprovalStore
 from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.jobs.supervisor import WorkerSupervisor
 from src.auth.identity import TokenAuthenticator
+from src.video.outputs import RenderOutputStore
 from .store import TaskStore
 
 MAX_BODY_BYTES = 16_384
@@ -27,6 +29,7 @@ def create_app(
     job_queue: SQLiteJobQueue | None = None,
     worker_supervisor: WorkerSupervisor | None = None,
     token_authenticator: TokenAuthenticator | None = None,
+    render_output_store: RenderOutputStore | None = None,
 ) -> Callable:
     """Build a bearer-authenticated WSGI app.
 
@@ -76,6 +79,44 @@ def create_app(
         elif not hmac.compare_digest(supplied, "Bearer " + api_token):
             return respond(start_response, "401 Unauthorized", {"ok": False, "error": "unauthorized"})
         actor_id = actor.actor_id if actor is not None else authenticated_actor.strip()
+
+
+        download_match = re.fullmatch(r"/video/outputs/([^/]+)/download", path)
+        if method == "GET" and download_match:
+            output_id = download_match.group(1)
+            if not TASK_ID_RE.fullmatch(output_id):
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            if render_output_store is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "video_outputs_unavailable"})
+            try:
+                opened = render_output_store.open_download(actor_id, output_id)
+            except (OSError, RuntimeError, ValueError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "video_output_unavailable"})
+            if opened is None:
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            metadata, handle = opened
+            filename = metadata["filename"]
+            fallback = re.sub(r"[^A-Za-z0-9._-]", "_", filename).strip("._") or "video"
+            disposition = "attachment; filename=\"" + fallback + "\"; filename*=UTF-8''" + quote(filename, safe="")
+            start_response("200 OK", [
+                ("Content-Type", metadata["mime_type"]),
+                ("Content-Length", str(metadata["size_bytes"])),
+                ("Content-Disposition", disposition),
+                ("X-Content-Type-Options", "nosniff"),
+                ("Cache-Control", "private, no-store"),
+            ])
+
+            def stream_file():
+                try:
+                    while True:
+                        chunk = handle.read(256 * 1024)
+                        if not chunk:
+                            break
+                        yield chunk
+                finally:
+                    handle.close()
+
+            return stream_file()
 
         if method == "GET" and path == "/health":
             return respond(start_response, "200 OK", {"ok": True, "service": "workspace"})
