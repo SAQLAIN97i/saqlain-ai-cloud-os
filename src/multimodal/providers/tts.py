@@ -158,8 +158,13 @@ class MossTTSRendererAdapter:
     supports_scene_metadata = True
     _LANGUAGE_NAMES = {
         "hi": "Hindi", "en": "English", "ur": "Urdu", "mr": "Marathi",
-        "ar": "Arabic", "zh": "Chinese", "es": "Spanish", "fr": "French",
-        "de": "German", "ja": "Japanese", "ko": "Korean", "pt": "Portuguese",
+        "ar": "Arabic", "cs": "Czech", "da": "Danish", "nl": "Dutch",
+        "fi": "Finnish", "fr": "French", "de": "German", "el": "Greek",
+        "he": "Hebrew", "hu": "Hungarian", "it": "Italian", "ja": "Japanese",
+        "ko": "Korean", "mk": "Macedonian", "ms": "Malay", "fa": "Persian",
+        "pl": "Polish", "pt": "Portuguese", "ro": "Romanian", "ru": "Russian",
+        "es": "Spanish", "sw": "Swahili", "sv": "Swedish", "tl": "Tagalog",
+        "th": "Thai", "tr": "Turkish", "vi": "Vietnamese", "yue": "Cantonese",
     }
 
     def __init__(self, provider: MossTTSProvider, owner_id: str, *,
