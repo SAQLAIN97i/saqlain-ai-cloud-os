@@ -46,7 +46,7 @@ def build_local_provider_router(environ: Mapping[str, str] | None = None) -> Pro
         registrations.append(ProviderRegistration(
             OpenAICompatibleASRProvider(
                 env.get("SAQLAIN_ASR_MODEL_ID", "Qwen/Qwen3-ASR-1.7B"),
-                base_url=env.get("SAQLAIN_ASR_BASE_URL", "http://127.0.0.1:8000/v1"),
+                base_url=env.get("SAQLAIN_ASR_BASE_URL", "http://127.0.0.1:8001/v1"),
                 api_key=env.get("SAQLAIN_ASR_API_KEY", "EMPTY"),
                 timeout_seconds=int(env.get("SAQLAIN_ASR_TIMEOUT_SECONDS", "180")),
             ),
@@ -75,7 +75,7 @@ def build_local_tts_provider(assets: MediaAssetStore, environ: Mapping[str, str]
     return MossTTSProvider(
         assets,
         env.get("SAQLAIN_TTS_MODEL_ID", "OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5"),
-        base_url=env.get("SAQLAIN_TTS_BASE_URL", "http://127.0.0.1:8000"),
+        base_url=env.get("SAQLAIN_TTS_BASE_URL", "http://127.0.0.1:8002"),
         api_key=env.get("SAQLAIN_TTS_API_KEY", "EMPTY"),
         timeout_seconds=int(env.get("SAQLAIN_TTS_TIMEOUT_SECONDS", "900")),
     )
