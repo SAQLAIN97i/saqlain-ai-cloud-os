@@ -35,15 +35,38 @@ class VideoRenderingTests(unittest.TestCase):
         with self.assertRaises(LookupError):
             build_render_payload(self.store, "owner-b", self.project["id"])
 
-    def test_rejects_unsafe_or_unbounded_render_settings(self):
+    def test_rejects_unsafe_render_settings_and_invalid_duration_limits(self):
         for budget in (
-            {"command": "ffmpeg"},
-            {"fps": 120},
-            {"width": 721},
-            {"max_duration_seconds": 901},
+            {"command": "ffmpeg"}, {"fps": 120}, {"width": 721},
+            {"max_duration_seconds": 0}, {"max_duration_seconds": -1},
+            {"max_duration_seconds": True}, {"max_duration_seconds": 1.5},
         ):
             with self.subTest(budget=budget), self.assertRaises(ValueError):
                 validate_render_budget(budget)
+
+    def test_render_duration_is_unlimited_by_default_and_can_be_capped_explicitly(self):
+        self.assertIsNone(validate_render_budget({})["max_duration_seconds"])
+        self.assertEqual(validate_render_budget({"max_duration_seconds": 1801})["max_duration_seconds"], 1801)
+        self.assertEqual(validate_render_budget({"max_duration_seconds": 3600})["max_duration_seconds"], 3600)
+
+    def test_unlimited_duration_allows_long_storyboard(self):
+        long_project = dict(self.project)
+        long_project["total_duration_seconds"] = 1801
+        class CaptureRenderer:
+            def render(self, project, asset_reader, budget, heartbeat):
+                self.budget = budget
+                return {"output_bytes": 1}
+        renderer = CaptureRenderer()
+        execute_render(renderer, long_project, lambda asset_id: b"", {}, lambda: True)
+        self.assertIsNone(renderer.budget["max_duration_seconds"])
+
+    def test_explicit_duration_cap_is_enforced_for_long_projects(self):
+        long_project = dict(self.project)
+        long_project["total_duration_seconds"] = 1801
+        with self.assertRaisesRegex(ValueError, "exceeds the render budget"):
+            execute_render(FakeRenderer(), long_project, lambda asset_id: b"", {
+                "max_duration_seconds": 1800
+            }, lambda: True)
 
     def test_executes_only_injected_renderer_and_checks_output(self):
         renderer = FakeRenderer()
