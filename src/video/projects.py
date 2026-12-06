@@ -21,7 +21,7 @@ MAX_SCENE_TEXT = 4000
 MAX_PROJECT_TITLE = 160
 MAX_PROJECT_BYTES = 500_000
 ASPECT_RATIOS = {"9:16", "16:9", "1:1", "4:5"}
-_SCENE_KEYS = {"narration", "visual_prompt", "duration_seconds", "asset_ids"}
+_SCENE_KEYS = {"narration", "visual_prompt", "duration_seconds", "asset_ids", "voice_profile", "language", "speech_speed", "delivery_style"}
 
 
 class VideoProjectStore:
@@ -78,12 +78,24 @@ class VideoProjectStore:
             prompt = scene.get("visual_prompt", "")
             duration = scene.get("duration_seconds", 5)
             assets = scene.get("asset_ids", [])
+            voice_profile = scene.get("voice_profile", "")
+            language = scene.get("language", "")
+            speech_speed = scene.get("speech_speed", 1.0)
+            delivery_style = scene.get("delivery_style", "")
             if not isinstance(narration, str) or len(narration) > MAX_SCENE_TEXT:
                 raise ValueError(f"Scene {index} narration is invalid or too long.")
             if not isinstance(prompt, str) or len(prompt) > MAX_SCENE_TEXT:
                 raise ValueError(f"Scene {index} visual prompt is invalid or too long.")
             if not isinstance(duration, (int, float)) or isinstance(duration, bool) or not 0.5 <= duration <= 120:
                 raise ValueError(f"Scene {index} duration must be between 0.5 and 120 seconds.")
+            if not isinstance(voice_profile, str) or len(voice_profile) > 100:
+                raise ValueError(f"Scene {index} voice profile is invalid.")
+            if not isinstance(language, str) or len(language) > 35 or (language and not re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", language)):
+                raise ValueError(f"Scene {index} language tag is invalid.")
+            if not isinstance(speech_speed, (int, float)) or isinstance(speech_speed, bool) or not 0.25 <= speech_speed <= 4.0:
+                raise ValueError(f"Scene {index} speech speed must be between 0.25 and 4.0.")
+            if not isinstance(delivery_style, str) or len(delivery_style) > 200:
+                raise ValueError(f"Scene {index} delivery style is invalid.")
             if not isinstance(assets, list) or len(assets) > 20 or any(
                 not isinstance(item, str) or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", item)
                 for item in assets
@@ -95,6 +107,10 @@ class VideoProjectStore:
                 "visual_prompt": prompt,
                 "duration_seconds": float(duration),
                 "asset_ids": assets,
+                "voice_profile": voice_profile.strip(),
+                "language": language.strip(),
+                "speech_speed": float(speech_speed),
+                "delivery_style": delivery_style.strip(),
             })
         return normalized
 
