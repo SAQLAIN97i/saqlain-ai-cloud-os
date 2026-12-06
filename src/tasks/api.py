@@ -9,6 +9,7 @@ from typing import Callable
 from src.agents.registry import AgentRegistry
 from src.approvals.store import ApprovalStore
 from src.jobs.sqlite_queue import SQLiteJobQueue
+from src.jobs.supervisor import WorkerSupervisor
 from .store import TaskStore
 
 MAX_BODY_BYTES = 16_384
@@ -23,6 +24,7 @@ def create_app(
     agent_registry: AgentRegistry | None = None,
     authenticated_actor: str = "api-user",
     job_queue: SQLiteJobQueue | None = None,
+    worker_supervisor: WorkerSupervisor | None = None,
 ) -> Callable:
     """Build a bearer-authenticated WSGI app.
 
@@ -70,6 +72,20 @@ def create_app(
 
         if method == "GET" and path == "/health":
             return respond(start_response, "200 OK", {"ok": True, "service": "workspace"})
+
+        if method == "GET" and path == "/worker/health":
+            if worker_supervisor is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "worker_monitoring_unavailable"})
+            return respond(start_response, "200 OK", {"ok": True, "worker": worker_supervisor.health()})
+
+        if method == "GET" and path == "/jobs/summary":
+            if job_queue is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "job_queue_unavailable"})
+            try:
+                snapshot = job_queue.monitoring_snapshot()
+            except (OSError, RuntimeError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "job_queue_unavailable"})
+            return respond(start_response, "200 OK", {"ok": True, "queue": snapshot})
 
         if method == "GET" and path == "/tasks":
             try:
