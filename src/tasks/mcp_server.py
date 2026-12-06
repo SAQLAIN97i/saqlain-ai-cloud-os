@@ -362,7 +362,12 @@ def queue_video_render(project_id: str, budget_json: str = "{}") -> str:
         return json.dumps({"error": "invalid_render_budget_json"})
     if not isinstance(budget, dict):
         return json.dumps({"error": "invalid_render_budget_json"})
-    job = enqueue_video_render(_jobs(), _video_projects(), _actor_id(), project_id, budget)
+    try:
+        job = enqueue_video_render(_jobs(), _video_projects(), _actor_id(), project_id, budget)
+    except LookupError:
+        return json.dumps({"error": "video_project_not_found"})
+    except ValueError as exc:
+        return json.dumps({"error": "invalid_render_request", "detail": str(exc)})
     return json.dumps({"job": job}, ensure_ascii=False)
 
 
