@@ -145,8 +145,8 @@ State transitions must be persisted. Worker leases and heartbeats remain authori
 
 ## Current status and honest boundary
 
-Already present in the repository: Telegram webhook/allowlisting foundations; task and approval APIs; agent registry; SQLite queue and worker framework; MCP task/memory/file/media/storyboard/voice tools; multimodal provider contracts and opt-in adapters; private media storage; storyboard/image/render orchestration contracts; dashboard foundations.
+Already present in the repository: Telegram webhook/allowlisting foundations; task and approval APIs; SQLite queue and worker framework; MCP task/memory/file/media/storyboard/voice tools; multimodal provider contracts and opt-in adapters; private media storage; storyboard/image/render orchestration contracts; dashboard foundations; MausBot's persistent agent/model registries, authenticated catalog/registration/planning API, capability router and approval-aware dry-run coordinator; and an approval-gated OpenCode HTTP adapter/worker factory.
 
-Still not live: MausBot coordinator and plan executor, a pinned/running Hermes runtime, a connected Telegram backend, production identity/session proxy, real browser/coding/research execution adapters, local inference servers/model weights, ComfyUI/FLUX deployment, MOSS-TTS service, production FFmpeg renderer, and persistent production hosting.
+Still not live: a pinned/running Hermes runtime, a connected Telegram-to-MausBot conversation flow, production identity/session proxy, live OpenCode server and trusted worker deployment, real OpenHands/OpenClaw/Aider/browser/research adapters, local inference servers/model weights, ComfyUI/FLUX deployment, MOSS-TTS service, production FFmpeg renderer, durable multi-step MausBot orchestration, and persistent production hosting.
 
 **Do not mark an agent as operational until its adapter has passed a live end-to-end test on the target host.**
