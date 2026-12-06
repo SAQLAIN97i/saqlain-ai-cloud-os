@@ -109,3 +109,31 @@ interface; do not expose it publicly without authentication and network
 controls. Actual scene-level audio muxing and automatic duration extension
 remain the next renderer integration step. Voice/model availability and
 licensing depend on the selected Voicebox engine and model weights.
+
+## Voicebox narration synchronized rendering
+
+The FFmpeg renderer accepts an optional Voicebox-compatible speech synthesizer.
+When configured, it generates one WAV narration clip per narrated scene,
+inserts silence for scenes without narration, and muxes synchronized audio and
+video. Scenes extend automatically to fit the full spoken clip rather than
+trimming speech. The combined duration is checked against the render budget.
+A project containing narration fails clearly if no synthesizer is injected.
+
+Example worker construction:
+
+    from src.video.voicebox_tts import VoiceboxTTS
+    from src.video.ffmpeg_renderer import FFmpegRenderer
+    from src.video.render_queue import QueuedVideoRenderAdapter
+
+    tts = VoiceboxTTS(
+        base_url="http://127.0.0.1:17493",
+        model="tts-1",
+        voice="Morgan",
+    )
+    renderer = FFmpegRenderer(speech_synthesizer=tts)
+    adapter = QueuedVideoRenderAdapter(projects, assets, outputs, renderer)
+
+Voicebox must be running and reachable by the worker; this repository does not
+install or launch it. The worker also needs FFmpeg with libx264 and AAC support.
+CI uses fake executables and synthetic WAV data, so it validates orchestration
+and synchronization logic, not perceptual output quality.
