@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +11,8 @@ from src.multimodal.pipeline import PerceptionService
 from src.multimodal.router import ProviderRegistration, ProviderRouter
 from src.tasks import mcp_server
 from src.video.assets import MediaAssetStore
+from src.video.projects import VideoProjectStore
+from src.jobs.sqlite_queue import SQLiteJobQueue
 
 class FakeProvider:
     provider_id = "test-local-omni"
@@ -63,5 +66,30 @@ class MultimodalMCPTests(unittest.TestCase):
         with patch.object(mcp_server, "_actor_id", return_value="owner:b"):
             result = json.loads(mcp_server.analyze_image_asset(self.image_id))
         self.assertEqual(result["error"], "media_asset_not_found_or_not_owned")
+
+
+    def test_queue_storyboard_image_tool_is_opt_in_and_owner_scoped(self):
+        projects = VideoProjectStore(Path(self.temp.name) / "projects.json")
+        project = projects.create("owner:a", "Image test", "9:16", [{
+            "visual_prompt": "A tiny orange kitten in a flower garden",
+            "duration_seconds": 5,
+        }])
+        queue = SQLiteJobQueue(Path(self.temp.name) / "jobs.sqlite3")
+        with patch.object(mcp_server, "_jobs", return_value=queue), \
+             patch.object(mcp_server, "_video_projects", return_value=projects), \
+             patch.dict(os.environ, {"SAQLAIN_IMAGE_ENABLED": "0"}):
+            disabled = json.loads(mcp_server.queue_storyboard_scene_image_generation(
+                project["id"], 1
+            ))
+        self.assertEqual(disabled["error"], "image_generation_not_configured")
+        with patch.object(mcp_server, "_jobs", return_value=queue), \
+             patch.object(mcp_server, "_video_projects", return_value=projects), \
+             patch.dict(os.environ, {"SAQLAIN_IMAGE_ENABLED": "1"}):
+            queued = json.loads(mcp_server.queue_storyboard_scene_image_generation(
+                project["id"], 1, seed=123
+            ))
+        self.assertEqual(queued["job"]["agent_id"], "storyboard-image-generator")
+        self.assertEqual(queued["job"]["owner_id"], "owner:a")
+        self.assertEqual(queued["job"]["payload"]["seed"], 123)
 
 if __name__ == "__main__": unittest.main()
