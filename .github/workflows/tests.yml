@@ -37,8 +37,7 @@ jobs:
             exit 1
           fi
           for attempt in $(seq 1 45); do
-            if curl --fail --silent http://127.0.0.1:8000/health >/dev/null \\
-              && curl --fail --silent http://127.0.0.1:8001/ready >/dev/null; then
+            if curl --fail --silent http://127.0.0.1:8000/health >/dev/null && curl --fail --silent http://127.0.0.1:8001/ready >/dev/null; then
               echo "API and Telegram are ready"
               exit 0
             fi
