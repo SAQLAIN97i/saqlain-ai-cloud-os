@@ -40,3 +40,12 @@ Supported statuses: `queued`, `running`, `waiting_approval`, `completed`, `faile
 - Use a persistent private data directory for the JSON store.
 - This API is a metadata service, not a job runner. It has no shell, browser, file, agent or video execution capability.
 - The repository does not yet include a production server entrypoint or hosting configuration.
+
+
+## Private media uploads
+
+- `GET /media/assets` — list safe metadata for the authenticated actor's private assets.
+- `POST /media/assets` — stream raw binary media. Send `Content-Type`, URL-encoded `X-Filename`, exact `Content-Length`, and the raw file body. Do not send JSON/base64 to this route.
+- The endpoint requires `media_asset_store` to be injected into `create_app(...)`. The owner comes from bearer-token authentication, never from request data.
+- There is no default application-level byte ceiling for the streaming route. Set `MEDIA_ASSET_MAX_BYTES` to a positive integer to configure one; `0` means no application-level cap. WSGI server, reverse proxy, filesystem quota and worker limits still apply.
+- The older MCP base64 upload tool remains capped at 5 MB and is intended for small media. See [MEDIA_UPLOADS.md](MEDIA_UPLOADS.md) for the request contract and security details.
