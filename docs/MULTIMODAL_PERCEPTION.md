@@ -75,14 +75,39 @@ The authenticated workspace API exposes `POST /media/assets/{asset_id}/analyze`.
 
 - Images use the configured local vision provider.
 - Audio defaults to speech transcription; send `{"mode":"understand"}` for audio-event understanding.
-- Videos use native Qwen3-Omni video input unless a trusted VideoExtractor is injected.
+- Videos use native Qwen3-Omni video input by default. When the optional file-based FFmpeg sampler is enabled, the service materializes the owner-checked source to a private temporary file and samples timestamped frames plus a short audio excerpt without loading the original video into RAM.
 - An optional `prompt` lets the user ask a targeted question. The response includes provider/model IDs, analysis text, optional transcript and warnings.
 
 The dashboard Media Library exposes Analyze controls for uploaded assets. The persistent workspace API factory injects the local provider router from environment configuration. All providers remain disabled by default; the endpoint returns 503 until a compatible local model is explicitly enabled and running. No hosted provider is enabled automatically.
 
-## Not yet connected
+## Video sampling boundary
 
-No model weights, ComfyUI server, inference server, ASR/TTS runtime, FFmpeg decoder, live camera or microphone service is installed or enabled by this package. Raw large-file uploads are streamed to private storage, but analysis currently loads an asset into memory before sending it to a model; this is not a streaming inference pipeline. Native video requests are subject to the configured model server's request-size/context limits. A trusted file-based video sampler is the next step for long/large videos. A trusted video extractor is required only for fallback frame/audio extraction; the native Qwen3-Omni video path does not require that separate decoder. A provider must declare every capability it actually supports. An absent provider fails closed with an actionable error; the code does not return pretend analysis.
+The optional `FFmpegVideoExtractor` is enabled only with
+`SAQLAIN_VIDEO_EXTRACTOR_ENABLED=1` on a trusted host with FFmpeg and FFprobe
+installed. It uses argument arrays (never a shell), a bounded subprocess
+timeout, private temporary files and configurable sampling controls:
+
+- Up to 12 evenly spaced JPEG keyframes by default, scaled to 640 pixels wide
+  and bounded to 1 MB each.
+- A mono 16 kHz WAV excerpt from the first 30 seconds by default.
+- The result includes warnings when audio is absent or only a partial audio
+  excerpt was sampled.
+- Source videos up to four hours are accepted by the extractor; actual model
+  context/request limits still apply.
+
+The original upload is copied from owner-scoped storage to a generated
+temporary filename in 1 MiB chunks and verified by size and SHA-256 before
+FFmpeg sees it. The source video is never loaded fully into RAM. Extracted
+frames/audio are then sent to the configured model, so this is bounded-memory
+preprocessing, not streaming model inference or full-length audio
+transcription. The default native Qwen3-Omni path remains available without
+FFmpeg and is subject to the model server's native-video request limit.
+
+No model weights, ComfyUI server, inference server, ASR/TTS runtime, FFmpeg
+binary, live camera or microphone service is bundled or deployed by this
+package. A provider must declare every capability it actually supports. An
+absent provider fails closed with an actionable error; the code does not
+return pretend analysis.
 
 ## Security and privacy
 
@@ -100,7 +125,7 @@ No model weights, ComfyUI server, inference server, ASR/TTS runtime, FFmpeg deco
 4. Deploy Qwen3-ASR separately for Hindi transcription and verify accuracy on Indian-accented/noisy speech.
 5. Deploy SGLang-Omni with MOSS-TTS-Local-Transformer-v1.5 and run live Hindi TTS and voice-cloning tests against the existing persistent Voice Library.
 6. Deploy ComfyUI with a reviewed FLUX.1-schnell API workflow; benchmark scene consistency, prompt adherence, output size and latency on the selected GPU host.
-7. Add a trusted file-based FFmpeg video sampler so large/long uploaded videos can be reduced to timestamped frames and audio without buffering the entire source file; validate on real hardware.
+7. Benchmark the opt-in file-based sampler on real long videos; extend sampled audio into timestamped ASR chunks for full-length transcripts and measure frame/audio coverage against model context limits.
 
 
 ## Image generation upstream references
