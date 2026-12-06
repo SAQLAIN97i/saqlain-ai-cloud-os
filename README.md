@@ -4,7 +4,8 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 
 ## Project direction
 
-- **Primary orchestrator:** Hermes Agent (planned; integration subject to runtime compatibility)
+- **Product-level controller:** MausBot (deterministic capability router and authenticated planning API implemented; live execution adapters pending)
+- **Execution runtime:** Hermes Agent (planned behind MausBot; integration subject to runtime compatibility)
 - **Specialist agents:** coding, research, browser, file and video workflows
 - **Shared services:** task coordination, memory, files and tool adapters
 - **User interface:** custom responsive web workspace
@@ -52,6 +53,9 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Local ComfyUI image generation via a deployment-owned FLUX workflow, with a dashboard scene action, queued per-scene generation, validated private asset storage and atomic storyboard attachment; image generation is disabled by default.
 - Hermes MCP tools for listing configured models and analysing owned image, audio and uploaded-video assets; local model services remain opt-in.
 - Persistent owner-scoped voice library with reference-audio cloning profiles, Hermes tools to create/list/delete voices, storyboard voice assignment, and dashboard upload/list/delete controls. No model weights or inference server are bundled.
+- MausBot control engine with persistent owner-scoped agent/model registries, capability-based routing, local-first model selection, explicit remote-data consent, approval-aware plans and fail-closed injected-adapter execution.
+- Authenticated MausBot API endpoints for integration catalog discovery, owner-scoped agent/model registration and dry-run task planning; plans do not execute agents or contact model endpoints.
+- Integration catalog metadata for OpenCode, OpenHands, Aider, Cline, Continue, Hermes, OpenClaw and model families including Qwen, DeepSeek, Llama, Mistral, Gemma, FLUX, Wan, MOSS-TTS, Qwen-ASR and embedding/reranking models. Catalog entries are candidates, not installed integrations.
 - Automated unit tests through GitHub Actions.
 
 ## Planned milestones
@@ -77,6 +81,9 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Connect the dashboard Voice Library UI to the persistent MOSS voice library API
 - [ ] Deploy the local MOSS-TTS service and connect the configured voice library to a live storyboard render worker
 - [ ] Benchmark and pin Qwen3-Omni, Molmo2, Qwen3-ASR and MOSS-TTS per capability after hardware/license/quality validation
+- [x] Add MausBot deterministic control engine, persistent agent/model registries and authenticated dry-run planning API (live adapter execution pending)
+- [ ] Implement and contract-test trusted execution adapters for OpenCode, Hermes, OpenHands, OpenClaw, Aider and other selected agents
+- [ ] Add model-provider adapters, health probes, runtime resource accounting and tested fallback routing
 - [ ] Install and validate a pinned Hermes Agent runtime
 - [ ] Verify the MCP workspace adapter against a live Hermes process
 - [x] Add foundational agent registry and approval records (execution/auth integration still pending)
@@ -99,10 +106,11 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 
 The optional FLUX.1-schnell storyboard image generator requires a trusted local ComfyUI API workflow. Follow the [ComfyUI deployment runbook](docs/COMFYUI_DEPLOYMENT.md) for installation, workflow export, node-ID configuration and loopback-only networking.
 
-## Architecture decision
+## Architecture decisions
 
+- [MausBot central multi-agent control plane](docs/MAUSBOT_CONTROL_PLANE.md)
 - [Hermes orchestrator evaluation decision](docs/ADR-001-hermes-orchestrator.md)
 
 ## Important limitation
 
-The task API and task store are code components, not a deployed cloud service. The web UI is wired to the authenticated task and monitoring API through same-origin routes, but it cannot connect until a secure session/proxy and backend are deployed. No agent runtime, browser automation, terminal execution or real video rendering service is connected yet. The render contract is tested with a fake adapter only. A persistent runtime and secure deployment endpoint are still required.
+The task API and task store are code components, not a deployed cloud service. The web UI is wired to the authenticated task and monitoring API through same-origin routes, but it cannot connect until a secure session/proxy and backend are deployed. The MausBot planning API and registries are implemented, but no external agent adapter is enabled by default and plans are dry-run only. No agent runtime, browser automation, terminal execution or real video rendering service is connected yet. The render contract is tested with a fake adapter only. A persistent runtime and secure deployment endpoint are still required.
