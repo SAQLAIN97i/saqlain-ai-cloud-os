@@ -29,6 +29,12 @@ returns `201 Created` with an opaque asset ID and safe metadata. The actor
 identity comes only from the authenticated token mapping; clients cannot
 supply an owner ID.
 
+Related endpoints:
+
+- `GET /media/assets` lists the authenticated actor's private media metadata.
+- `DELETE /media/assets/{asset_id}` deletes an unused asset. Deletion is rejected while a voice profile or storyboard scene references it.
+- The dashboard Multimodal Studio selects an uploaded asset ID and sends it to `POST /multimodal/analyze`; it does not upload a second copy.
+
 Example:
 
 ```bash
