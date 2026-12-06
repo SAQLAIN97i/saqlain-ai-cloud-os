@@ -568,10 +568,13 @@ class MausBotCoordinator:
 
     def execute(
         self, plan: dict[str, Any], payload: dict[str, Any], *,
+        context: dict[str, Any] | None = None,
         _approval_already_checked: bool = False,
     ) -> dict[str, Any]:
         if not isinstance(plan, dict) or not isinstance(payload, dict):
             raise ValueError("plan and payload must be objects.")
+        if context is not None and not isinstance(context, dict):
+            raise ValueError("context must be an object.")
         plan_id = plan.get("plan_id")
         owner_id = plan.get("owner_id")
         stored = self.plan_store.get(plan_id, owner_id) if isinstance(plan_id, str) and isinstance(owner_id, str) else None
@@ -592,16 +595,18 @@ class MausBotCoordinator:
         adapter = self.adapters.get(agent["adapter"])
         if adapter is None:
             return {"status": "adapter_unavailable", "plan_id": plan.get("plan_id"), "adapter": agent["adapter"]}
-        context = {
+        execution_context = {
             "plan_id": plan["plan_id"], "owner_id": plan["owner_id"],
             "agent_id": agent_id, "model": plan.get("model"),
             "data_classification": plan.get("data_classification"),
         }
+        if context:
+            execution_context.update(context)
         # Claim atomically before crossing the adapter boundary.
         if not self.plan_store.claim(plan):
             raise ValueError("Plan is already running, completed, failed, or was replayed.")
         try:
-            result = adapter.execute(dict(payload), context)
+            result = adapter.execute(dict(payload), execution_context)
             if not isinstance(result, dict):
                 raise TypeError("Agent adapters must return a dictionary.")
         except Exception as exc:
@@ -679,7 +684,7 @@ class MausBotCoordinator:
                     **context, "workflow_id": workflow_id, "step_id": step_id,
                     "dependency_results": dependency_results,
                 }
-                result = self.execute(child, child_payload, _approval_already_checked=True)
+                result = self.execute(child, child_payload, context=child_context, _approval_already_checked=True)
                 if result.get("status") != "completed":
                     self.plan_store.finish(workflow_id, owner_id, False, result.get("status", "child_failed"))
                     return {"status": "partial" if results else result.get("status", "failed"),
