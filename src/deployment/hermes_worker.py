@@ -99,11 +99,7 @@ def build_supervisor() -> WorkerSupervisor:
         )
     else:
         mausbot_registry.update_agent_state("hermes", "configured", owner_id=actor_id)
-    if not any(row.get("id") == "hermes-local" for row in mausbot_registry.list_models(owner_id=actor_id)):
-        mausbot_registry.register_model(
-            "hermes-local", provider, model, ["general", "coding"],
-            owner_id=actor_id, data_policy="local", priority=60,
-        )
+
 
     worker_id = os.environ.get("SAQLAIN_WORKER_ID", socket.gethostname() or "hermes-worker")
     worker = Worker(queue, agents, {"hermes": job_adapter}, worker_id,
