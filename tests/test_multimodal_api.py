@@ -103,6 +103,7 @@ class MultimodalApiTests(unittest.TestCase):
         })
         self.assertTrue(status.startswith("200"))
         self.assertEqual(self.provider.requests[-1].required_capabilities, {Capability.AUDIO_UNDERSTANDING})
+        self.assertIn("non-speech sounds", self.provider.requests[-1].prompt)
 
         other_app = create_app(
             self.tasks, "other-secret", authenticated_actor="owner:b",
