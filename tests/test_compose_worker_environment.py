@@ -30,6 +30,13 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
         self.assertIn("openclaw-data:/app/.openclaw", self.worker)
         self.assertIn("scripts/start-agent-worker.sh", self.worker)
 
+    def test_worker_image_pins_node_openclaw_and_hermes_runtimes(self):
+        dockerfile = (ROOT / "Dockerfile.worker").read_text(encoding="utf-8")
+        self.assertIn("node:26.14.0-bookworm-slim", dockerfile)
+        self.assertIn("npm@12.2.3", dockerfile)
+        self.assertIn("openclaw@2026.12.3", dockerfile)
+        self.assertIn("hermes --version", dockerfile)
+
     def test_worker_receives_only_explicit_runtime_configuration(self):
         self.assertIn("SAQLAIN_WORKER_FACTORY:", self.worker)
         self.assertIn("SAQLAIN_ACTOR_ID:", self.worker)
