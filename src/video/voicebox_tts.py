@@ -1,4 +1,4 @@
-"""Voicebox local REST API client for scene narration audio.
+"""Voicebox local REST API client for scene narration audio and voice discovery.
 
 The client talks only to a configured Voicebox endpoint. It never downloads
 models, accepts arbitrary request headers, or exposes credentials in project data.
@@ -6,6 +6,7 @@ models, accepts arbitrary request headers, or exposes credentials in project dat
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.request
 import wave
@@ -14,7 +15,7 @@ from typing import Any
 
 
 class VoiceboxTTS:
-    """Generate one WAV narration clip through Voicebox's OpenAI-compatible API."""
+    """Generate WAV narration and discover saved/preset voices through Voicebox."""
 
     def __init__(
         self,
@@ -29,12 +30,88 @@ class VoiceboxTTS:
             raise ValueError("A valid Voicebox TTS model is required.")
         if not isinstance(voice, str) or not voice.strip() or len(voice) > 100:
             raise ValueError("A valid Voicebox voice profile is required.")
-        if not isinstance(timeout, (int, float)) or timeout <= 0:
+        if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or timeout <= 0:
             raise ValueError("Voicebox timeout must be positive.")
         self.base_url = base_url.rstrip("/")
         self.model = model.strip()
         self.voice = voice.strip()
         self.timeout = float(timeout)
+
+    def _request(self, path: str, *, payload: dict[str, Any] | None = None,
+                 accept: str = "application/json") -> bytes:
+        data = None if payload is None else json.dumps(payload).encode("utf-8")
+        headers = {"Accept": accept}
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        request = urllib.request.Request(
+            self.base_url + path, data=data, headers=headers,
+            method="GET" if data is None else "POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                return response.read()
+        except urllib.error.HTTPError as exc:
+            detail = exc.read(1000).decode("utf-8", "replace")
+            raise RuntimeError(f"Voicebox request failed ({exc.code}): {detail}") from exc
+        except (urllib.error.URLError, TimeoutError) as exc:
+            raise RuntimeError("Voicebox service is unreachable or timed out.") from exc
+
+    def list_profiles(self) -> list[dict[str, Any]]:
+        """Return saved Voicebox profiles, including their stable profile IDs."""
+        try:
+            payload = json.loads(self._request("/profiles"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise RuntimeError("Voicebox returned invalid JSON for its profile list.") from exc
+        if not isinstance(payload, list):
+            raise RuntimeError("Voicebox profile list has an unexpected response shape.")
+        profiles = []
+        for item in payload:
+            if not isinstance(item, dict):
+                continue
+            profile_id, name = item.get("id"), item.get("name")
+            if not isinstance(profile_id, str) or not profile_id or not isinstance(name, str) or not name:
+                continue
+            profiles.append({
+                "id": profile_id,
+                "name": name,
+                "language": item.get("language"),
+                "voice_type": item.get("voice_type"),
+                "preset_engine": item.get("preset_engine"),
+                "preset_voice_id": item.get("preset_voice_id"),
+                "default_engine": item.get("default_engine"),
+                "default_model_size": item.get("default_model_size"),
+                "selection_value": name,
+                "source": "profile",
+            })
+        return profiles
+
+    def list_preset_voices(self, engine: str) -> list[dict[str, Any]]:
+        """Return built-in preset voices for a Voicebox engine."""
+        if not isinstance(engine, str) or not re.fullmatch(r"[a-z0-9_]{1,50}", engine):
+            raise ValueError("A valid Voicebox engine identifier is required.")
+        try:
+            payload = json.loads(self._request(f"/profiles/presets/{engine}"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise RuntimeError("Voicebox returned invalid JSON for its preset voice list.") from exc
+        if not isinstance(payload, dict) or not isinstance(payload.get("voices"), list):
+            raise RuntimeError("Voicebox preset voice list has an unexpected response shape.")
+        voices = []
+        for item in payload["voices"]:
+            if not isinstance(item, dict):
+                continue
+            voice_id, name = item.get("voice_id"), item.get("name")
+            if not isinstance(voice_id, str) or not voice_id or not isinstance(name, str) or not name:
+                continue
+            voices.append({
+                "id": voice_id,
+                "name": name,
+                "gender": item.get("gender"),
+                "language": item.get("language"),
+                "selection_value": voice_id,
+                "engine": engine,
+                "source": "preset",
+            })
+        return voices
 
     @staticmethod
     def wav_duration(audio: bytes) -> float:
