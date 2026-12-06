@@ -61,76 +61,9 @@ function createTask(event) {
   activeFilter = "all";
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.filter === "all"));
   
-const MONITOR_INTERVAL_MS = 10000;
-function setText(selector, value) {
-  const node = document.querySelector(selector);
-  if (node) node.textContent = value;
-}
-async function fetchMonitor(path) {
-  const response = await fetch(path, {
-    method: "GET",
-    credentials: "same-origin",
-    headers: {"Accept": "application/json"},
-    cache: "no-store"
-  });
-  if (!response.ok) throw new Error("monitor_endpoint_unavailable");
-  return response.json();
-}
-function renderRecentJobs(jobs) {
-  const target = document.querySelector("#recent-jobs");
-  if (!target) return;
-  if (!jobs.length) {
-    target.innerHTML = "<span>No jobs recorded yet.</span>";
-    return;
-  }
-  target.innerHTML = jobs.slice(0, 5).map(job =>
-    '<div class="recent-job"><span>' + escapeHTML(job.agent_id || "Agent") +
-    '</span><b class="job-state ' + escapeHTML(job.status) + '">' +
-    escapeHTML(prettyStatus(job.status)) + '</b><small>' +
-    escapeHTML(job.id.slice(0, 8)) + ' · ' + escapeHTML(formatDate(job.updated_at)) +
-    '</small></div>'
-  ).join("");
-}
-async function refreshMonitoring() {
-  try {
-    const [workerResponse, queueResponse] = await Promise.all([
-      fetchMonitor("/worker/health"),
-      fetchMonitor("/jobs/summary")
-    ]);
-    if (!workerResponse.ok || !queueResponse.ok) throw new Error("monitor_unavailable");
-    const worker = workerResponse.worker || {};
-    const queue = queueResponse.queue || {};
-    const counts = queue.counts || {};
-    setText("#worker-state", worker.state || "Unknown");
-    setText("#queue-queued", counts.queued ?? 0);
-    setText("#queue-running", counts.running ?? 0);
-    setText("#queue-failed", counts.failed ?? 0);
-    setText("#queue-completed", counts.completed ?? 0);
-    setText("#monitor-updated", "Updated " + new Date().toLocaleTimeString());
-    setText("#monitor-message", "Queue snapshot: " + (queue.total ?? 0) + " total jobs · " +
-      (worker.polls ?? 0) + " worker polls · " + (worker.worker_errors ?? 0) + " worker errors.");
-    renderRecentJobs(queue.recent || []);
-    const badge = document.querySelector("#runtime-status");
-    badge.textContent = "CONNECTED";
-    badge.classList.remove("offline");
-    badge.classList.add("online");
-  } catch {
-    setText("#worker-state", "Unavailable");
-    setText("#monitor-updated", "Backend not reachable");
-    setText("#monitor-message", "This preview cannot reach the authenticated monitoring API. A secure same-origin backend session/proxy is required; no API token is stored in this browser.");
-    const badge = document.querySelector("#runtime-status");
-    if (badge) {
-      badge.textContent = "NOT CONNECTED";
-      badge.classList.remove("online");
-      badge.classList.add("offline");
-    }
-  }
+  render();
 }
 
-render();
-refreshMonitoring();
-window.setInterval(refreshMonitoring, MONITOR_INTERVAL_MS);
-}
 function updateStatus(id, status) {
   if (!statuses.includes(status)) return;
   const all = tasks();
@@ -151,4 +84,73 @@ document.querySelectorAll(".tab").forEach(tab => tab.addEventListener("click", (
 }));
 document.querySelector("#menu-toggle").addEventListener("click", () => document.querySelector("#sidebar").classList.toggle("open"));
 document.querySelectorAll(".nav-item").forEach(link => link.addEventListener("click", () => document.querySelector("#sidebar").classList.remove("open")));
+
+const MONITOR_INTERVAL_MS = 10000;
+function setText(selector, value) {
+  const node = document.querySelector(selector);
+  if (node) node.textContent = value;
+}
+async function fetchMonitor(path) {
+  const response = await fetch(path, {
+    method: "GET", credentials: "same-origin",
+    headers: {"Accept": "application/json"}, cache: "no-store"
+  });
+  if (!response.ok) throw new Error("monitor_endpoint_unavailable");
+  return response.json();
+}
+function renderRecentJobs(jobs) {
+  const target = document.querySelector("#recent-jobs");
+  if (!target) return;
+  if (!jobs.length) {
+    target.innerHTML = "<span>No jobs recorded yet.</span>";
+    return;
+  }
+  target.innerHTML = jobs.slice(0, 5).map(job =>
+    '<div class="recent-job"><span>' + escapeHTML(job.agent_id || "Agent") +
+    '</span><b class="job-state ' + escapeHTML(job.status) + '">' +
+    escapeHTML(prettyStatus(job.status)) + '</b><small>' +
+    escapeHTML(String(job.id || "").slice(0, 8)) + ' · ' + escapeHTML(formatDate(job.updated_at)) +
+    '</small></div>'
+  ).join("");
+}
+async function refreshMonitoring() {
+  try {
+    const [workerResponse, queueResponse] = await Promise.all([
+      fetchMonitor("/worker/health"), fetchMonitor("/jobs/summary")
+    ]);
+    if (!workerResponse.ok || !queueResponse.ok) throw new Error("monitor_unavailable");
+    const worker = workerResponse.worker || {};
+    const queue = queueResponse.queue || {};
+    const counts = queue.counts || {};
+    setText("#worker-state", worker.state || "Unknown");
+    setText("#queue-queued", counts.queued ?? 0);
+    setText("#queue-running", counts.running ?? 0);
+    setText("#queue-failed", counts.failed ?? 0);
+    setText("#queue-completed", counts.completed ?? 0);
+    setText("#monitor-updated", "Updated " + new Date().toLocaleTimeString());
+    setText("#monitor-message", "Queue snapshot: " + (queue.total ?? 0) +
+      " total jobs · " + (worker.polls ?? 0) + " worker polls · " +
+      (worker.worker_errors ?? 0) + " worker errors.");
+    renderRecentJobs(queue.recent || []);
+    const badge = document.querySelector("#runtime-status");
+    if (badge) {
+      badge.textContent = "CONNECTED";
+      badge.classList.remove("offline");
+      badge.classList.add("online");
+    }
+  } catch {
+    setText("#worker-state", "Unavailable");
+    setText("#monitor-updated", "Backend not reachable");
+    setText("#monitor-message", "This preview cannot reach the authenticated monitoring API. A secure same-origin backend session/proxy is required; no API token is stored in this browser.");
+    const badge = document.querySelector("#runtime-status");
+    if (badge) {
+      badge.textContent = "NOT CONNECTED";
+      badge.classList.remove("online");
+      badge.classList.add("offline");
+    }
+  }
+}
+
 render();
+refreshMonitoring();
+window.setInterval(refreshMonitoring, MONITOR_INTERVAL_MS);
