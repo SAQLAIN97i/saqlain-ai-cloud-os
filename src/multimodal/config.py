@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from src.multimodal.providers.openai_compatible import (
     OpenAICompatibleASRProvider,
@@ -83,10 +83,10 @@ def build_local_tts_provider(assets: MediaAssetStore, environ: Mapping[str, str]
 
 def build_local_tts_renderer_adapter(
     assets: MediaAssetStore,
-    owner_id: str,
+    owner_id: str | None,
     environ: Mapping[str, str] | None = None,
     *,
-    voice_profiles: dict[str, dict] | None = None,
+    voice_profiles: dict[str, dict] | Callable[[str], dict[str, dict]] | None = None,
 ) -> MossTTSRendererAdapter | None:
     """Build the FFmpeg storyboard narration adapter for one owner."""
     env = os.environ if environ is None else environ
@@ -99,3 +99,20 @@ def build_local_tts_renderer_adapter(
         voice_profiles=voice_profiles,
         default_language=env.get("SAQLAIN_TTS_DEFAULT_LANGUAGE") or None,
     )
+
+
+def build_local_ffmpeg_renderer(
+    assets: MediaAssetStore,
+    environ: Mapping[str, str] | None = None,
+    *,
+    ffmpeg_binary: str = "ffmpeg",
+    voice_profiles: dict[str, dict] | Callable[[str], dict[str, dict]] | None = None,
+):
+    """Build the real FFmpeg renderer with optional owner-aware MOSS narration."""
+    from src.video.ffmpeg_renderer import FFmpegRenderer
+
+    env = os.environ if environ is None else environ
+    synthesizer = build_local_tts_renderer_adapter(
+        assets, None, env, voice_profiles=voice_profiles
+    )
+    return FFmpegRenderer(ffmpeg_binary=ffmpeg_binary, speech_synthesizer=synthesizer)
