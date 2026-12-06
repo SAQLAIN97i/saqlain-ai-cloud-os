@@ -1,0 +1,50 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from src.deployment.telegram_mausbot import build_handler
+from src.telegram.config import TelegramConfig
+
+
+class TelegramMausBotFactoryTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name) / "data"
+        self.config = TelegramConfig("bot-token", "webhook-secret", {111, 222})
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_single_owner_mapping_uses_shared_actor_id(self):
+        with patch.dict(os.environ, {
+            "SAQLAIN_DATA_DIR": str(self.root),
+            "SAQLAIN_ACTOR_ID": "user:alice",
+        }, clear=True):
+            handler = build_handler(self.config)
+        reply = handler.handle_update({
+            "message": {"from": {"id": 111}, "chat": {"id": 111, "type": "private"}, "text": "/help"}
+        })
+        self.assertIn("/task", reply["text"])
+        self.assertTrue((self.root / "mausbot-registry.json").exists() is False)
+
+    def test_explicit_multi_owner_mapping(self):
+        with patch.dict(os.environ, {
+            "SAQLAIN_DATA_DIR": str(self.root),
+            "TELEGRAM_ACTOR_MAP_JSON": '{"111":"user:alice","222":"user:bob"}',
+        }, clear=True):
+            handler = build_handler(self.config)
+        self.assertEqual(handler.owner_by_telegram_user, {111: "user:alice", 222: "user:bob"})
+
+    def test_mapping_must_cover_exact_allowlist(self):
+        with patch.dict(os.environ, {
+            "SAQLAIN_DATA_DIR": str(self.root),
+            "TELEGRAM_ACTOR_MAP_JSON": '{"111":"user:alice"}',
+        }, clear=True):
+            with self.assertRaises(ValueError):
+                build_handler(self.config)
+
+
+if __name__ == "__main__":
+    unittest.main()
