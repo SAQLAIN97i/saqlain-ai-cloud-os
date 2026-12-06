@@ -1,9 +1,19 @@
 import base64
+import io
+import multiprocessing
 import tempfile
 import unittest
 from pathlib import Path
 
 from src.video.assets import MediaAssetStore
+
+
+def _save_concurrent_stream(root, filename):
+    raw = b"\\x89PNG\\r\\n\\x1a\\n" + filename.encode("ascii")
+    MediaAssetStore(root).save_stream(
+        "user:alice", filename + ".png", "image/png", io.BytesIO(raw),
+        content_length=len(raw),
+    )
 
 
 class MediaAssetStoreTests(unittest.TestCase):
@@ -60,6 +70,59 @@ class MediaAssetStoreTests(unittest.TestCase):
         path.write_bytes(raw + b"tampered")
         with self.assertRaises(RuntimeError):
             reopened.read_bytes("user:alice", record["id"])
+
+    def test_stream_upload_exceeds_legacy_base64_limit_without_buffering_contract(self):
+        import io
+
+        raw = b"\\x89PNG\\r\\n\\x1a\\n" + b"x" * 5_000_100
+        record = self.store.save_stream(
+            "user:alice", "long-frame.png", "image/png", io.BytesIO(raw),
+            content_length=len(raw),
+        )
+        self.assertGreater(record["size_bytes"], 5_000_000)
+        metadata, stored = self.store.read_bytes("user:alice", record["id"])
+        self.assertEqual(metadata["sha256"], record["sha256"])
+        self.assertEqual(stored, raw)
+
+    def test_stream_upload_enforces_optional_limit_and_declared_length(self):
+        import io
+
+        raw = b"\\x89PNG\\r\\n\\x1a\\n" + b"x" * 128
+        with self.assertRaisesRegex(ValueError, "configured deployment limit"):
+            self.store.save_stream(
+                "user:alice", "large.png", "image/png", io.BytesIO(raw),
+                content_length=len(raw), max_bytes=64,
+            )
+        with self.assertRaisesRegex(ValueError, "ended before"):
+            self.store.save_stream(
+                "user:alice", "short.png", "image/png", io.BytesIO(raw[:12]),
+                content_length=len(raw),
+            )
+        self.assertEqual(self.store.list_assets("user:alice"), [])
+
+    def test_stream_upload_rejects_invalid_signature_and_cleans_temporary_file(self):
+        import io
+
+        with self.assertRaisesRegex(ValueError, "do not match"):
+            self.store.save_stream(
+                "user:alice", "bad.png", "image/png", io.BytesIO(b"not an image"),
+                content_length=12,
+            )
+        self.assertEqual(list(self.store.root.rglob(".asset-stream-*.tmp")), [])
+
+    def test_concurrent_process_uploads_preserve_both_index_records(self):
+        context = multiprocessing.get_context("fork")
+        processes = [
+            context.Process(target=_save_concurrent_stream, args=(str(self.store.root), "first")),
+            context.Process(target=_save_concurrent_stream, args=(str(self.store.root), "second")),
+        ]
+        for process in processes:
+            process.start()
+        for process in processes:
+            process.join(15)
+        self.assertEqual([process.exitcode for process in processes], [0, 0])
+        rows = self.store.list_assets("user:alice", limit=10)
+        self.assertEqual({row["filename"] for row in rows}, {"first.png", "second.png"})
 
     def test_invalid_index_is_not_overwritten(self):
         self.store.root.mkdir(parents=True, exist_ok=True)
