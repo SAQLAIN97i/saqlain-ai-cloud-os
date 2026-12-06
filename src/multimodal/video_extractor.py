@@ -90,7 +90,7 @@ class FFmpegVideoExtractor:
         try:
             duration = float(raw.decode("ascii").strip())
         except (UnicodeDecodeError, ValueError) as exc:
-            raise RuntimeError("FFprobe returned an invalid video duration.") from exc
+            raise ValueError("FFprobe returned an invalid video duration.") from exc
         if not math.isfinite(duration) or duration <= 0 or duration > MAX_VIDEO_DURATION_SECONDS:
             raise ValueError("Video duration is outside the supported analysis range.")
         return duration
