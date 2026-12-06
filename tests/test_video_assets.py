@@ -61,6 +61,45 @@ class MediaAssetStoreTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             reopened.read_bytes("user:alice", record["id"])
 
+    def test_stream_upload_exceeds_legacy_base64_limit_without_buffering_contract(self):
+        import io
+
+        raw = b"\\x89PNG\\r\\n\\x1a\\n" + b"x" * 5_000_100
+        record = self.store.save_stream(
+            "user:alice", "long-frame.png", "image/png", io.BytesIO(raw),
+            content_length=len(raw),
+        )
+        self.assertGreater(record["size_bytes"], 5_000_000)
+        metadata, stored = self.store.read_bytes("user:alice", record["id"])
+        self.assertEqual(metadata["sha256"], record["sha256"])
+        self.assertEqual(stored, raw)
+
+    def test_stream_upload_enforces_optional_limit_and_declared_length(self):
+        import io
+
+        raw = b"\\x89PNG\\r\\n\\x1a\\n" + b"x" * 128
+        with self.assertRaisesRegex(ValueError, "configured deployment limit"):
+            self.store.save_stream(
+                "user:alice", "large.png", "image/png", io.BytesIO(raw),
+                content_length=len(raw), max_bytes=64,
+            )
+        with self.assertRaisesRegex(ValueError, "ended before"):
+            self.store.save_stream(
+                "user:alice", "short.png", "image/png", io.BytesIO(raw[:12]),
+                content_length=len(raw),
+            )
+        self.assertEqual(self.store.list_assets("user:alice"), [])
+
+    def test_stream_upload_rejects_invalid_signature_and_cleans_temporary_file(self):
+        import io
+
+        with self.assertRaisesRegex(ValueError, "do not match"):
+            self.store.save_stream(
+                "user:alice", "bad.png", "image/png", io.BytesIO(b"not an image"),
+                content_length=12,
+            )
+        self.assertEqual(list(self.store.root.rglob(".asset-stream-*.tmp")), [])
+
     def test_invalid_index_is_not_overwritten(self):
         self.store.root.mkdir(parents=True, exist_ok=True)
         self.store.index_path.write_text("invalid", encoding="utf-8")
