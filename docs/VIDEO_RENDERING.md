@@ -192,3 +192,40 @@ backend injects a Voicebox client. A deployment can configure it with
 expose its local API directly to an untrusted browser. The current panel is a
 voice browser/selector preview, not yet a storyboard editor and it does not
 persist a selected voice to a scene.
+
+## Authenticated storyboard API and editor
+
+`VideoProjectStore` now supports validated, owner-scoped storyboard updates.
+The workspace API exposes:
+
+- `GET /video/projects` — list the authenticated actor's projects.
+- `POST /video/projects` — create a project with one or more scenes.
+- `GET /video/projects/{project_id}` — retrieve an owned project.
+- `PUT /video/projects/{project_id}` — replace project metadata and scenes after full validation.
+
+The dashboard's Storyboard Studio can create projects, add scenes, switch
+between scenes, load saved projects, and assign the selected Voicebox profile
+to an individual scene. It saves the complete scene list through the
+authenticated API, preserving each scene's narration, visual prompt, duration,
+voice profile, language, speed, delivery style and asset references. Scene
+updates are owner-scoped; another actor receives the same 404 response as a
+missing project.
+
+To enable this capability, construct the API with a persistent
+`VideoProjectStore` and the Voicebox client, for example:
+
+```python
+from src.video.projects import VideoProjectStore
+from src.video.voicebox_tts import VoiceboxTTS
+
+app = create_app(
+    task_store,
+    api_token,
+    video_project_store=VideoProjectStore("/private/data/video-projects.json"),
+    voicebox_client=VoiceboxTTS(base_url="http://127.0.0.1:17493"),
+)
+```
+
+The browser editor requires the secure same-origin authenticated session/proxy
+already required by the workspace API. This is storyboard persistence, not a
+deployed application or a live Voicebox connection.
