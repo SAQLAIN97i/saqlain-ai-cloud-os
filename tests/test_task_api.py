@@ -5,6 +5,8 @@ import unittest
 from pathlib import Path
 from wsgiref.util import setup_testing_defaults
 
+from src.agents.registry import AgentRegistry
+from src.approvals.store import ApprovalStore
 from src.tasks.api import create_app
 from src.tasks.store import TaskStore
 
@@ -12,8 +14,12 @@ from src.tasks.store import TaskStore
 class TaskApiTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
-        store = TaskStore(Path(self.temp_dir.name) / "tasks.json")
-        self.app = create_app(store, "test-secret")
+        root = Path(self.temp_dir.name)
+        self.store = TaskStore(root / "tasks.json")
+        self.approvals = ApprovalStore(root / "approvals.json")
+        self.agents = AgentRegistry(root / "agents.json")
+        self.app = create_app(self.store, "test-secret", self.approvals, self.agents,
+                              authenticated_actor="human:saqlain")
 
     def tearDown(self):
         self.temp_dir.cleanup()
@@ -23,10 +29,8 @@ class TaskApiTests(unittest.TestCase):
         environ = {}
         setup_testing_defaults(environ)
         environ.update({
-            "REQUEST_METHOD": method,
-            "PATH_INFO": path,
-            "CONTENT_LENGTH": str(len(body)),
-            "CONTENT_TYPE": "application/json",
+            "REQUEST_METHOD": method, "PATH_INFO": path,
+            "CONTENT_LENGTH": str(len(body)), "CONTENT_TYPE": "application/json",
             "HTTP_AUTHORIZATION": f"Bearer {token}" if token else "",
             "wsgi.input": io.BytesIO(body),
         })
@@ -45,7 +49,7 @@ class TaskApiTests(unittest.TestCase):
     def test_health(self):
         response, body = self.request()
         self.assertTrue(response["status"].startswith("200"))
-        self.assertEqual(body["service"], "tasks")
+        self.assertEqual(body["service"], "workspace")
 
     def test_create_and_list_task(self):
         response, created = self.request("POST", "/tasks", {"title": "Research"})
@@ -72,6 +76,43 @@ class TaskApiTests(unittest.TestCase):
 
     def test_missing_task(self):
         response, _ = self.request("GET", "/tasks/00000000-0000-0000-0000-000000000000")
+        self.assertTrue(response["status"].startswith("404"))
+
+    def test_human_approval_decision_uses_server_identity(self):
+        approval = self.approvals.create("publish_video", "Publish export", "agent:video")
+        response, body = self.request("POST", f"/approvals/{approval['id']}/decision",
+                                      {"decision": "approved", "decided_by": "attacker"})
+        self.assertTrue(response["status"].startswith("200"))
+        self.assertEqual(body["approval"]["decided_by"], "human:saqlain")
+
+    def test_approval_decision_requires_auth(self):
+        approval = self.approvals.create("publish_video", "Publish export", "agent:video")
+        response, _ = self.request("POST", f"/approvals/{approval['id']}/decision",
+                                   {"decision": "approved"}, token="")
+        self.assertTrue(response["status"].startswith("401"))
+        self.assertEqual(self.approvals.list_pending()[0]["id"], approval["id"])
+
+    def test_invalid_approval_decision_is_conflict(self):
+        approval = self.approvals.create("publish_video", "Publish export", "agent:video")
+        response, _ = self.request("POST", f"/approvals/{approval['id']}/decision",
+                                   {"decision": "execute"})
+        self.assertTrue(response["status"].startswith("409"))
+
+    def test_agent_assignment_requires_configured_or_online_agent(self):
+        _, created = self.request("POST", "/tasks", {"title": "Research"})
+        task_id = created["task"]["id"]
+        self.agents.register("research", "Research Agent", "Research")
+        response, _ = self.request("PATCH", f"/tasks/{task_id}/assignment", {"agent_id": "research"})
+        self.assertTrue(response["status"].startswith("409"))
+        self.agents.update_state("research", "configured")
+        response, body = self.request("PATCH", f"/tasks/{task_id}/assignment", {"agent_id": "research"})
+        self.assertTrue(response["status"].startswith("200"))
+        self.assertEqual(body["task"]["assigned_agent_id"], "research")
+
+    def test_assignment_rejects_unknown_agent(self):
+        _, created = self.request("POST", "/tasks", {"title": "Research"})
+        response, _ = self.request("PATCH", f"/tasks/{created['task']['id']}/assignment",
+                                   {"agent_id": "missing"})
         self.assertTrue(response["status"].startswith("404"))
 
     def test_rejects_oversized_body(self):
