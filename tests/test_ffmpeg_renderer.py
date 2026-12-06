@@ -149,10 +149,12 @@ class FFmpegRendererTests(unittest.TestCase):
             provider = MossTTSProvider(assets)
             adapter = MossTTSRendererAdapter(
                 provider, None,
-                voice_profiles={"asha": {
-                    "reference_asset_id": reference["id"],
-                    "reference_transcript": "Namaste, how are you?",
-                }} if owner == "owner:a" else {},
+                voice_profiles=lambda owner: ({
+                    "asha": {
+                        "reference_asset_id": reference["id"],
+                        "reference_transcript": "Namaste, how are you?",
+                    }
+                } if owner == "owner:a" else {}),
             )
             args_file = root / "args.txt"
             fake = root / "fake-ffmpeg"
