@@ -26,6 +26,7 @@ class TaskMcpServerTests(unittest.TestCase):
             "MEMORY_STORE_PATH": str(root / "memory.json"),
             "WORKSPACE_FILES_ROOT": str(root / "workspace-files"),
             "VIDEO_PROJECTS_PATH": str(root / "video-projects.json"),
+            "MEDIA_ASSETS_ROOT": str(root / "media-assets"),
         })
         self.env_patch.start()
 
@@ -52,6 +53,7 @@ class TaskMcpServerTests(unittest.TestCase):
             "browser_navigate", "browser_read_page", "browser_click", "browser_fill",
             "inspect_project_file", "propose_project_edit",
             "create_video_project", "list_video_projects", "get_video_project",
+            "upload_media_asset", "list_media_assets", "read_media_asset", "delete_media_asset",
         })
 
     def test_task_lifecycle_tools(self):
@@ -179,6 +181,22 @@ class TaskMcpServerTests(unittest.TestCase):
         self.assertEqual(read["content"], "# Private plan")
         self.assertTrue(deleted["deleted"])
         self.assertEqual(missing["error"], "file_not_found")
+
+    def test_media_asset_mcp_tools_are_owner_scoped(self):
+        async def scenario():
+            async with Client(server) as client:
+                uploaded = await client.call_tool("upload_media_asset", {
+                    "filename": "scene.png", "mime_type": "image/png",
+                    "content_base64": "iVBORw0KGgp0ZXN0"
+                })
+                asset = json.loads(uploaded.content[0].text)["asset"]
+                listed = await client.call_tool("list_media_assets", {})
+                read = await client.call_tool("read_media_asset", {"asset_id": asset["id"]})
+                return asset, json.loads(listed.content[0].text), json.loads(read.content[0].text)
+        asset, listed, read = self.run_async(scenario())
+        self.assertEqual(asset["owner_id"], "test:user")
+        self.assertEqual(listed["assets"][0]["id"], asset["id"])
+        self.assertEqual(read["asset"]["id"], asset["id"])
 
     def test_video_project_mcp_tools_are_owner_scoped(self):
         async def scenario():
