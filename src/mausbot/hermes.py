@@ -125,7 +125,7 @@ class HermesCLIAdapter:
         def terminate_process():
             try:
                 if os.name == "posix":
-                    os.killpg(process.pid, signal.SIGTERM)
+                    os.killpg(process.pid, signal.SIGKILL)
                 else:
                     process.terminate()
             except (ProcessLookupError, OSError):
