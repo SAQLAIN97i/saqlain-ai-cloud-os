@@ -1,0 +1,100 @@
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+from src.jobs.sqlite_queue import SQLiteJobQueue
+
+
+class SQLiteJobQueueTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = Path(self.temp.name) / "jobs.sqlite3"
+        self.queue = SQLiteJobQueue(self.path)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_enqueue_and_persist_across_instances(self):
+        job = self.queue.enqueue("task-1", "research", {"prompt": "Find sources"})
+        reopened = SQLiteJobQueue(self.path)
+        self.assertEqual(reopened.get(job["id"])["payload"]["prompt"], "Find sources")
+        self.assertEqual(reopened.get(job["id"])["status"], "queued")
+
+    def test_claim_heartbeat_and_finish_owner_guard(self):
+        job = self.queue.enqueue("task-1", "research", {"work": "x"})
+        claimed = self.queue.claim_next("worker-a", 30)
+        self.assertEqual(claimed["id"], job["id"])
+        self.assertEqual(claimed["attempts"], 1)
+        self.assertIsNone(self.queue.heartbeat(job["id"], "worker-b"))
+        self.assertIsNone(self.queue.finish(job["id"], "worker-b", True))
+        self.assertIsNotNone(self.queue.heartbeat(job["id"], "worker-a"))
+        done = self.queue.finish(job["id"], "worker-a", True)
+        self.assertEqual(done["status"], "completed")
+
+    def test_failed_attempt_retries_then_fails(self):
+        job = self.queue.enqueue("task-1", "coding", {}, max_attempts=2)
+        self.queue.claim_next("worker-a")
+        first = self.queue.finish(job["id"], "worker-a", False, "temporary")
+        self.assertEqual(first["status"], "queued")
+        second = self.queue.claim_next("worker-b")
+        self.assertEqual(second["attempts"], 2)
+        final = self.queue.finish(job["id"], "worker-b", False, "failed again")
+        self.assertEqual(final["status"], "failed")
+
+    def test_expired_lease_is_recovered_on_claim(self):
+        job = self.queue.enqueue("task-1", "browser", {})
+        self.queue.claim_next("worker-a", 1)
+        with self.queue._connect() as db:
+            db.execute("UPDATE jobs SET lease_expires_at='2000-01-01T00:00:00+00:00' WHERE id=?", (job["id"],))
+        recovered = self.queue.claim_next("worker-b")
+        self.assertEqual(recovered["id"], job["id"])
+        self.assertEqual(recovered["attempts"], 2)
+
+    def test_expired_lease_exhausts_attempts(self):
+        job = self.queue.enqueue("task-1", "browser", {}, max_attempts=1)
+        self.queue.claim_next("worker-a", 1)
+        with self.queue._connect() as db:
+            db.execute("UPDATE jobs SET lease_expires_at='2000-01-01T00:00:00+00:00' WHERE id=?", (job["id"],))
+        self.assertIsNone(self.queue.claim_next("worker-b"))
+        self.assertEqual(self.queue.get(job["id"])["status"], "failed")
+
+    def test_concurrent_workers_never_claim_same_job(self):
+        self.queue.enqueue("task-1", "research", {})
+        barrier = threading.Barrier(3)
+        results = []
+        lock = threading.Lock()
+
+        def claim(worker):
+            local_queue = SQLiteJobQueue(self.path)
+            barrier.wait()
+            result = local_queue.claim_next(worker, 30)
+            with lock:
+                results.append(result)
+
+        threads = [threading.Thread(target=claim, args=(f"worker-{i}",)) for i in range(2)]
+        for thread in threads:
+            thread.start()
+        barrier.wait()
+        for thread in threads:
+            thread.join(timeout=5)
+        claimed = [item for item in results if item is not None]
+        self.assertEqual(len(claimed), 1)
+
+    def test_cancel_only_queued_job(self):
+        job = self.queue.enqueue("task-1", "research", {})
+        cancelled = self.queue.cancel(job["id"])
+        self.assertEqual(cancelled["status"], "cancelled")
+        self.assertIsNone(self.queue.claim_next("worker"))
+
+    def test_rejects_invalid_inputs(self):
+        with self.assertRaises(ValueError):
+            self.queue.enqueue("task", "agent", [],)
+        with self.assertRaises(ValueError):
+            self.queue.claim_next("worker", 0)
+        with self.assertRaises(ValueError):
+            self.queue.enqueue("task", "agent", {}, max_attempts=99)
+
+
+if __name__ == "__main__":
+    unittest.main()
