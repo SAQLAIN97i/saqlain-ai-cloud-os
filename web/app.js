@@ -276,7 +276,7 @@ async function createMossVoiceProfile() {
       method: "POST",
       body: JSON.stringify({
         name,
-        filename: file.name,
+        filename: file.name.replace(/[^A-Za-z0-9._ -]/g, "_").replace(/^[^A-Za-z0-9]+/, "").slice(0, 120) || "voice-reference.wav",
         mime_type: mimeType,
         content_base64: await fileToBase64(file),
         reference_transcript: transcript,
