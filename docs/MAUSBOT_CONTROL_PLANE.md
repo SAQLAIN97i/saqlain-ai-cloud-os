@@ -99,6 +99,18 @@ Set `MAUSBOT_OPENCODE_ENABLED=1`, `SAQLAIN_ACTOR_ID`, `MAUSBOT_OPENCODE_WORKSPAC
 
 To authorize a task, create an approval using action `execute_task` and the exact summary above, approve it through the authenticated decision endpoint, then include its `approval_id` when enqueueing the assigned task. The MCP enqueue tool accepts the same approval ID. An approval is consumed once at worker execution, not merely when the job is queued.
 
+## OpenAI-compatible local model runtime
+
+MausBot can now call registered text models through the generic `/v1/chat/completions` interface:
+- Ollama, vLLM, LM Studio, llama.cpp and other compatible local servers can be registered with a loopback endpoint and model ID.
+- The coordinator selects a model by required capabilities, owner scope, priority and data policy, then invokes the local adapter.
+- The authenticated `POST /mausbot/chat` endpoint accepts role/content messages and returns the selected model and response.
+- Local endpoints must use HTTP loopback. Redirects and environment proxies are disabled; request/response sizes and timeouts are bounded.
+- Remote model adapters are not created automatically. A deployment must inject a trusted remote adapter, and the caller must explicitly opt in for each request; private data is never routed to remote providers.
+- This adapter is text-chat only. Image, audio and video continue through the dedicated multimodal perception pipeline.
+
+No model weights or inference server are bundled. The API returns a clear provider error when a registered local endpoint is unavailable.
+
 ## Multimodal routing
 
 MausBot accepts text, images, audio and video, then routes by capability:
