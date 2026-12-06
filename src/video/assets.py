@@ -1,7 +1,7 @@
-"""Private owner-scoped media asset storage for video projects.
+"""Private owner-scoped media storage for base64 and raw streaming uploads.
 
-Uploads are bounded base64 payloads with an explicit media-type allowlist.
-Stored bytes are private and are never served directly by this module.
+The legacy base64 method is bounded; raw streaming has no default byte cap.
+Stored bytes remain private and are never served directly by this module.
 """
 from __future__ import annotations
 
