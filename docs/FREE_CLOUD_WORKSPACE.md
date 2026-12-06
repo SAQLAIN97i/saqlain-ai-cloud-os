@@ -1,6 +1,6 @@
 # Run MausBot in a free cloud workspace (no personal server)
 
-This is the supported **development / on-demand** deployment path for an owner who does not have a VPS or personal server. It runs the MausBot API, a local Qwen3-4B model server and a Hermes-enabled worker together inside one GitHub Codespace. Telegram starts when its owner token and numeric allowlist are configured. Your Android phone is only the browser/remote-control device; the code and worker processes execute in the cloud workspace.
+This is the supported **development / on-demand** deployment path for an owner who does not have a VPS or personal server. It runs the MausBot API, a local Qwen3-4B model server and a Hermes- and OpenClaw-enabled worker together inside one GitHub Codespace. Telegram starts when its owner token and numeric allowlist are configured. Your Android phone is only the browser/remote-control device; the code and worker processes execute in the cloud workspace.
 
 ## What this does and does not provide
 
@@ -20,7 +20,7 @@ Check your own remaining allowance in GitHub billing before creating a Codespace
 1. Open the repository on GitHub while signed in to your personal account.
 2. Open **Code → Codespaces → Create codespace on main**.
 3. Select the smallest available machine (2 cores) to conserve included core-hours.
-4. Wait for the dev container to finish setup. It generates a private API token and webhook secret in the ignored .env file, then downloads and starts a CPU-only Qwen3-4B local model, builds the Hermes-enabled worker image, and starts MausBot Core and Hermes together. The first model download is about 2.5 GB and can take several minutes.
+4. Wait for the dev container to finish setup. It generates a private API token and webhook secret in the ignored .env file, then downloads and starts a CPU-only Qwen3-4B local model, builds the Hermes/OpenClaw worker image, and starts MausBot Core, Hermes and OpenClaw together. The first model download is about 2.5 GB and can take several minutes.
 5. Open the **Ports** tab. Port 8000 is the authenticated MausBot API/web workspace. Keep it private.
 6. To use Telegram, create a Telegram bot with BotFather and obtain your numeric Telegram user ID. Add these as Codespaces repository or account secrets named TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_IDS, then rebuild/restart the Codespace. Never put tokens in Git commits, issue comments or chat messages.
 
@@ -42,7 +42,7 @@ The forwarded hostname may change when a Codespace is recreated. Re-register the
 
 ## Enable agents safely
 
-The Codespaces worker image installs Hermes CLI and routes it to the local Qwen3-4B server without a hosted model API key. Other agent CLIs (OpenCode, Aider, OpenHands and OpenClaw) are not bundled in this first worker image; keep them disabled until their runtimes and isolated services are installed. Before enabling another adapter:
+The Codespaces worker image installs Hermes CLI and OpenClaw Gateway and routes both to the local Qwen3-4B server without a hosted model API key. The OpenClaw Gateway binds only to loopback inside the worker container; its generated token is passed only to that worker. Other agent CLIs (OpenCode, Aider and OpenHands) are not bundled; keep them disabled until their runtimes and isolated services are installed. Before enabling another adapter:
 
 1. Install its exact upstream CLI or start its service in the Codespace environment.
 2. Check the official installation and license terms, pin a release/version, and run its own health check.
@@ -50,7 +50,7 @@ The Codespaces worker image installs Hermes CLI and routes it to the local Qwen3
 4. Enable one specialist at a time, then run an owner-bound approval and harmless end-to-end task.
 5. Keep agent credentials separate from Telegram/API credentials. Do not put secrets in task prompts.
 
-Hermes is installed in the Codespaces worker image using the [official non-interactive installer](https://hermes-agent.nousresearch.com/docs/getting-started/installation), with computer-use omitted in the headless workspace. The local model is [Qwen3-4B-GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF), Apache-2.0, served by [llama.cpp](https://github.com/ggml-org/llama.cpp). OpenCode, Aider, OpenHands and OpenClaw still require separate upstream runtime images and configuration.
+Hermes is installed in the Codespaces worker image using the [official non-interactive installer](https://hermes-agent.nousresearch.com/docs/getting-started/installation), with computer-use omitted in the headless workspace. OpenClaw is installed at a pinned release and its [Gateway](https://docs.openclaw.ai/gateway) exposes only its loopback OpenAI-compatible endpoint to the MausBot worker. The local model is [Qwen3-4B-GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF), Apache-2.0, served by [llama.cpp](https://github.com/ggml-org/llama.cpp). OpenCode, Aider, OpenHands and OpenClaw still require separate upstream runtime images and configuration.
 
 For production-grade per-agent isolation, use dedicated containers and mounts rather than treating a shared worker process as a kernel security boundary. See [worker security boundary](WORKER_SECURITY_BOUNDARY.md).
 
