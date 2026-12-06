@@ -58,6 +58,15 @@ class VideoRenderingTests(unittest.TestCase):
                 return {"output_bytes": 1}
         renderer = CaptureRenderer()
         execute_render(renderer, long_project, lambda asset_id: b"", {}, lambda: True)
+        self.assertIsNone(renderer.budget["max_duration_seconds"])
+
+    def test_explicit_duration_cap_is_enforced_for_long_projects(self):
+        long_project = dict(self.project)
+        long_project["total_duration_seconds"] = 1801
+        with self.assertRaisesRegex(ValueError, "exceeds the render budget"):
+            execute_render(FakeRenderer(), long_project, lambda asset_id: b"", {
+                "max_duration_seconds": 1800
+            }, lambda: True)
 
     def test_executes_only_injected_renderer_and_checks_output(self):
         renderer = FakeRenderer()
