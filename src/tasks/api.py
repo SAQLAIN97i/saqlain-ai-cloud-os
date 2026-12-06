@@ -141,11 +141,27 @@ def create_app(
                 return respond(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
             return respond(start_response, "202 Accepted", {"ok": True, "job": job})
 
+        if method == "POST" and path == "/approvals":
+            if approval_store is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "approval_store_unavailable"})
+            payload, error = read_payload(environ)
+            if error:
+                return respond(start_response, error[0], {"ok": False, "error": error[1]})
+            try:
+                record = approval_store.create(payload.get("action"), payload.get("summary"),
+                                               actor_id, payload.get("ttl_minutes", 30),
+                                               owner_id=actor_id)
+            except ValueError as exc:
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
+            except RuntimeError:
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "approval_store_unavailable"})
+            return respond(start_response, "201 Created", {"ok": True, "approval": record})
+
         if method == "GET" and path == "/approvals/pending":
             if approval_store is None:
                 return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "approval_store_unavailable"})
             try:
-                return respond(start_response, "200 OK", {"ok": True, "approvals": approval_store.list_pending()})
+                return respond(start_response, "200 OK", {"ok": True, "approvals": approval_store.list_pending(owner_id=actor_id)})
             except RuntimeError:
                 return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "approval_store_unavailable"})
 
@@ -160,7 +176,7 @@ def create_app(
             if error:
                 return respond(start_response, error[0], {"ok": False, "error": error[1]})
             try:
-                record = approval_store.decide(approval_id, payload.get("decision"), actor_id)
+                record = approval_store.decide(approval_id, payload.get("decision"), actor_id, owner_id=actor_id)
             except ValueError as exc:
                 return respond(start_response, "409 Conflict", {"ok": False, "error": str(exc)})
             except RuntimeError:
