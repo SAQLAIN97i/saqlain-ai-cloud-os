@@ -404,6 +404,7 @@ document.querySelector("#queue-render")?.addEventListener("click", async () => {
     });
     document.querySelector("#storyboard-status").textContent = "Render job queued: " + queued.job.id.slice(0,8) + ". A configured video-renderer worker must be online to process it.";
     renderSceneTabs();
+    watchRenderJob(queued.job.id, activeProjectId);
   } catch (error) {
     const reason = String(error.message || "");
     document.querySelector("#storyboard-status").textContent =
@@ -412,3 +413,41 @@ document.querySelector("#queue-render")?.addEventListener("click", async () => {
         : "Storyboard saved, but render enqueue failed. Check queue and worker configuration.";
   }
 });
+
+async function watchRenderJob(jobId, projectId) {
+  const target = document.querySelector("#render-job-status");
+  target.textContent = "Waiting for the worker…";
+  for (let attempt = 0; attempt < 60; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    try {
+      const response = await apiRequest("/jobs/" + encodeURIComponent(jobId));
+      const job = response.job;
+      target.textContent = "Render job " + job.status + " · attempt " + job.attempts + "/" + job.max_attempts;
+      if (job.status === "completed") {
+        await loadRenderOutputs(projectId);
+        return;
+      }
+      if (job.status === "failed" || job.status === "cancelled") {
+        target.textContent += job.last_error ? " · " + job.last_error : "";
+        return;
+      }
+    } catch {
+      target.textContent = "Could not refresh render job status. Reconnect to the workspace.";
+      return;
+    }
+  }
+  target.textContent = "Render is still queued or running. Refresh the project later to check its status.";
+}
+async function loadRenderOutputs(projectId) {
+  const target = document.querySelector("#render-outputs");
+  try {
+    const response = await apiRequest("/video/outputs");
+    const outputs = (response.outputs || []).filter(row => row.project_id === projectId);
+    target.innerHTML = outputs.length ? "<b>Completed exports</b>" + outputs.map(output =>
+      '<a class="output-download" href="/video/outputs/' + encodeURIComponent(output.id) + '/download">' +
+      escapeHTML(output.filename) + ' · ' + escapeHTML((output.size_bytes / 1048576).toFixed(1)) + ' MB · Download</a>'
+    ).join("") : "";
+  } catch {
+    target.textContent = "Output listing is unavailable.";
+  }
+}
