@@ -58,8 +58,6 @@ class TaskApiTests(unittest.TestCase):
             "HTTP_AUTHORIZATION": f"Bearer {token}" if token else "",
             "wsgi.input": io.BytesIO(body),
         })
-        if range_header:
-            environ["HTTP_RANGE"] = range_header
         captured = {}
         def start_response(status, headers):
             captured["status"] = status
@@ -79,6 +77,8 @@ class TaskApiTests(unittest.TestCase):
             "HTTP_AUTHORIZATION": f"Bearer {token}" if token else "",
             "wsgi.input": io.BytesIO(body),
         })
+        if range_header:
+            environ["HTTP_RANGE"] = range_header
         captured = {}
         def start_response(status, headers):
             captured["status"] = status
