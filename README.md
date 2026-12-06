@@ -62,6 +62,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Local ComfyUI image generation via a deployment-owned FLUX workflow, with a dashboard scene action, queued per-scene generation, validated private asset storage and atomic storyboard attachment; image generation is disabled by default.
 - Hermes MCP tools for listing configured models and analysing owned image, audio and uploaded-video assets; local model services remain opt-in.
 - Persistent owner-scoped voice library with reference-audio cloning profiles, Hermes tools to create/list/delete voices, storyboard voice assignment, and dashboard upload/list/delete controls. No model weights or inference server are bundled.
+- MausBot bounded dependency-aware workflows (up to 12 steps) with atomic parent/child plan persistence, topological ordering, approval/readiness preflight, serial specialist execution and aggregated results; public API currently exposes dry-run planning and owner-scoped plan status only.
 - MausBot control engine with persistent owner-scoped agent/model registries, capability routing, local-first model selection, explicit remote-data consent and approval-aware plans.
 - Authenticated MausBot catalog, registry and dry-run planning endpoints, approval-first task dispatch to configured agents, plus local OpenAI-compatible chat routing through registered model endpoints.
 - A generic OpenAI-compatible local chat adapter for Ollama, vLLM, LM Studio, llama.cpp and other compatible model servers.

@@ -167,6 +167,108 @@ class MausBotControlTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             MausBotCoordinator(self.registry, {"opencode": EchoAdapter()}, approval_verifier=lambda plan: True, plan_store=SQLitePlanStore(path)).execute(plan, {})
 
+
+    def test_workflow_plan_orders_dependencies_and_persists_parent_and_children(self):
+        coordinator = MausBotCoordinator(self.registry)
+        workflow = coordinator.plan_workflow("Research then implement", [
+            {"id": "implement", "task": "Implement the result", "required_capabilities": ["coding"],
+             "requested_agent": "opencode", "depends_on": ["research"]},
+            {"id": "research", "task": "Research the topic", "required_capabilities": ["research"],
+             "requested_agent": "research"},
+        ], owner_id="alice")
+        self.assertEqual([step["step_id"] for step in workflow["steps"]], ["research", "implement"])
+        self.assertTrue(workflow["approval_required"])
+        self.assertEqual(coordinator.plan_store.get(workflow["plan_id"], "alice")["store_status"], "planned")
+        for step in workflow["steps"]:
+            self.assertIsNotNone(coordinator.plan_store.get(step["plan"]["plan_id"], "alice"))
+
+    def test_workflow_executes_in_dependency_order_and_passes_prior_results(self):
+        class RecordingAdapter:
+            def __init__(self):
+                self.calls = []
+            def execute(self, payload, context):
+                self.calls.append((dict(payload), dict(context)))
+                return {"output": payload.get("prompt"), "step": context.get("step_id")}
+        research = RecordingAdapter()
+        coding = RecordingAdapter()
+        coordinator = MausBotCoordinator(
+            self.registry, {"research": research, "opencode": coding},
+            approval_verifier=lambda plan: True,
+        )
+        workflow = coordinator.plan_workflow("Research then implement", [
+            {"id": "implement", "task": "Implement", "required_capabilities": ["coding"],
+             "requested_agent": "opencode", "depends_on": ["research"]},
+            {"id": "research", "task": "Research", "required_capabilities": ["research"],
+             "requested_agent": "research"},
+        ], owner_id="alice")
+        result = coordinator.execute_workflow(workflow, {
+            "research": {"prompt": "find evidence"},
+            "implement": {"prompt": "write code"},
+        })
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(len(research.calls), 1)
+        self.assertEqual(len(coding.calls), 1)
+        dependency = coding.calls[0][1]["dependency_results"]["research"]
+        self.assertEqual(dependency["result"]["output"], "find evidence")
+        self.assertEqual(coordinator.plan_store.get(workflow["plan_id"], "alice")["store_status"], "completed")
+
+    def test_workflow_preflights_all_approvals_before_any_agent_runs(self):
+        class RecordingAdapter:
+            def __init__(self):
+                self.calls = 0
+            def execute(self, payload, context):
+                self.calls += 1
+                return {"ok": True}
+        research = RecordingAdapter()
+        coding = RecordingAdapter()
+        coordinator = MausBotCoordinator(
+            self.registry, {"research": research, "opencode": coding},
+            approval_verifier=lambda plan: False,
+        )
+        workflow = coordinator.plan_workflow("Research then implement", [
+            {"id": "research", "task": "Research", "required_capabilities": ["research"],
+             "requested_agent": "research"},
+            {"id": "implement", "task": "Implement", "required_capabilities": ["coding"],
+             "requested_agent": "opencode", "depends_on": ["research"]},
+        ], owner_id="alice")
+        result = coordinator.execute_workflow(workflow)
+        self.assertEqual(result["status"], "waiting_approval")
+        self.assertEqual(result["step_id"], "implement")
+        self.assertEqual(research.calls + coding.calls, 0)
+        self.assertEqual(coordinator.plan_store.get(workflow["plan_id"], "alice")["store_status"], "planned")
+
+    def test_workflow_survives_coordinator_restart_and_cannot_be_replayed(self):
+        path = Path(self.temp.name) / "workflow-plans.sqlite3"
+        first = MausBotCoordinator(
+            self.registry, {"research": EchoAdapter(), "opencode": EchoAdapter()},
+            approval_verifier=lambda plan: True, plan_store=SQLitePlanStore(path),
+        )
+        workflow = first.plan_workflow("Research then implement", [
+            {"id": "research", "task": "Research", "required_capabilities": ["research"],
+             "requested_agent": "research"},
+            {"id": "implement", "task": "Implement", "required_capabilities": ["coding"],
+             "requested_agent": "opencode", "depends_on": ["research"]},
+        ], owner_id="alice")
+        second = MausBotCoordinator(
+            self.registry, {"research": EchoAdapter(), "opencode": EchoAdapter()},
+            approval_verifier=lambda plan: True, plan_store=SQLitePlanStore(path),
+        )
+        self.assertEqual(second.execute_workflow(workflow)["status"], "completed")
+        with self.assertRaises(ValueError):
+            first.execute_workflow(workflow)
+
+    def test_workflow_rejects_cycles_and_unknown_dependencies(self):
+        coordinator = MausBotCoordinator(self.registry)
+        with self.assertRaisesRegex(ValueError, "cycle"):
+            coordinator.plan_workflow("Cycle", [
+                {"id": "a", "task": "A", "required_capabilities": ["coding"], "depends_on": ["b"]},
+                {"id": "b", "task": "B", "required_capabilities": ["coding"], "depends_on": ["a"]},
+            ], owner_id="alice")
+        with self.assertRaisesRegex(ValueError, "unknown dependency"):
+            coordinator.plan_workflow("Missing", [
+                {"id": "a", "task": "A", "required_capabilities": ["coding"], "depends_on": ["missing"]},
+            ], owner_id="alice")
+
     def test_registry_file_is_private_on_posix(self):
         if __import__("os").name == "posix":
             self.registry.register_agent("private", "Private", "test", "test", ["general"], owner_id="alice")
