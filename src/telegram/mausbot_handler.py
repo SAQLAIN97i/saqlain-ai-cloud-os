@@ -107,6 +107,10 @@ class MausBotTelegramHandler:
         ), None)
         if agent is None or agent.get("state") not in {"configured", "online"}:
             return f"{agent_id} worker is not ready."
+        existing = self.job_queue.list_jobs(status="queued", limit=500, owner_id=owner_id)
+        existing += self.job_queue.list_jobs(status="running", limit=500, owner_id=owner_id)
+        if any(job.get("task_id") == task_id or job.get("payload", {}).get("approval_id") == approval_id for job in existing):
+            return f"Task {task_id} is already queued or running."
         payload = {
             "task_id": task_id, "approval_id": approval_id,
             "title": task.get("title", ""), "prompt": task.get("description", ""),
