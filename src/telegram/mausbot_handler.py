@@ -157,10 +157,12 @@ class MausBotTelegramHandler:
                 "MausBot commands:\n"
                 "/chat <text> — chat with a registered local model\n"
                 "/task <text> — delegate a general task\n"
-                "/code <text> — delegate a coding task\n"
+                "/code <text> — delegate a coding task to Aider\n"
+                "/opencode <text> — delegate a coding task to OpenCode\n"
                 "/agents — list configured agents\n"
                 "/models — list registered models\n"
                 "/approve <approval_id> — approve your pending task\n"
+                "/reject <approval_id> — reject your pending task\n"
                 "/enqueue <task_id> <approval_id> — queue an approved task\n"
                 "/status <task_id> — check your task"
             )
@@ -194,8 +196,16 @@ class MausBotTelegramHandler:
             reply = self._dispatch(owner_id, argument, ["general"])
         elif command == "/code":
             reply = self._dispatch(owner_id, argument, ["coding"], requested_agent="aider")
+        elif command == "/opencode":
+            reply = self._dispatch(owner_id, argument, ["coding"], requested_agent="opencode")
         elif command == "/approve":
             reply = self._approve(owner_id, argument) if argument else "Usage: /approve <approval_id>"
+        elif command == "/reject":
+            try:
+                decision = self.approval_store.decide(argument, "rejected", owner_id, owner_id=owner_id) if argument else None
+                reply = f"Rejected: {argument}" if decision else "Usage: /reject <approval_id>"
+            except ValueError as exc:
+                reply = str(exc)
         elif command == "/enqueue":
             parts = argument.split()
             reply = self._enqueue(owner_id, parts[0], parts[1]) if len(parts) == 2 else "Usage: /enqueue <task_id> <approval_id>"
