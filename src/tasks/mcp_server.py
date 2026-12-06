@@ -31,7 +31,13 @@ _browser: BrowserController | None = None
 _coding_workspace: CodingWorkspace | None = None
 
 
-def configure_coding_workspace(root: str) -> None:\n    """Configure a trusted, existing project directory for read-only coding tools."""\n    global _coding_workspace\n    _coding_workspace = CodingWorkspace(root)\n\n\ndef configure_browser_adapter(adapter) -> None:
+def configure_coding_workspace(root: str) -> None:
+    """Configure a trusted, existing project directory for read-only coding tools."""
+    global _coding_workspace
+    _coding_workspace = CodingWorkspace(root)
+
+
+def configure_browser_adapter(adapter) -> None:
     """Inject a trusted browser runtime from the hosting process."""
     global _browser
     domains = tuple(item.strip().lower() for item in os.environ.get("BROWSER_ALLOWED_DOMAINS", "").split(",") if item.strip())
