@@ -23,6 +23,10 @@ class TelegramWebhookRegistrationTests(unittest.TestCase):
             build_webhook_url("https://bot.example.com")
         with self.assertRaises(ValueError):
             build_webhook_url("bot.example.com/path")
+        with self.assertRaises(ValueError):
+            build_webhook_url("bot.example.com:8443")
+        with self.assertRaises(ValueError):
+            build_webhook_url("bad host.example.com")
 
     def test_register_sets_secret_and_verifies_returned_webhook_url(self):
         calls = []
