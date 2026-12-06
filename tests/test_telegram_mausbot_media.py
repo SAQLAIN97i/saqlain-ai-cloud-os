@@ -131,7 +131,7 @@ class TelegramMediaTests(unittest.TestCase):
     def test_background_media_returns_immediately_and_sends_followup(self):
         self.media_bytes = b"\xff\xd8\xff" + b"jpeg-image-content"
         completed = threading.Event()
-        sent = {}
+        sent = []
 
         def background_open(request, timeout=None):
             if "/getFile?" in request.full_url:
@@ -140,8 +140,10 @@ class TelegramMediaTests(unittest.TestCase):
                 }).encode())
             if "/file/bot" in request.full_url:
                 return FakeResponse(self.media_bytes, {"Content-Length": str(len(self.media_bytes))})
-            sent.update(json.loads(request.data.decode("utf-8")))
-            completed.set()
+            payload = json.loads(request.data.decode("utf-8"))
+            sent.append(payload)
+            if "The image shows a cat." in payload["text"]:
+                completed.set()
             return FakeResponse(b'{"ok":true}')
 
         self.handler.http_open = background_open
@@ -149,10 +151,12 @@ class TelegramMediaTests(unittest.TestCase):
         reply = self.handler.handle_update(self.update(
             "photo", [{"file_id": "background-photo", "file_size": len(self.media_bytes)}],
         ))
-        self.assertIn("follow-up message", reply["text"])
+        self.assertIsNone(reply)
         self.assertTrue(completed.wait(5))
-        self.assertEqual(sent["chat_id"], 999)
-        self.assertIn("The image shows a cat.", sent["text"])
+        self.assertEqual(len(sent), 2)
+        self.assertEqual(sent[0]["chat_id"], 999)
+        self.assertIn("Analysis is starting", sent[0]["text"])
+        self.assertIn("The image shows a cat.", sent[1]["text"])
 
     def test_rejects_unsafe_telegram_file_path(self):
         self.media_bytes = b"\xff\xd8\xff" + b"jpeg"
