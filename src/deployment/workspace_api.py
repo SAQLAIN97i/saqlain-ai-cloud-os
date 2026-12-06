@@ -28,7 +28,7 @@ from src.video.assets import MediaAssetStore
 from src.video.outputs import RenderOutputStore
 from src.video.projects import VideoProjectStore
 from src.mausbot.control import MausBotCoordinator, MausBotRegistry, SQLitePlanStore
-from src.mausbot.http import MausBotHTTPAPI
+from src.mausbot.http import MausBotHTTPAPI\nfrom src.deployment.local_model import register_local_chat_model
 
 
 def _root(env: Mapping[str, str]) -> Path:
