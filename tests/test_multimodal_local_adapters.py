@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.request import Request
 from unittest.mock import patch
 
 from src.multimodal.models import Capability, MediaPart, PerceptionRequest
@@ -13,6 +14,8 @@ from src.multimodal.providers.openai_compatible import (
     OpenAICompatibleASRProvider,
     OpenAICompatibleOmniProvider,
     OpenAICompatibleVisionProvider,
+    _NoRedirect,
+    _open_local,
 )
 
 class FakeResponse:
@@ -78,6 +81,15 @@ class LocalAdapterTests(unittest.TestCase):
         self.assertEqual(sent["messages"][0]["content"][0]["type"], "video_url")
         self.assertTrue(sent["mm_processor_kwargs"]["use_audio_in_video"])
         self.assertTrue(sent["messages"][0]["content"][0]["video_url"]["url"].startswith("data:video/mp4;base64,"))
+
+
+    def test_local_http_client_disables_redirects(self):
+        with patch("src.multimodal.providers.openai_compatible.build_opener") as build:
+            build.return_value.open.return_value = FakeResponse(b"ok")
+            with _open_local(Request("http://127.0.0.1:8000/v1"), timeout=3):
+                pass
+        handler = build.call_args.args[0]
+        self.assertIsInstance(handler, _NoRedirect)
 
     def test_remote_endpoint_rejected_by_default(self):
         for url in ("https://example.com/v1", "http://192.168.1.10:8000/v1", "http://evil.example:8000/v1", "http://localhost:8000/v1"):
