@@ -44,7 +44,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Coding workspace foundation with bounded source inspection, path/symlink restrictions and review-only unified-diff proposals; no file writes or code execution.
 - Owner-scoped video storyboard store and MCP tools with scene narration, visual prompts, aspect ratios, duration totals and opaque asset references.
 - Private media asset manager with owner isolation, opaque IDs, base64 upload/read, MIME/signature checks, SHA-256 integrity verification and storyboard ownership validation; no public asset URLs or CDN.
-- Bounded video render orchestration contract with owner-checked project lookup, validated resource budgets, lease checks and an injected renderer protocol; no renderer runtime is bundled.
+- Bounded video render orchestration contract connected to owner-scoped SQLite render jobs, private MP4/WebM output storage and SHA-256 verification; a trusted renderer remains injectable and no rendering runtime is bundled.
 - Automated unit tests through GitHub Actions.
 
 ## Planned milestones
@@ -72,6 +72,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Add validated video storyboard planning and owner-scoped MCP tools
 - [x] Add private owner-scoped media asset storage and MCP tools (cloud object storage, generation and rendering adapters pending)
 - [x] Add bounded video render orchestration contract and fake-renderer tests (real Remotion/FFmpeg adapter and deployment pending)
+- [x] Connect video render jobs to SQLite queue and private owner-scoped output storage (real Remotion/FFmpeg adapter pending)
 - [ ] Connect Telegram bot to a deployed backend
 - [ ] Evaluate Telegram Serverless deployment compatibility
 
