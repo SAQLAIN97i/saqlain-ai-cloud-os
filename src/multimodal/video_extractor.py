@@ -45,8 +45,8 @@ class FFmpegVideoExtractor:
             raise ValueError("Video frame width must be between 160 and 1920 pixels.")
         if not isinstance(max_frame_bytes, int) or isinstance(max_frame_bytes, bool) or not 16_384 <= max_frame_bytes <= 8_000_000:
             raise ValueError("Maximum extracted frame size must be between 16 KiB and 8 MB.")
-        if not isinstance(max_total_bytes, int) or isinstance(max_total_bytes, bool) or not 256_000 <= max_total_bytes <= 16_000_000:
-            raise ValueError("Total extracted media budget must be between 256 KB and 16 MB.")
+        if not isinstance(max_total_bytes, int) or isinstance(max_total_bytes, bool) or not 256_000 <= max_total_bytes <= 14_000_000:
+            raise ValueError("Total extracted media budget must be between 256 KB and 14 MB.")
         if not isinstance(audio_sample_seconds, int) or isinstance(audio_sample_seconds, bool) or not 0 <= audio_sample_seconds <= 60:
             raise ValueError("Audio sample duration must be between 0 and 60 seconds.")
         if not isinstance(timeout_seconds, int) or isinstance(timeout_seconds, bool) or not 1 <= timeout_seconds <= 1800:
@@ -152,7 +152,7 @@ class FFmpegVideoExtractor:
 
             audio = None
             remaining_bytes = max(0, self.max_total_bytes - total_bytes)
-            sample_seconds = min(self.audio_sample_seconds, remaining_bytes // 32_000)
+            sample_seconds = min(self.audio_sample_seconds, max(0, (remaining_bytes - 64) // 32_000))
             if self.audio_sample_seconds and sample_seconds > 0:
                 audio_path = root / "audio-sample.wav"
                 audio_args = [
@@ -175,7 +175,7 @@ class FFmpegVideoExtractor:
                 except RuntimeError:
                     warnings.append("The video audio track could not be decoded.")
             elif self.audio_sample_seconds:
-                warnings.append("Audio sampling was skipped because the extracted frames used the media budget.")
+                warnings.append("Audio sampling was skipped because the remaining media budget was too small.")
 
         return ExtractedVideo(
             duration, tuple(frames), audio, "audio/wav", tuple(warnings),
