@@ -177,8 +177,13 @@ class MossTTSRendererAdapter:
             not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 120
         ):
             raise ValueError("A valid renderer owner is required.")
-        if voice_profiles is not None and not isinstance(voice_profiles, (dict,)) and not callable(voice_profiles):
-            raise ValueError("Voice profile mappings must be a dictionary or owner-scoped resolver.")
+        is_voice_library = (
+            voice_profiles is not None
+            and callable(getattr(voice_profiles, "get", None))
+            and callable(getattr(voice_profiles, "list_profiles", None))
+        )
+        if voice_profiles is not None and not isinstance(voice_profiles, dict) and not callable(voice_profiles) and not is_voice_library:
+            raise ValueError("Voice profiles must be a mapping, owner resolver, or VoiceLibraryStore.")
         if isinstance(voice_profiles, dict) and len(voice_profiles) > 100:
             raise ValueError("At most 100 MOSS voice profiles may be mapped.")
         if default_language is not None and (
@@ -200,14 +205,17 @@ class MossTTSRendererAdapter:
             raise ValueError("A trusted owner context is required for MOSS-TTS synthesis.")
         if self.owner_id is not None and owner_id is not None and owner_id != self.owner_id:
             raise ValueError("MOSS-TTS renderer owner does not match the render project owner.")
-        profiles = self.voice_profiles(effective_owner) if callable(self.voice_profiles) else self.voice_profiles
-        if not isinstance(profiles, dict) or len(profiles) > 100:
-            raise ValueError("Owner voice profile resolver returned an invalid mapping.")
-        profile = {}
-        if voice and voice != "default":
-            profile = profiles.get(voice)
-            if not isinstance(profile, dict):
-                raise LookupError("The selected scene voice profile is not mapped to a MOSS reference voice.")
+        if callable(getattr(self.voice_profiles, "list_profiles", None)):
+            profile = self.voice_profiles.get(effective_owner, voice) if voice and voice != "default" else {}
+        else:
+            profiles = self.voice_profiles(effective_owner) if callable(self.voice_profiles) else self.voice_profiles
+            if not isinstance(profiles, dict) or len(profiles) > 100:
+                raise ValueError("Owner voice profile resolver returned an invalid mapping.")
+            profile = profiles.get(voice) if voice and voice != "default" else {}
+        if voice and voice != "default" and not isinstance(profile, dict):
+            raise LookupError("The selected scene voice profile is not mapped to a MOSS reference voice.")
+        if not isinstance(profile, dict):
+            profile = {}
         selected_language = profile.get("language") or language or self.default_language
         if selected_language:
             selected_language = self._LANGUAGE_NAMES.get(selected_language.lower().split("-", 1)[0], selected_language)
