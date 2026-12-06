@@ -25,6 +25,14 @@ from src.tasks.store import TaskStore, VALID_STATUSES
 server = MCPServer("saqlain-workspace")
 
 
+def _actor_id() -> str:
+    """Read the server-configured identity for this dedicated MCP process."""
+    actor_id = os.environ.get("SAQLAIN_ACTOR_ID", "system:legacy").strip()
+    if not actor_id or len(actor_id) > 120:
+        raise RuntimeError("SAQLAIN_ACTOR_ID must be a non-empty ID of at most 120 characters.")
+    return actor_id
+
+
 def _path(env_name: str, default_name: str) -> str:
     return os.environ.get(env_name, str(_REPO_ROOT / "data" / default_name))
 
@@ -49,14 +57,14 @@ def _jobs() -> SQLiteJobQueue:
              annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
 def list_workspace_tasks() -> str:
     """List task records from the Saqlain AI Cloud OS workspace."""
-    return json.dumps({"tasks": _store().list_tasks()}, ensure_ascii=False)
+    return json.dumps({"tasks": _store().list_tasks(owner_id=_actor_id())}, ensure_ascii=False)
 
 
 @server.tool(title="Get workspace task",
              annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
 def get_workspace_task(task_id: str) -> str:
     """Retrieve one workspace task using its exact task ID."""
-    task = _store().get_task(task_id)
+    task = _store().get_task(task_id, owner_id=_actor_id())
     if task is None:
         return json.dumps({"error": "task_not_found"})
     return json.dumps({"task": task}, ensure_ascii=False)
@@ -66,7 +74,7 @@ def get_workspace_task(task_id: str) -> str:
              annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False))
 def create_workspace_task(title: str, description: str = "") -> str:
     """Create a queued task record. This does not execute an agent or command."""
-    task = _store().create_task(title, description)
+    task = _store().create_task(title, description, owner_id=_actor_id())
     return json.dumps({"task": task}, ensure_ascii=False)
 
 
@@ -76,7 +84,7 @@ def update_workspace_task_status(task_id: str, status: str) -> str:
     """Update a task lifecycle label; this does not start or stop execution."""
     if status not in VALID_STATUSES:
         return json.dumps({"error": "invalid_status", "allowed_statuses": sorted(VALID_STATUSES)})
-    task = _store().update_status(task_id, status)
+    task = _store().update_status(task_id, status, owner_id=_actor_id())
     if task is None:
         return json.dumps({"error": "task_not_found"})
     return json.dumps({"task": task}, ensure_ascii=False)
@@ -92,7 +100,7 @@ def enqueue_assigned_workspace_task(task_id: str) -> str:
     if task.get("status") != "queued":
         return json.dumps({"error": "task_not_queued"})
     agent_id = task.get("assigned_agent_id")
-    agent = next((row for row in _agents().list_agents() if row.get("id") == agent_id), None)
+    agent = next((row for row in _agents().list_agents(owner_id=_actor_id()) if row.get("id") == agent_id), None)
     if agent is None:
         return json.dumps({"error": "task_agent_not_registered"})
     if agent.get("state") not in {"configured", "online"}:
@@ -100,7 +108,7 @@ def enqueue_assigned_workspace_task(task_id: str) -> str:
     job = _jobs().enqueue(task["id"], agent_id, {
         "task_id": task["id"], "title": task["title"],
         "description": task["description"], "agent_id": agent_id,
-    })
+    }, owner_id=_actor_id())
     return json.dumps({"job": job}, ensure_ascii=False)
 
 
@@ -108,7 +116,7 @@ def enqueue_assigned_workspace_task(task_id: str) -> str:
              annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
 def list_workspace_jobs(status: str = "", limit: int = 100) -> str:
     """List persistent queue metadata; this does not inspect or execute workers."""
-    jobs = _jobs().list_jobs(status or None, limit)
+    jobs = _jobs().list_jobs(status or None, limit, owner_id=_actor_id())
     return json.dumps({"jobs": jobs}, ensure_ascii=False)
 
 
@@ -121,9 +129,10 @@ def list_workspace_agents() -> str:
 
 @server.tool(title="Create approval request",
              annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False))
-def create_approval_request(action: str, summary: str, requested_by: str, ttl_minutes: int = 30) -> str:
-    """Create a pending human-approval record; this does not execute the requested action."""
-    record = _approvals().create(action, summary, requested_by, ttl_minutes)
+def create_approval_request(action: str, summary: str, ttl_minutes: int = 30) -> str:
+    """Create a pending approval owned/requested by this server-configured actor."""
+    actor_id = _actor_id()
+    record = _approvals().create(action, summary, actor_id, ttl_minutes, owner_id=actor_id)
     return json.dumps({"approval": record}, ensure_ascii=False)
 
 
@@ -131,7 +140,7 @@ def create_approval_request(action: str, summary: str, requested_by: str, ttl_mi
              annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
 def list_pending_approval_requests() -> str:
     """List unexpired pending approvals. Decisions remain a separate human-authenticated operation."""
-    return json.dumps({"approvals": _approvals().list_pending()}, ensure_ascii=False)
+    return json.dumps({"approvals": _approvals().list_pending(owner_id=_actor_id())}, ensure_ascii=False)
 
 
 if __name__ == "__main__":
