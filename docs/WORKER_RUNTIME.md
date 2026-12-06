@@ -49,7 +49,11 @@ export SAQLAIN_DATA_DIR=/var/lib/saqlain-ai-cloud-os
 export SAQLAIN_WORKER_FACTORY=src.deployment.video_worker:build_supervisor
 # Optional: only after SGLang-Omni is installed and listening on loopback.
 export SAQLAIN_TTS_ENABLED=1
+# Optional: only after ComfyUI and a reviewed API-format workflow are installed.
+export SAQLAIN_IMAGE_ENABLED=1
+export SAQLAIN_IMAGE_WORKFLOW_PATH=/etc/saqlain/comfyui-api-workflow.json
+export SAQLAIN_IMAGE_PROMPT_NODE_ID=6
 python -m src.jobs.runner
 ```
 
-The API/MCP process must use the same absolute paths for `JOB_QUEUE_PATH`, `VIDEO_PROJECTS_PATH`, `MEDIA_ASSETS_ROOT`, `RENDER_OUTPUTS_ROOT` and `VOICE_LIBRARY_PATH`. The worker factory sets defaults under `SAQLAIN_DATA_DIR`; override those paths only when the API process is configured to use the identical locations. Each worker claims only jobs whose agent IDs match its injected adapter set, so a dedicated video worker leaves research, coding and browser jobs untouched. The directory is restricted to the service account on POSIX systems. FFmpeg, SGLang-Omni, model weights, GPU drivers and a process manager remain host-installed prerequisites. This factory is code, not a deployed worker.
+The API/MCP process must use the same absolute paths for `JOB_QUEUE_PATH`, `VIDEO_PROJECTS_PATH`, `MEDIA_ASSETS_ROOT`, `RENDER_OUTPUTS_ROOT` and `VOICE_LIBRARY_PATH`. The worker factory sets defaults under `SAQLAIN_DATA_DIR`; override those paths only when the API process is configured to use the identical locations. Each worker claims only jobs whose agent IDs match its injected adapter set, so a dedicated video worker leaves research, coding and browser jobs untouched. The directory is restricted to the service account on POSIX systems. The default 3600-second lease exceeds the MOSS-TTS adapter's maximum single-request timeout; long FFmpeg and ComfyUI jobs renew the lease through heartbeats. FFmpeg, SGLang-Omni, ComfyUI, model weights, GPU drivers and a process manager remain host-installed prerequisites. ComfyUI's workflow file and node IDs are trusted deployment configuration; never accept them from a Telegram or MCP request. This factory is code, not a deployed worker.
