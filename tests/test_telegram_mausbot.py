@@ -100,6 +100,9 @@ class MausBotTelegramHandlerTests(unittest.TestCase):
         plan_id = self.approvals.get(approval_id, owner_id="user:alice")["metadata"]["mausbot_plan_id"]
         self.assertEqual(jobs[0]["payload"]["mausbot_plan_id"], plan_id)
         self.assertEqual(self.plans.get(plan_id, "user:alice")["store_status"], "planned")
+        duplicate = self.handler.handle_update(self.update(f"/enqueue {task_id} {approval_id}"))
+        self.assertIn("already queued or running", duplicate["text"])
+
         worker = Worker(
             self.queue, self.agents, {"hermes": FakeWorkerAdapter()}, "telegram-handler-test",
             lease_seconds=60, tasks=self.tasks, mausbot_plan_store=self.plans,
@@ -107,9 +110,7 @@ class MausBotTelegramHandlerTests(unittest.TestCase):
         completed = worker.run_once()
         self.assertEqual(completed["job"]["status"], "completed")
         self.assertEqual(self.plans.get(plan_id, "user:alice")["store_status"], "completed")
-
-        duplicate = self.handler.handle_update(self.update(f"/enqueue {task_id} {approval_id}"))
-        self.assertIn("already queued or running", duplicate["text"])
+        self.assertEqual(self.tasks.get_task(task_id, owner_id="user:alice")["status"], "completed")
 
     def test_code_dispatch_selects_aider_and_requires_approval(self):
         reply = self.handler.handle_update(self.update("/code Refactor this module"))
