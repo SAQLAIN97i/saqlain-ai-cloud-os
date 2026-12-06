@@ -90,3 +90,10 @@ No model weights, ComfyUI server, inference server, ASR/TTS runtime, FFmpeg deco
 5. Deploy SGLang-Omni with MOSS-TTS-Local-Transformer-v1.5 and run live Hindi TTS and voice-cloning tests against the existing persistent Voice Library.
 6. Deploy ComfyUI with a reviewed FLUX.1-schnell API workflow; benchmark scene consistency, prompt adherence, output size and latency on the selected GPU host.
 7. Add dashboard controls for queued scene-image generation and render-progress previews; verify the full image-to-video path on real hardware.
+
+
+## Image generation upstream references
+
+- [ComfyUI server routes and HTTP/WebSocket API](https://github.com/Comfy-Org/docs/blob/main/development/comfyui-server/comms_routes.mdx)
+- [ComfyUI source repository and GPL-3.0 license](https://github.com/Comfy-Org/ComfyUI)
+- [Black Forest Labs FLUX.1-schnell model card and Apache-2.0 weights](https://huggingface.co/black-forest-labs/FLUX.1-schnell)
