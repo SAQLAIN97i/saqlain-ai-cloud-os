@@ -52,7 +52,7 @@ class ApprovalStore:
             except FileNotFoundError:
                 pass
 
-    def create(self, action: str, summary: str, requested_by: str, ttl_minutes: int = 30, owner_id: str = "system:legacy") -> dict[str, Any]:
+    def create(self, action: str, summary: str, requested_by: str, ttl_minutes: int = 30, owner_id: str = "system:legacy", metadata: dict[str, Any] | None = None) -> dict[str, Any]:
         fields = [action, summary, requested_by]
         if any(not isinstance(v, str) or not v.strip() for v in fields):
             raise ValueError("Action, summary and requester are required.")
@@ -60,6 +60,9 @@ class ApprovalStore:
             raise ValueError("A valid approval owner is required.")
         if len(action) > 80 or len(summary) > 1000 or len(requested_by) > 120:
             raise ValueError("Approval field exceeds its maximum length.")
+        if metadata is not None:
+            if not isinstance(metadata, dict) or len(json.dumps(metadata, ensure_ascii=False).encode("utf-8")) > 8000:
+                raise ValueError("Approval metadata must be a JSON object of at most 8 KB.")
         if not isinstance(ttl_minutes, int) or not 1 <= ttl_minutes <= 10080:
             raise ValueError("Approval TTL must be between 1 and 10080 minutes.")
         now = _now()
@@ -67,6 +70,8 @@ class ApprovalStore:
                   "requested_by": requested_by.strip(), "status": "pending",
                   "created_at": _iso(now), "expires_at": _iso(now + timedelta(minutes=ttl_minutes)),
                   "decided_at": None, "decided_by": None}
+        if metadata is not None:
+            record["metadata"] = dict(metadata)
         with self._lock:
             rows = self._read()
             rows.append(record)
