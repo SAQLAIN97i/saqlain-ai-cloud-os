@@ -520,6 +520,8 @@ async function watchImageGenerationJob(jobId, projectId, sceneNumber) {
         writeSceneEditor(draftScenes[activeSceneIndex] || emptyScene());
         renderSceneTabs();
         await loadMediaAssets();
+        const generatedAssetId = project.scenes[sceneNumber - 1]?.asset_ids?.[0];
+        if (generatedAssetId) await previewMediaAsset(generatedAssetId);
         target.textContent = "Scene " + sceneNumber + " image generated and attached to the storyboard.";
         return;
       }
@@ -642,10 +644,13 @@ async function loadMediaAssets() {
       '</b><small>' + escapeHTML(asset.mime_type) + ' · ' + formatBytes(asset.size_bytes) +
       '</small><code>' + escapeHTML(asset.id) + '</code></div><div class="media-asset-actions">' +
       (asset.mime_type.startsWith("image/") ?
+        '<button class="secondary-btn" type="button" data-preview-media="' + escapeHTML(asset.id) + '">Preview</button>' +
         '<button class="secondary-btn" type="button" data-attach-media="' + escapeHTML(asset.id) + '">Attach image</button>' : "") +
       '<button class="secondary-btn" type="button" data-analyze-media="' + escapeHTML(asset.id) + '" data-media-type="' + escapeHTML(asset.mime_type) + '">Analyze</button>' +
       '<button class="secondary-btn" type="button" data-copy-media="' + escapeHTML(asset.id) + '">Copy ID</button></div></article>'
     ).join("") : "<p>No media uploaded yet.</p>";
+    target.querySelectorAll("[data-preview-media]").forEach(button => button.addEventListener("click", () =>
+      previewMediaAsset(button.dataset.previewMedia, button)));
     target.querySelectorAll("[data-attach-media]").forEach(button => button.addEventListener("click", () => attachMediaToScene(button.dataset.attachMedia)));
     target.querySelectorAll("[data-analyze-media]").forEach(button => button.addEventListener("click", () =>
       analyzeMediaAsset(button.dataset.analyzeMedia, button.dataset.mediaType, button)));
@@ -665,6 +670,39 @@ async function loadMediaAssets() {
     if (status) status.textContent = "Could not load private media metadata.";
   }
 }
+let activeMediaPreviewUrl = null;
+async function previewMediaAsset(assetId, button) {
+  const panel = document.querySelector("#media-preview-panel");
+  if (!panel) return;
+  if (button) button.disabled = true;
+  panel.textContent = "Loading private image preview…";
+  try {
+    const response = await fetch(
+      "/media/assets/" + encodeURIComponent(assetId) + "/preview",
+      {credentials:"same-origin", cache:"no-store", headers:{"Accept":"image/*"}}
+    );
+    if (!response.ok) {
+      let detail = {};
+      try { detail = await response.json(); } catch {}
+      throw new Error(detail.error || "image_preview_unavailable");
+    }
+    const blob = await response.blob();
+    if (!blob.type.startsWith("image/")) throw new Error("unsupported_preview_type");
+    if (activeMediaPreviewUrl) URL.revokeObjectURL(activeMediaPreviewUrl);
+    activeMediaPreviewUrl = URL.createObjectURL(blob);
+    const image = document.createElement("img");
+    image.src = activeMediaPreviewUrl;
+    image.alt = "Private media preview";
+    image.loading = "lazy";
+    image.decoding = "async";
+    panel.replaceChildren(image);
+  } catch (error) {
+    panel.textContent = "Preview unavailable: " + String(error.message || "workspace_api_unavailable");
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
 async function analyzeMediaAsset(assetId, mimeType, button) {
   const panel = document.querySelector("#media-analysis-result");
   const prompt = document.querySelector("#media-analysis-prompt")?.value?.trim() || "";
