@@ -2,13 +2,37 @@ const STORAGE_KEY = "saqlain-ai-cloud-os.tasks.v1";
 const ACTIVITY_KEY = "saqlain-ai-cloud-os.activity.v1";
 const statuses = ["queued", "running", "waiting_approval", "completed", "failed", "cancelled"];
 let activeFilter = "all";
+let workspaceTasks = [];
+let taskApiReady = false;
 
 function read(key, fallback) {
   try { const value = JSON.parse(localStorage.getItem(key)); return Array.isArray(value) ? value : fallback; }
   catch { return fallback; }
 }
 function write(key, value) { localStorage.setItem(key, JSON.stringify(value)); }
-function tasks() { return read(STORAGE_KEY, []); }
+async function apiRequest(path, options = {}) {
+  const response = await fetch(path, {credentials:"same-origin", cache:"no-store", ...options,
+    headers: {"Accept":"application/json", ...(options.body ? {"Content-Type":"application/json"} : {}), ...(options.headers || {})}});
+  let body = {};
+  try { body = await response.json(); } catch {}
+  if (!response.ok || body.ok === false) throw new Error(body.error || "workspace_api_unavailable");
+  return body;
+}
+function setWorkspaceConnection(connected, message) {
+  taskApiReady = connected;
+  const badge = document.querySelector(".mode-pill");
+  if (badge) badge.textContent = connected ? "CLOUD WORKSPACE" : "API UNAVAILABLE";
+  const label = document.querySelector(".connection b");
+  const detail = document.querySelector(".connection small");
+  if (label) label.textContent = connected ? "Connected workspace" : "Backend unavailable";
+  if (detail) detail.textContent = connected ? "Server-saved tasks" : "Not connected";
+  const notice = document.querySelector(".notice");
+  if (notice) {
+    notice.querySelector("b").textContent = connected ? "Cloud workspace connected" : "Cloud workspace unavailable";
+    notice.querySelector("p").textContent = message;
+  }
+}
+function tasks() { return workspaceTasks; }
 function activity() { return read(ACTIVITY_KEY, []); }
 function record(message) {
   const entries = activity();
@@ -48,32 +72,60 @@ function openDialog() {
   dialog.showModal();
   document.querySelector("#task-title").focus();
 }
-function createTask(event) {
+async function createTask(event) {
   event.preventDefault();
+  if (!taskApiReady) {
+    setWorkspaceConnection(false, "Tasks cannot be saved until the secure backend session is available. No local-only task is being created.");
+    return;
+  }
   const title = document.querySelector("#task-title").value.trim();
   const description = document.querySelector("#task-description").value.trim();
   if (!title) return;
-  const now = new Date().toISOString();
-  const task = {id: (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : ("task-" + Date.now() + "-" + Math.random().toString(16).slice(2)), title, description, status:"queued", created_at:now, updated_at:now};
-  const all = tasks(); all.push(task); write(STORAGE_KEY, all);
-  record('Created task "' + title + '"');
-  document.querySelector("#task-dialog").close();
-  activeFilter = "all";
-  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.filter === "all"));
-  
-  render();
+  try {
+    const response = await apiRequest("/tasks", {
+      method:"POST", body:JSON.stringify({title, description})
+    });
+    const task = response.task;
+    workspaceTasks = [task, ...workspaceTasks.filter(item => item.id !== task.id)];
+    record('Created task "' + task.title + '"');
+    document.querySelector("#task-dialog").close();
+    activeFilter = "all";
+    document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.filter === "all"));
+    render();
+  } catch {
+    setWorkspaceConnection(false, "The task could not be saved. Check the secure backend session and try again.");
+  }
 }
 
-function updateStatus(id, status) {
-  if (!statuses.includes(status)) return;
-  const all = tasks();
-  const task = all.find(t => t.id === id);
+async function updateStatus(id, status) {
+  if (!statuses.includes(status) || !taskApiReady) return;
+  const task = workspaceTasks.find(t => t.id === id);
   if (!task) return;
-  task.status = status; task.updated_at = new Date().toISOString();
-  write(STORAGE_KEY, all);
-  record('Updated "' + task.title + '" to ' + prettyStatus(status));
-  render();
+  try {
+    const response = await apiRequest("/tasks/" + encodeURIComponent(id) + "/status", {
+      method:"PATCH", body:JSON.stringify({status})
+    });
+    workspaceTasks = workspaceTasks.map(item => item.id === id ? response.task : item);
+    record('Updated "' + task.title + '" to ' + prettyStatus(status));
+    render();
+  } catch {
+    setWorkspaceConnection(false, "Task status could not be updated. The server remains the source of truth; refresh after reconnecting.");
+    await loadTasks();
+  }
 }
+async function loadTasks() {
+  try {
+    const response = await apiRequest("/tasks");
+    workspaceTasks = Array.isArray(response.tasks) ? response.tasks : [];
+    setWorkspaceConnection(true, "Tasks are loaded from the authenticated workspace API and saved on the server.");
+    render();
+  } catch {
+    workspaceTasks = [];
+    setWorkspaceConnection(false, "The secure task API is not reachable. Configure a same-origin authenticated session/proxy; no bearer token is stored in this browser.");
+    render();
+  }
+}
+
 document.querySelector("#new-task").addEventListener("click", openDialog);
 document.querySelector("#new-task-top").addEventListener("click", openDialog);
 document.querySelector("#task-form").addEventListener("submit", createTask);
@@ -152,5 +204,6 @@ async function refreshMonitoring() {
 }
 
 render();
+loadTasks();
 refreshMonitoring();
 window.setInterval(refreshMonitoring, MONITOR_INTERVAL_MS);
