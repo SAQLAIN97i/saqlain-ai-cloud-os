@@ -6,22 +6,69 @@ if [[ ! -f .env ]]; then
   exit 1
 fi
 
-# MausBot Core always starts. The worker is started only when at least one
-# specialist is explicitly enabled; an empty worker cannot execute tasks.
-docker compose up -d --build api
+read_flag() {
+  local key="$1"
+  awk -F= -v key="$key" '
+    $1 == key { value=tolower($2) }
+    END {
+      if (value=="1" || value=="true" || value=="yes" || value=="on") print "yes"
+      else print "no"
+    }
+  ' .env
+}
 
-agent_enabled="$(awk -F= '
-  /^MAUSBOT_(OPENCODE|HERMES|AIDER|OPENCLAW|OPENHANDS|MCP_AGENT)_ENABLED=/ {
+local_model_enabled="$(read_flag SAQLAIN_LOCAL_MODEL_ENABLED)"
+hermes_enabled="$(read_flag MAUSBOT_HERMES_ENABLED)"
+other_agents_enabled="$(awk -F= '
+  /^MAUSBOT_(OPENCODE|AIDER|OPENCLAW|OPENHANDS|MCP_AGENT)_ENABLED=/ {
     value=tolower($2)
     if (value=="1" || value=="true" || value=="yes" || value=="on") found=1
   }
   END { if (found) print "yes"; else print "no" }
 ' .env)"
-if [[ "$agent_enabled" == "yes" ]]; then
-  docker compose --profile agent-worker up -d --build agent-worker
-  echo "MausBot Core and the configured unified agent worker are running together."
+
+if [[ "$local_model_enabled" == "yes" ]]; then
+  echo "Starting the local Qwen3-4B model. First launch downloads about 2.5 GB."
+  docker compose --profile local-model up -d llama
+  python3 - <<'PY'
+import time
+import urllib.request
+
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+for attempt in range(240):
+    try:
+        with opener.open("http://127.0.0.1:8080/health", timeout=3) as response:
+            if response.status == 200:
+                print("Local Qwen model is ready.")
+                break
+    except Exception:
+        pass
+    time.sleep(5)
+else:
+    raise SystemExit("Local model did not become ready within 20 minutes. Inspect: docker compose --profile local-model logs --tail=100 llama")
+PY
 else
-  echo "MausBot Core is running. The unified worker will start after a reviewed agent is enabled and its runtime is installed."
+  docker compose --profile local-model stop llama >/dev/null 2>&1 || true
+fi
+
+# MausBot Core starts after the optional local model is ready, so the model
+# registry never advertises an endpoint that is still downloading its weights.
+docker compose up -d --build api
+
+if [[ "$hermes_enabled" == "yes" ]]; then
+  if [[ "$local_model_enabled" != "yes" ]]; then
+    echo "Hermes is enabled but SAQLAIN_LOCAL_MODEL_ENABLED is off. Enable the local model or disable Hermes."
+    exit 1
+  fi
+  docker compose --profile agent-worker --profile local-model up -d --build agent-worker
+  echo "MausBot Core, Qwen3-4B and Hermes worker are running together."
+else
+  docker compose --profile agent-worker stop agent-worker >/dev/null 2>&1 || true
+  echo "MausBot Core is running. Hermes is disabled."
+fi
+
+if [[ "$other_agents_enabled" == "yes" ]]; then
+  echo "Warning: this Codespaces worker image includes Hermes only. Disable other agent flags until their CLIs/services are installed in a reviewed worker image."
 fi
 
 telegram_token="$(sed -n 's/^TELEGRAM_BOT_TOKEN=//p' .env | tail -n 1)"
@@ -43,6 +90,7 @@ PY
   docker compose up -d telegram
   echo "Telegram webhook service is running."
 else
+  docker compose stop telegram >/dev/null 2>&1 || true
   echo "Telegram awaits a real bot token and numeric allowlist."
 fi
 
