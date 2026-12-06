@@ -98,6 +98,41 @@
           </div>
           <div class="selected-voice" id="selected-voice" aria-live="polite">Select a voice to view its details.</div>
         </section>
+        <section class="section" id="multimodal-studio">
+          <div class="section-heading">
+            <div>
+              <h2>Multimodal Studio</h2>
+              <p>Ask local open models to understand photos, speech, sounds and uploaded videos.</p>
+            </div>
+            <button class="secondary-btn" id="refresh-multimodal-models" type="button">Refresh models</button>
+          </div>
+          <div class="multimodal-model-status" id="multimodal-model-status" role="status">Checking configured local models…</div>
+          <div class="multimodal-form">
+            <label for="multimodal-kind">Media type
+              <select id="multimodal-kind">
+                <option value="image">Photo / image</option>
+                <option value="audio">Audio / speech</option>
+                <option value="video">Uploaded video</option>
+              </select>
+            </label>
+            <label for="multimodal-file">Choose media
+              <input id="multimodal-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+            </label>
+            <label class="multimodal-wide" for="multimodal-prompt">What should the model understand?
+              <textarea id="multimodal-prompt" rows="2" placeholder="Describe the image, transcribe the speech, or summarize the video's events."></textarea>
+            </label>
+            <label class="multimodal-transcribe" id="multimodal-transcribe-wrap">
+              <input id="multimodal-transcribe" type="checkbox" checked>
+              Transcribe speech (uncheck to analyse sounds and events)
+            </label>
+            <div class="multimodal-actions">
+              <button class="primary-btn" id="analyze-multimodal" type="button">Analyze media</button>
+              <span id="multimodal-analysis-status" role="status">Uploads remain private and are processed only by enabled local model endpoints.</span>
+            </div>
+          </div>
+          <div class="multimodal-result" id="multimodal-result" aria-live="polite">Analysis results will appear here.</div>
+        </section>
+
         <section class="section" id="storyboard-studio">
           <div class="section-heading"><div><h2>Storyboard studio</h2><p>Create projects and assign a different discovered voice to every scene.</p></div><button class="secondary-btn" id="refresh-projects">↻ Projects</button></div>
           <div class="storyboard-layout">
