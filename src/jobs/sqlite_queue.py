@@ -52,6 +52,7 @@ class SQLiteJobQueue:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS jobs (
                     id TEXT PRIMARY KEY,
+                    owner_id TEXT NOT NULL DEFAULT 'system:legacy',
                     task_id TEXT NOT NULL,
                     agent_id TEXT NOT NULL,
                     payload_json TEXT NOT NULL,
@@ -65,6 +66,10 @@ class SQLiteJobQueue:
                     updated_at TEXT NOT NULL
                 )
             """)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(jobs)").fetchall()}
+            if "owner_id" not in columns:
+                db.execute("ALTER TABLE jobs ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'system:legacy'")
+            db.execute("CREATE INDEX IF NOT EXISTS jobs_owner_idx ON jobs(owner_id, created_at)")
             db.execute("CREATE INDEX IF NOT EXISTS jobs_claim_idx ON jobs(status, created_at)")
             db.execute("CREATE INDEX IF NOT EXISTS jobs_task_idx ON jobs(task_id)")
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS jobs_one_active_per_task ON jobs(task_id) WHERE status IN ('queued','running')")
@@ -78,9 +83,11 @@ class SQLiteJobQueue:
         return db
 
     def enqueue(self, task_id: str, agent_id: str, payload: dict[str, Any],
-                max_attempts: int = 3) -> dict[str, Any]:
+                max_attempts: int = 3, owner_id: str = "system:legacy") -> dict[str, Any]:
         if not isinstance(task_id, str) or not task_id.strip() or len(task_id) > 128:
             raise ValueError("A valid task_id is required.")
+        if not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 120:
+            raise ValueError("A valid owner_id is required.")
         if not isinstance(agent_id, str) or not agent_id.strip() or len(agent_id) > 64:
             raise ValueError("A valid agent_id is required.")
         if not isinstance(payload, dict):
@@ -98,10 +105,10 @@ class SQLiteJobQueue:
         with self._connect() as db:
             try:
                 db.execute("""INSERT INTO jobs
-                    (id,task_id,agent_id,payload_json,status,attempts,max_attempts,
+                    (id,owner_id,task_id,agent_id,payload_json,status,attempts,max_attempts,
                      lease_owner,lease_expires_at,last_error,created_at,updated_at)
-                    VALUES (?,?,?,?, 'queued',0,?,NULL,NULL,NULL,?,?)""",
-                    (job_id, task_id.strip(), agent_id.strip(), payload_json, max_attempts, now, now))
+                    VALUES (?,?,?,?,?, 'queued',0,?,NULL,NULL,NULL,?,?)""",
+                    (job_id, owner_id.strip(), task_id.strip(), agent_id.strip(), payload_json, max_attempts, now, now))
                 row = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
             except sqlite3.IntegrityError:
                 row = db.execute("""SELECT * FROM jobs WHERE task_id=?
@@ -111,38 +118,50 @@ class SQLiteJobQueue:
                     raise
         return _record(row)
 
-    def get(self, job_id: str) -> dict[str, Any] | None:
+    def get(self, job_id: str, owner_id: str | None = None) -> dict[str, Any] | None:
         with self._connect() as db:
-            return _record(db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone())
+            if owner_id is None:
+                row = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+            else:
+                row = db.execute("SELECT * FROM jobs WHERE id=? AND owner_id=?", (job_id, owner_id)).fetchone()
+            return _record(row)
 
-    def list_jobs(self, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+    def list_jobs(self, status: str | None = None, limit: int = 100, owner_id: str | None = None) -> list[dict[str, Any]]:
         if not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500.")
         with self._connect() as db:
-            if status is None:
+            if status is None and owner_id is None:
                 rows = db.execute("SELECT * FROM jobs ORDER BY created_at,id LIMIT ?", (limit,)).fetchall()
-            else:
+            elif status is None:
+                rows = db.execute("SELECT * FROM jobs WHERE owner_id=? ORDER BY created_at,id LIMIT ?", (owner_id, limit)).fetchall()
+            elif owner_id is None:
                 if status not in {"queued", "running", "completed", "failed", "cancelled"}:
                     raise ValueError("Unsupported job status.")
-                rows = db.execute("SELECT * FROM jobs WHERE status=? ORDER BY created_at,id LIMIT ?", (status, limit)).fetchall()
+                rows = db.execute("SELECT * FROM jobs WHERE status=? AND owner_id=? ORDER BY created_at,id LIMIT ?", (status, owner_id, limit)).fetchall()
         return [_record(row) for row in rows]
 
 
-    def monitoring_snapshot(self, recent_limit: int = 10) -> dict[str, Any]:
+    def monitoring_snapshot(self, recent_limit: int = 10, owner_id: str | None = None) -> dict[str, Any]:
         """Return aggregate queue counts and redacted recent job metadata."""
         if not isinstance(recent_limit, int) or isinstance(recent_limit, bool) or not 1 <= recent_limit <= 50:
             raise ValueError("recent_limit must be between 1 and 50.")
         statuses = ("queued", "running", "completed", "failed", "cancelled")
         with self._connect() as db:
-            rows = db.execute(
-                "SELECT status, COUNT(*) AS count FROM jobs GROUP BY status"
-            ).fetchall()
+            if owner_id is None:
+                rows = db.execute("SELECT status, COUNT(*) AS count FROM jobs GROUP BY status").fetchall()
+            else:
+                rows = db.execute("SELECT status, COUNT(*) AS count FROM jobs WHERE owner_id=? GROUP BY status", (owner_id,)).fetchall()
             counts = {status: 0 for status in statuses}
             counts.update({row["status"]: row["count"] for row in rows})
-            recent = db.execute("""SELECT id,task_id,agent_id,status,attempts,
-                max_attempts,last_error,created_at,updated_at
-                FROM jobs ORDER BY updated_at DESC,id DESC LIMIT ?""",
-                (recent_limit,)).fetchall()
+            if owner_id is None:
+                recent = db.execute("""SELECT id,owner_id,task_id,agent_id,status,attempts,
+                    max_attempts,last_error,created_at,updated_at
+                    FROM jobs ORDER BY updated_at DESC,id DESC LIMIT ?""", (recent_limit,)).fetchall()
+            else:
+                recent = db.execute("""SELECT id,owner_id,task_id,agent_id,status,attempts,
+                    max_attempts,last_error,created_at,updated_at
+                    FROM jobs WHERE owner_id=? ORDER BY updated_at DESC,id DESC LIMIT ?""",
+                    (owner_id, recent_limit)).fetchall()
         return {
             "counts": counts,
             "total": sum(counts.values()),
