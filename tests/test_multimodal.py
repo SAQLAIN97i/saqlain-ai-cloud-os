@@ -1,4 +1,5 @@
 import base64
+import io
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -50,10 +51,10 @@ class MultimodalTests(unittest.TestCase):
         self.assertIn(Capability.AUDIO_UNDERSTANDING, request.required_capabilities)
         self.assertEqual(request.media[1].timestamp_seconds, 4.0)
     def test_file_based_video_sampler_avoids_loading_original_video_into_memory(self):
-        raw = b"\\x00\\x00\\x00\\x18ftypisom" + b"v" * 5_100_000
+        raw = b"\x00\x00\x00\x18ftypisom" + b"v" * 5_100_000
         asset = self.assets.save_stream(
             "user:a", "long-video.mp4", "video/mp4",
-            __import__("io").BytesIO(raw), content_length=len(raw),
+            io.BytesIO(raw), content_length=len(raw),
         )
 
         class FileOnlyExtractor:
@@ -65,7 +66,7 @@ class MultimodalTests(unittest.TestCase):
                 self.asserted_private_path = path.parent.name.startswith("saqlain-video-source-")
                 return ExtractedVideo(
                     3600.0,
-                    (ExtractedFrame(180.0, b"\\xff\\xd8\\xffframe"),),
+                    (ExtractedFrame(180.0, b"\xff\\xd8\xffframe"),),
                     b"RIFF0000WAVEaudio",
                     "audio/wav",
                     ("Audio sample contains only the first 30 seconds.",),
