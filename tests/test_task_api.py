@@ -347,7 +347,7 @@ class TaskApiTests(unittest.TestCase):
 
 
     def test_video_download_streams_owner_scoped_output(self):
-        raw = b"\\x00\\x00\\x00\\x18ftypisom" + (b"x" * 600000)
+        raw = bytes([0, 0, 0, 24]) + b"ftypisom" + (b"x" * 600000)
         record = self.outputs.save("human:saqlain", "project-1", "finished video.mp4", "video/mp4", raw)
         environ = {}
         setup_testing_defaults(environ)
@@ -368,7 +368,7 @@ class TaskApiTests(unittest.TestCase):
 
     def test_video_download_hides_other_owners_and_missing_outputs(self):
         record = self.outputs.save("user:alice", "project-1", "private.mp4", "video/mp4",
-                                   b"\\x00\\x00\\x00\\x18ftypisom")
+                                   bytes([0, 0, 0, 24]) + b"ftypisom")
         authenticator = TokenAuthenticator({"a" * 40: Actor("user:alice"),
                                              "b" * 40: Actor("user:bob")})
         app = create_app(self.store, "unused", token_authenticator=authenticator,
@@ -393,14 +393,14 @@ class TaskApiTests(unittest.TestCase):
 
     def test_video_download_requires_authentication(self):
         record = self.outputs.save("human:saqlain", "project-1", "private.mp4", "video/mp4",
-                                   b"\\x00\\x00\\x00\\x18ftypisom")
+                                   bytes([0, 0, 0, 24]) + b"ftypisom")
         response, body = self.request("GET", f"/video/outputs/{record['id']}/download", token="")
         self.assertTrue(response["status"].startswith("401"))
         self.assertIn("unauthorized", body["error"])
 
     def test_video_download_fails_before_headers_on_corrupt_output(self):
         record = self.outputs.save("human:saqlain", "project-1", "private.mp4", "video/mp4",
-                                   b"\\x00\\x00\\x00\\x18ftypisom")
+                                   bytes([0, 0, 0, 24]) + b"ftypisom")
         path = self.outputs._path("human:saqlain", record["id"], ".mp4")
         path.write_bytes(b"corrupt")
         environ = {}
