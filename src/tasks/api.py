@@ -308,7 +308,7 @@ def create_app(
                 "created_at": job["created_at"]
             }})
 
-                render_match = re.fullmatch(r"/video/projects/([0-9a-f-]{36})/render", path)
+        render_match = re.fullmatch(r"/video/projects/([0-9a-f-]{36})/render", path)
         if method == "POST" and render_match:
             project_id = render_match.group(1)
             if not TASK_ID_RE.fullmatch(project_id):
@@ -450,7 +450,7 @@ def create_app(
                 return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "voice_library_unavailable"})
             return respond(start_response, "200 OK", {"ok": True, "deleted": deleted})
 
-if method == "GET" and path == "/multimodal/providers":
+        if method == "GET" and path == "/multimodal/providers":
             if perception_service is None:
                 return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "perception_unavailable"})
             providers = perception_service.router.available()
