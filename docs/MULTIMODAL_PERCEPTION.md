@@ -89,7 +89,8 @@ No model weights, ComfyUI server, inference server, ASR/TTS runtime, FFmpeg deco
 4. Deploy Qwen3-ASR separately for Hindi transcription and verify accuracy on Indian-accented/noisy speech.
 5. Deploy SGLang-Omni with MOSS-TTS-Local-Transformer-v1.5 and run live Hindi TTS and voice-cloning tests against the existing persistent Voice Library.
 6. Deploy ComfyUI with a reviewed FLUX.1-schnell API workflow; benchmark scene consistency, prompt adherence, output size and latency on the selected GPU host.
-7. Add dashboard controls for queued scene-image generation and render-progress previews; verify the full image-to-video path on real hardware.
+7. Verify the dashboard Multimodal Studio and private media APIs against live local model servers, including model-server failure and recovery behavior.
+8. Add dashboard controls for queued scene-image generation and render-progress previews; verify the full image-to-video path on real hardware.
 
 
 ## Image generation upstream references
