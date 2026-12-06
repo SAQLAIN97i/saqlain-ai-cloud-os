@@ -1,0 +1,82 @@
+"""Tests for owner-scoped registration of the local Codespaces chat model."""
+from __future__ import annotations
+
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from wsgiref.util import setup_testing_defaults
+
+from src.deployment.local_model import register_local_chat_model
+from src.deployment.workspace_api import build_application
+from src.mausbot.control import MausBotRegistry
+
+
+def api_request(app, token: str, path: str):
+    environ = {}
+    setup_testing_defaults(environ)
+    environ.update({
+        "REQUEST_METHOD": "GET",
+        "PATH_INFO": path,
+        "CONTENT_LENGTH": "0",
+        "HTTP_AUTHORIZATION": "Bearer " + token,
+        "wsgi.input": io.BytesIO(b""),
+    })
+    captured = {}
+    body = b"".join(app(environ, lambda status, headers: captured.update(status=status)))
+    return captured["status"], json.loads(body.decode("utf-8"))
+
+
+class LocalModelRegistrationTests(unittest.TestCase):
+    def test_registers_owner_scoped_apache_qwen_model_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as temp:
+            registry = MausBotRegistry(Path(temp) / "registry.json")
+            env = {"SAQLAIN_LOCAL_MODEL_ENABLED": "1"}
+            first = register_local_chat_model(registry, "user:owner", env)
+            second = register_local_chat_model(registry, "user:owner", env)
+            self.assertEqual(first["id"], "qwen3-4b-local")
+            self.assertEqual(first["provider"], "llama.cpp")
+            self.assertEqual(first["model_name"], "Qwen/Qwen3-4B-GGUF:Q4_K_M")
+            self.assertEqual(first["endpoint"], "http://llama:8080/v1")
+            self.assertEqual(first["license"], "Apache-2.0")
+            self.assertEqual(first, second)
+            self.assertEqual(len(registry.list_models("user:owner")), 1)
+            self.assertEqual(registry.list_models("another-owner"), [])
+
+    def test_disabled_local_model_registers_nothing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            registry = MausBotRegistry(Path(temp) / "registry.json")
+            self.assertIsNone(register_local_chat_model(
+                registry, "user:owner", {"SAQLAIN_LOCAL_MODEL_ENABLED": "0"},
+            ))
+            self.assertEqual(registry.list_models("user:owner"), [])
+
+    def test_rejects_non_boolean_switch_and_remote_endpoint(self):
+        with tempfile.TemporaryDirectory() as temp:
+            registry = MausBotRegistry(Path(temp) / "registry.json")
+            with self.assertRaises(ValueError):
+                register_local_chat_model(registry, "user:owner", {"SAQLAIN_LOCAL_MODEL_ENABLED": "sometimes"})
+            with self.assertRaises(ValueError):
+                register_local_chat_model(registry, "user:owner", {
+                    "SAQLAIN_LOCAL_MODEL_ENABLED": "1",
+                    "SAQLAIN_LOCAL_MODEL_ENDPOINT": "https://public.example/v1",
+                })
+
+    def test_workspace_api_exposes_registered_local_model(self):
+        with tempfile.TemporaryDirectory() as temp:
+            token = "L" * 48
+            app = build_application({
+                "SAQLAIN_DATA_DIR": temp,
+                "SAQLAIN_API_TOKEN": token,
+                "SAQLAIN_ACTOR_ID": "user:owner",
+                "SAQLAIN_LOCAL_MODEL_ENABLED": "1",
+            })
+            status, payload = api_request(app, token, "/mausbot/models")
+            self.assertTrue(status.startswith("200"))
+            self.assertEqual(payload["models"][0]["id"], "qwen3-4b-local")
+            self.assertEqual(payload["models"][0]["data_policy"], "local")
+
+
+if __name__ == "__main__":
+    unittest.main()
