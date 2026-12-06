@@ -12,27 +12,28 @@ Provide one owner-scoped interface for understanding images, audio and uploaded 
 - Maintain a capability-specific shortlist: general reasoning/tool use, image/document understanding, video understanding/grounding, speech recognition, audio event understanding, and natural speech generation.
 - Recheck official model cards, release dates, licenses and supported serving runtimes before pinning a model. Keep provider adapters and model IDs configurable; never bake a paid API or a single vendor into the core.
 - Initial evaluation shortlist (not yet installed or connected):
-  - **Unified audio/video interaction:** MiniCPM-o 4.5 (9B) is a strong single-model candidate for continuous audio/video input and text/speech output; its documented speech conversation is English/Chinese, so do not assume Hindi speech output.
-  - **Video grounding and visual tracking:** AllenAI Molmo 2 is a specialist candidate for image/video pointing and tracking; pair it with a general reasoning model for conversational answers.
-  - **Image/document/video perception:** MiniCPM-V 4.7 and Qwen multimodal releases should be benchmarked for OCR, charts, screenshots and clip understanding.
-  - **Hindi/multilingual speech recognition:** Qwen3-ASR 0.6B/1.7B explicitly lists Hindi among its 52 supported languages; Meta's Omnilingual ASR is a broader multilingual candidate for additional languages.
-  - **Hindi-capable speech generation:** MOSS-TTS v1.5 lists Hindi among 31 supported languages; compare it with other TTS candidates using native-speaker listening tests, not vendor scores alone.
-  - Check each exact weight's license and runtime compatibility before deployment; repository code licenses do not automatically establish the model-weight or dataset license.
-- Official project references: [MiniCPM-V](https://github.com/OpenBMB/MiniCPM-V), [Molmo 2](https://github.com/allenai/molmo2), [Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR), [Omnilingual ASR](https://github.com/facebookresearch/omnilingual-asr), and [MOSS-TTS](https://github.com/OpenMOSS/MOSS-TTS).
+  - **Unified vision + audio + video + speech output:** Qwen3-Omni-30B-A3B-Instruct is the first integrated-model candidate. Its upstream project documents image, audio, video and text input with text and speech output; its open weights are Apache-2.0. It lists 19 speech-input languages but does not list Hindi, so pair it with a Hindi-capable ASR specialist.
+  - **Video grounding, pointing and tracking:** Ai2 Molmo2-8B is a specialist candidate with image/video grounding and tracking. Its model card lists Apache-2.0; benchmark it separately for video reasoning and OCR.
+  - **Hindi speech recognition:** Qwen3-ASR 0.6B/1.7B explicitly lists Hindi among supported languages. The 0.6B model is the initial efficiency candidate; compare 1.7B accuracy on noisy Indian-accented speech.
+  - **Hindi natural speech generation:** MOSS-TTS-v1.5 explicitly lists Hindi among 31 languages and the project states Apache-2.0 for its model family. Evaluate pronunciation, prosody, voice consistency and long-form stability with native-speaker listening tests.
+  - **Additional small omni candidate:** MiniCPM-o 2.6 is documented as an 8B end-to-end image/video/audio model, but upstream documentation lists approximately 8 GB RAM for its CPU GGUF and substantially more GPU memory for other variants. Keep it as a comparison candidate, not a claim that a newer 4.5 release is verified.
+  - Verify the exact model-card license, tokenizer/processor terms, datasets, code dependencies and serving support before pinning weights. Open-weight is not automatically equivalent to fully open-source.
+- Official references: [Qwen3-Omni](https://github.com/QwenLM/Qwen3-Omni), [Molmo2](https://github.com/allenai/molmo2), [Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR), [MOSS-TTS](https://github.com/OpenMOSS/MOSS-TTS), and [MiniCPM-o](https://github.com/wittech/MiniCPM-o).
 
 ## Implemented in this milestone
 
 - Typed capability/request/result contracts.
 - Capability-aware provider routing and local-first data policy.
 - Remote providers are excluded unless the caller explicitly sets `allow_remote=True`.
-- Image understanding and audio understanding/transcription orchestration over existing private, owner-scoped media assets.
+- Image understanding and speech-to-text orchestration over existing private, owner-scoped media assets. Transcription-only requests can use a specialist ASR provider without falsely requiring audio-event understanding.
 - Uploaded-video orchestration using an injected trusted decoder that returns timestamped frames and optional audio.
 - Bounded frame count, frame size, audio size and video duration validation.
+- Local OpenAI-compatible vision and ASR HTTP adapters with loopback-only endpoint validation, bounded timeouts/responses and no default hosted-service access.
 - Fake-adapter tests; no model weights, provider SDK, decoder or remote endpoint is bundled.
 
 ## Not yet connected
 
-No actual model provider, ASR model, TTS model, FFmpeg decoder, streaming input, live camera or microphone service is enabled by this package. The host must inject a reviewed provider adapter and trusted video extractor. A provider must declare every capability it actually supports. An absent provider fails closed with an actionable error; the code does not return pretend analysis.
+No model weights, ASR/TTS runtime, FFmpeg decoder, streaming input, live camera or microphone service is installed or enabled by this package. The vision and ASR adapters are ready to connect to a separately deployed local OpenAI-compatible inference server. The host must inject a reviewed provider adapter and trusted video extractor. A provider must declare every capability it actually supports. An absent provider fails closed with an actionable error; the code does not return pretend analysis.
 
 ## Security and privacy
 
@@ -46,6 +47,7 @@ No actual model provider, ASR model, TTS model, FFmpeg decoder, streaming input,
 
 1. Benchmark shortlisted open models on image QA/OCR, long-video event questions, speech transcription (including Indian English/Hindi), audio event recognition and multilingual TTS.
 2. Confirm exact model/runtime license and hardware needs.
-3. Add one real adapter per capability family and contract tests against local inference endpoints.
-4. Add trusted FFmpeg extraction and verify malformed media handling/resource limits.
-5. Only then expose perception tools to Hermes and the Telegram/dashboard interfaces.
+3. Deploy a compatible local model server, load selected open weights, and run the adapter contract tests against it.
+4. Add a dedicated Qwen3-Omni provider adapter for native mixed image/audio/video requests and speech output.
+5. Add trusted FFmpeg extraction and verify malformed media handling/resource limits.
+6. Only then expose perception tools to Hermes and the Telegram/dashboard interfaces.
