@@ -1,8 +1,8 @@
-# Agent registry and approvals
+# Agent registry, assignment and approvals
 
-This milestone adds two persistence components. Neither launches an agent nor performs the approved action.
+This milestone adds persistent metadata and authenticated human-decision endpoints. It still does not launch agents or execute approved actions.
 
-## Agent registry
+## Agent registry and assignment
 
 `src.agents.registry.AgentRegistry` stores agent metadata and an observed state:
 
@@ -14,16 +14,29 @@ This milestone adds two persistence components. Neither launches an agent nor pe
 
 The registry does not probe endpoints itself. A future health-check adapter must perform the probe and call `update_state` with the observation timestamp. Never set an agent to `online` merely because its configuration exists.
 
-## Approval store
+Tasks now have an optional `assigned_agent_id`. The authenticated API accepts `PATCH /tasks/{task_id}/assignment` with an `agent_id`. Assignment is permitted only when that agent is registered and its recorded state is `configured` or `online`. Assignment is metadata only: it does not dispatch work or prove that an agent is reachable.
+
+## Approval lifecycle and authenticated decisions
 
 `src.approvals.store.ApprovalStore` stores requests for human decisions. Requests have a bounded expiry (1 minute to 7 days) and move from `pending` to exactly one terminal state: `approved`, `rejected` or `expired`.
 
-A decision records the decision-maker identifier and timestamp. A pending request cannot be decided twice. Expired requests cannot be approved.
+The authenticated WSGI API adds:
 
-## Security boundary
+- `GET /approvals/pending` — list unexpired pending requests.
+- `POST /approvals/{approval_id}/decision` with JSON `{"decision":"approved"}` or `{"decision":"rejected"}`.
 
-- These stores do not execute actions after approval.
-- They do not authenticate the decision-maker. A future API must authenticate the user and authorize access to the relevant workspace before calling `decide`.
-- An `approved` record is an authorization decision record, not proof that an operation ran or succeeded.
-- High-impact actions should be revalidated at execution time; approval must be bound to a specific action and its parameters before execution is implemented.
+The decision-maker is taken from the server-side `authenticated_actor` configuration passed to `create_app`; a client-supplied `decided_by` field is ignored. All routes require the configured bearer token. Use HTTPS in any real deployment and keep the token secret.
+
+## Identity and production boundary
+
+This first API uses one bearer token mapped to one server-configured actor. It is suitable for a controlled single-user prototype, not a multi-user production identity system. Do not share the token with agents or expose it in browser code. A production system needs per-user credentials, secure token storage/rotation, workspace authorization, audit logging and rate limiting.
+
+An approved record is an authorization decision record, not proof that an operation ran or succeeded. High-impact actions must be revalidated at execution time, and approval must be bound to the exact action and parameters before execution is implemented.
+
+## Still not implemented
+
+- No agent runtime or task dispatcher is connected.
+- Agent states are not live health checks.
+- Approval decisions do not execute actions.
+- No HTTPS service is deployed by this repository.
 - Production deployment must use persistent private storage and an auditable identity mapping.
