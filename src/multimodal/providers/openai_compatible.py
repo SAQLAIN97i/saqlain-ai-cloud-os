@@ -29,7 +29,7 @@ def _local_base_url(value: str) -> str:
         raise ValueError("Inference base URL is invalid.")
     parsed = urlsplit(value)
     if parsed.scheme != "http" or parsed.hostname not in _LOCAL_HOSTS:
-        raise ValueError("Local model adapters only allow http://localhost or loopback URLs.")
+        raise ValueError("Local model adapters only allow literal loopback IP addresses over HTTP.")
     if parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise ValueError("Inference base URL must not contain credentials, query or fragment.")
     try:
@@ -87,7 +87,7 @@ class OpenAICompatibleVisionProvider:
         if not isinstance(model_id, str) or not model_id.strip() or len(model_id) > 200:
             raise ValueError("A model identifier is required.")
         if not isinstance(timeout_seconds, int) or isinstance(timeout_seconds, bool) or not 1 <= timeout_seconds <= _MAX_TIMEOUT_SECONDS:
-            raise ValueError("Timeout must be between 1 and 180 seconds.")
+            raise ValueError("Timeout must be between 1 and 1800 seconds.")
         self.provider_id = "local-openai-compatible-vision"
         self.model_id = model_id.strip()
         self.capabilities = frozenset({Capability.VISION})
@@ -136,7 +136,7 @@ class OpenAICompatibleASRProvider:
         self.model_id = model_id.strip()
         self.capabilities = frozenset({Capability.SPEECH_TO_TEXT})
         self.base_url = _local_base_url(base_url)
-        self.api_key = api_key
+        self.api_key = _validate_api_key(api_key)
         self.timeout_seconds = timeout_seconds
 
     def analyze(self, request: PerceptionRequest) -> PerceptionResult:
@@ -147,6 +147,8 @@ class OpenAICompatibleASRProvider:
         media = request.media[0]
         if not media.mime_type.startswith("audio/"):
             raise ValueError("ASR adapter received non-audio media.")
+        if len(media.data) > 10_000_000:
+            raise ValueError("ASR media exceeds the local adapter audio budget.")
         extension = mimetypes.guess_extension(media.mime_type) or ".audio"
         boundary = "saqlain-" + uuid.uuid4().hex
         fields = [
