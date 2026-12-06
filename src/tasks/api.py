@@ -553,7 +553,7 @@ def create_app(
                 return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "media_assets_unavailable"})
             return respond(start_response, "200 OK", {"ok": True, "deleted": deleted})
 
-                preset_match = re.fullmatch(r"/video/voices/presets/([a-z0-9_]{1,50})", path)
+        preset_match = re.fullmatch(r"/video/voices/presets/([a-z0-9_]{1,50})", path)
         if method == "GET" and preset_match:
             if voicebox_client is None:
                 return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "voicebox_unavailable"})
