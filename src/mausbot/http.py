@@ -23,6 +23,7 @@ class MausBotHTTPAPI:
         self, app: Callable, registry: MausBotRegistry, coordinator: MausBotCoordinator,
         api_token: str, authenticated_actor: str,
         token_authenticator: TokenAuthenticator | None = None,
+        task_store=None, agent_registry=None, job_queue=None, approval_store=None,
     ):
         if not isinstance(api_token, str) or not api_token:
             raise ValueError("An API token is required.")
@@ -34,6 +35,10 @@ class MausBotHTTPAPI:
         self.api_token = api_token
         self.authenticated_actor = authenticated_actor.strip()
         self.token_authenticator = token_authenticator
+        self.task_store = task_store
+        self.agent_registry = agent_registry
+        self.job_queue = job_queue
+        self.approval_store = approval_store
 
     @staticmethod
     def _respond(start_response, status: str, payload: dict[str, Any]):
@@ -126,6 +131,63 @@ class MausBotHTTPAPI:
                     context_window=payload.get("context_window"), license=payload.get("license"),
                 )
                 return self._respond(start_response, "201 Created", {"ok": True, "model": row})
+            if path == "/mausbot/dispatch":
+                if any(store is None for store in (
+                    self.task_store, self.agent_registry, self.job_queue, self.approval_store,
+                )):
+                    return self._respond(start_response, "503 Service Unavailable", {
+                        "ok": False, "error": "dispatch_stores_unavailable",
+                    })
+                task_text = payload.get("task")
+                title = payload.get("title")
+                description = payload.get("description", task_text)
+                if not isinstance(task_text, str) or not task_text.strip():
+                    raise ValueError("task must be non-empty text.")
+                if title is None:
+                    title = task_text.strip().splitlines()[0][:160]
+                if not isinstance(description, str) or not description.strip() or len(description) > 4000:
+                    raise ValueError("description must contain 1 to 4000 characters.")
+                plan = self.coordinator.plan(
+                    task_text, payload.get("required_capabilities", ["general"]),
+                    owner_id=owner_id, requested_agent=payload.get("requested_agent"),
+                    model_capabilities=payload.get("model_capabilities"),
+                    requested_model=payload.get("requested_model"),
+                    allow_remote=payload.get("allow_remote", False),
+                    data_classification=payload.get("data_classification", "internal"),
+                    risk=payload.get("risk", "write"),
+                )
+                agent_id = plan["agent"]["id"]
+                if agent_id not in {"opencode", "hermes"}:
+                    return self._respond(start_response, "501 Not Implemented", {
+                        "ok": False, "error": "agent_dispatch_adapter_not_enabled",
+                        "agent_id": agent_id,
+                    })
+                agent = next((
+                    row for row in self.agent_registry.list_agents(owner_id=owner_id)
+                    if row.get("id") == agent_id
+                ), None)
+                if agent is None or agent.get("state") not in {"configured", "online"}:
+                    return self._respond(start_response, "409 Conflict", {
+                        "ok": False, "error": "agent_worker_not_ready", "agent_id": agent_id,
+                    })
+                if not plan.get("approval_required"):
+                    return self._respond(start_response, "409 Conflict", {
+                        "ok": False, "error": "agent_approval_policy_missing",
+                    })
+                task_record = self.task_store.create_task(title, description, owner_id=owner_id)
+                assigned = self.task_store.assign_agent(task_record["id"], agent_id, owner_id=owner_id)
+                if assigned is None:
+                    self.task_store.update_status(task_record["id"], "failed", owner_id=owner_id)
+                    raise RuntimeError("Task assignment failed after task creation.")
+                summary = f"Execute task {task_record['id']} with agent {agent_id}"
+                approval = self.approval_store.create(
+                    "execute_task", summary, owner_id, owner_id=owner_id,
+                )
+                return self._respond(start_response, "202 Accepted", {
+                    "ok": True, "task": assigned, "plan": plan,
+                    "approval": approval,
+                    "next_step": "A human must approve this request, then POST /tasks/{task_id}/enqueue with the returned approval_id.",
+                })
             if path == "/mausbot/chat":
                 if "allow_remote" in payload and not isinstance(payload["allow_remote"], bool):
                     raise ValueError("allow_remote must be a boolean consent flag.")
