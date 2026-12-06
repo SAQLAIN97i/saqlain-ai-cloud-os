@@ -735,7 +735,7 @@ def create_app(
                     approval = approval_store.get(approval_id, owner_id=actor_id) if isinstance(approval_id, str) else None
                     expected_summary = f"Execute task {task['id']} with agent {agent_id}"
                     if approval is None or approval.get("status") != "approved" or approval.get("action") != "execute_task" or approval.get("summary") != expected_summary:
-                        return respond(start_response, "409 Conflict", {"ok": False, "error": "opencode_execution_approval_required"})
+                        return respond(start_response, "409 Conflict", {"ok": False, "error": "agent_execution_approval_required"})
                     job_payload["approval_id"] = approval_id
                 job = job_queue.enqueue(task["id"], agent_id, job_payload, owner_id=actor_id)
             except (RuntimeError, OSError):
