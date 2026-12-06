@@ -1,6 +1,7 @@
 import base64
 import json
 import tempfile
+from urllib.parse import parse_qs, urlsplit
 import unittest
 from pathlib import Path
 
@@ -77,7 +78,8 @@ class OpenCodeHTTPAdapterTests(unittest.TestCase):
             http_open=self.fake_open,
         )
         adapter.execute({"prompt": "Inspect", "workspace_dir": "/etc", "endpoint": "https://evil.example"}, {})
-        self.assertIn(str(self.workspace), self.requests[0][0].full_url)
+        query = parse_qs(urlsplit(self.requests[0][0].full_url).query)
+        self.assertEqual(query["location[directory]"][0], str(self.workspace))
         self.assertNotIn("evil.example", self.requests[0][0].full_url)
 
     def test_rejects_non_loopback_server_and_invalid_workspace(self):
