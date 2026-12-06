@@ -161,6 +161,7 @@ class MausBotTelegramHandler:
                 "/opencode <text> — delegate a coding task to OpenCode\n"
                 "/agents — list configured agents\n"
                 "/models — list registered models\n"
+                "/approvals — list your pending approvals\n"
                 "/approve <approval_id> — approve your pending task\n"
                 "/reject <approval_id> — reject your pending task\n"
                 "/enqueue <task_id> <approval_id> — queue an approved task\n"
@@ -198,6 +199,9 @@ class MausBotTelegramHandler:
             reply = self._dispatch(owner_id, argument, ["coding"], requested_agent="aider")
         elif command == "/opencode":
             reply = self._dispatch(owner_id, argument, ["coding"], requested_agent="opencode")
+        elif command == "/approvals":
+            rows = self.approval_store.list_pending(owner_id=owner_id)
+            reply = "\\n".join(f"{row['id']} — {row.get('summary', '')}" for row in rows) or "No pending approvals."
         elif command == "/approve":
             reply = self._approve(owner_id, argument) if argument else "Usage: /approve <approval_id>"
         elif command == "/reject":
