@@ -27,12 +27,7 @@ input. Keep credentials in the host's secret/environment manager, not Git.
 
 ## Current integration boundary
 
-This repository still does not ship a real model/agent adapter or a production
-video-render adapter. The runner deliberately refuses to start without a
-factory; it does not mark queued jobs complete, execute arbitrary shell
-commands, or pretend that Hermes is connected. A deployment-owned factory is
-the explicit seam where trusted adapters will be assembled after their
-security and runtime requirements are validated.
+This repository includes injectable local model adapters (vision, Qwen3-Omni, ASR and MOSS-TTS) and an FFmpeg storyboard renderer with synchronized narration and owner-scoped persistent voice profiles. No model weights, inference servers, Hermes process or persistent production worker are deployed. The runner deliberately refuses to start without a trusted factory; it does not mark queued jobs complete, execute arbitrary shell commands, or pretend that Hermes is connected. A deployment-owned factory must assemble the adapters, queue, stores and worker after runtime/security validation.
 
 Run tests with:
 
