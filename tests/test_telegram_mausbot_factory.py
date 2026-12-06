@@ -28,6 +28,8 @@ class TelegramMausBotFactoryTests(unittest.TestCase):
         })
         self.assertIn("/task", reply["text"])
         self.assertEqual(handler.owner_by_telegram_user, {111: "user:alice", 222: "user:alice"})
+        self.assertIsNotNone(handler.media_assets)
+        self.assertIsNotNone(handler.perception_service)
 
     def test_explicit_multi_owner_mapping(self):
         with patch.dict(os.environ, {

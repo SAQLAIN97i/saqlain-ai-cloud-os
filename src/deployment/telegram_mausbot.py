@@ -9,6 +9,9 @@ from src.agents.registry import AgentRegistry
 from src.approvals.store import ApprovalStore
 from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.mausbot.control import MausBotCoordinator, MausBotRegistry
+from src.multimodal.config import build_local_provider_router
+from src.multimodal.pipeline import PerceptionService
+from src.video.assets import MediaAssetStore
 from src.tasks.store import TaskStore
 from src.telegram.config import TelegramConfig
 from src.telegram.mausbot_handler import MausBotTelegramHandler
@@ -65,7 +68,20 @@ def build_handler(config: TelegramConfig) -> MausBotTelegramHandler:
     queue = SQLiteJobQueue(_path("JOB_QUEUE_PATH", "jobs.sqlite3", root))
     approvals = ApprovalStore(_path("APPROVAL_STORE_PATH", "approvals.json", root))
     coordinator = MausBotCoordinator(registry)
+    media_assets = MediaAssetStore(_path("MEDIA_ASSET_ROOT", "media", root))
+    perception = PerceptionService(media_assets, build_local_provider_router())
+    max_media_bytes = int(os.environ.get("TELEGRAM_MEDIA_MAX_BYTES", "20000000"))
+    background_value = os.environ.get("TELEGRAM_MEDIA_BACKGROUND", "1").strip().lower()
+    if background_value in {"1", "true", "yes", "on"}:
+        media_background = True
+    elif background_value in {"0", "false", "no", "off"}:
+        media_background = False
+    else:
+        raise ValueError("TELEGRAM_MEDIA_BACKGROUND must be a boolean value.")
     return MausBotTelegramHandler(
         coordinator, registry, tasks, agents, queue, approvals,
-        _owner_map(config),
+        _owner_map(config), bot_token=config.bot_token,
+        media_assets=media_assets, perception_service=perception,
+        max_media_bytes=max_media_bytes, media_background=media_background,
+        max_concurrent_media_jobs=int(os.environ.get("TELEGRAM_MEDIA_MAX_CONCURRENT", "2")),
     )
