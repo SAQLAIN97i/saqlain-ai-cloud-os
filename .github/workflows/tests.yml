@@ -39,8 +39,11 @@ jobs:
           assert values['SAQLAIN_ACTOR_ID'] == 'user:owner'
           PY
           docker compose config --quiet
+          docker compose --profile local-model --profile agent-worker config --quiet
       - name: Build deployment image
         run: docker build --tag saqlain-ai-cloud-os:ci .
+      - name: Build Hermes worker image
+        run: docker build --file Dockerfile.worker --tag saqlain-ai-cloud-os:worker-ci .
       - name: Smoke-test API and Telegram containers
         run: |
           cp .env.example .env
