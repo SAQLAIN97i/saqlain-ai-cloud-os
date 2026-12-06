@@ -60,7 +60,7 @@ class ApprovalStoreTests(unittest.TestCase):
             row["id"], owner_id="user:42", action="execute_task", summary=summary,
         )
         self.assertEqual(consumed["status"], "consumed")
-        self.assertIsNone(self.store.get(row["id"])["status"] == "approved")
+        self.assertEqual(self.store.get(row["id"])["status"], "consumed")
         with self.assertRaises(ValueError):
             self.store.consume_approved(
                 row["id"], owner_id="user:42", action="execute_task", summary=summary,
