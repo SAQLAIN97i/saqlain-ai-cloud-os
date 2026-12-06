@@ -80,6 +80,32 @@ class LocalProviderConfigTests(unittest.TestCase):
             self.assertEqual(renderer.speech_synthesizer.default_language, "Hindi")
             self.assertEqual(renderer.speech_synthesizer.voice_library.path, voice_path)
 
+
+    def test_comfyui_image_provider_is_disabled_by_default_and_loads_trusted_api_workflow(self):
+        with tempfile.TemporaryDirectory() as temp:
+            workflow_path = Path(temp) / "workflow.json"
+            workflow_path.write_text(
+                '{"1":{"class_type":"CLIPTextEncode","inputs":{"text":"hello"}}}',
+                encoding="utf-8",
+            )
+            self.assertIsNone(build_local_comfy_image_provider({}))
+            provider = build_local_comfy_image_provider({
+                "SAQLAIN_IMAGE_ENABLED": "1",
+                "SAQLAIN_IMAGE_WORKFLOW_PATH": str(workflow_path),
+                "SAQLAIN_IMAGE_PROMPT_NODE_ID": "1",
+                "SAQLAIN_IMAGE_BASE_URL": "http://127.0.0.1:8188",
+            })
+            self.assertEqual(provider.model_id, "black-forest-labs/FLUX.1-schnell")
+            self.assertEqual(provider.prompt_node_id, "1")
+
+    def test_comfyui_image_factory_rejects_relative_workflow_path(self):
+        with self.assertRaises(ValueError):
+            build_local_comfy_image_provider({
+                "SAQLAIN_IMAGE_ENABLED": "1",
+                "SAQLAIN_IMAGE_WORKFLOW_PATH": "workflow.json",
+                "SAQLAIN_IMAGE_PROMPT_NODE_ID": "1",
+            })
+
     def test_invalid_enable_flag_rejected(self):
         with self.assertRaises(ValueError):
             build_local_provider_router({"SAQLAIN_ASR_ENABLED": "sometimes"})
