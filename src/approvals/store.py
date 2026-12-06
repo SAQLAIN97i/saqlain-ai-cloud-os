@@ -52,16 +52,18 @@ class ApprovalStore:
             except FileNotFoundError:
                 pass
 
-    def create(self, action: str, summary: str, requested_by: str, ttl_minutes: int = 30) -> dict[str, Any]:
+    def create(self, action: str, summary: str, requested_by: str, ttl_minutes: int = 30, owner_id: str = "system:legacy") -> dict[str, Any]:
         fields = [action, summary, requested_by]
         if any(not isinstance(v, str) or not v.strip() for v in fields):
             raise ValueError("Action, summary and requester are required.")
+        if not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 120:
+            raise ValueError("A valid approval owner is required.")
         if len(action) > 80 or len(summary) > 1000 or len(requested_by) > 120:
             raise ValueError("Approval field exceeds its maximum length.")
         if not isinstance(ttl_minutes, int) or not 1 <= ttl_minutes <= 10080:
             raise ValueError("Approval TTL must be between 1 and 10080 minutes.")
         now = _now()
-        record = {"id": str(uuid.uuid4()), "action": action.strip(), "summary": summary.strip(),
+        record = {"id": str(uuid.uuid4()), "owner_id": owner_id.strip(), "action": action.strip(), "summary": summary.strip(),
                   "requested_by": requested_by.strip(), "status": "pending",
                   "created_at": _iso(now), "expires_at": _iso(now + timedelta(minutes=ttl_minutes)),
                   "decided_at": None, "decided_by": None}
@@ -71,7 +73,7 @@ class ApprovalStore:
             self._write(rows)
         return record
 
-    def list_pending(self) -> list[dict[str, Any]]:
+    def list_pending(self, owner_id: str | None = None) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._read()
             now = _now()
@@ -89,9 +91,10 @@ class ApprovalStore:
                         changed = True
             if changed:
                 self._write(rows)
-            return [row for row in rows if row.get("status") == "pending"]
+            return [row for row in rows if row.get("status") == "pending" and
+                    (owner_id is None or row.get("owner_id", "system:legacy") == owner_id)]
 
-    def decide(self, approval_id: str, decision: str, decided_by: str) -> dict[str, Any] | None:
+    def decide(self, approval_id: str, decision: str, decided_by: str, owner_id: str | None = None) -> dict[str, Any] | None:
         if decision not in VALID_DECISIONS:
             raise ValueError("Decision must be approved or rejected.")
         if not isinstance(decided_by, str) or not decided_by.strip() or len(decided_by) > 120:
@@ -100,7 +103,7 @@ class ApprovalStore:
             rows = self._read()
             now = _now()
             for row in rows:
-                if row.get("id") != approval_id:
+                if row.get("id") != approval_id or (owner_id is not None and row.get("owner_id", "system:legacy") != owner_id):
                     continue
                 if row.get("status") != "pending":
                     raise ValueError("Approval is no longer pending.")
