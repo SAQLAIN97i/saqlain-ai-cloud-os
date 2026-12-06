@@ -22,6 +22,8 @@ def create_app(
     """Create a WSGI app; HTTPS termination belongs to the hosting platform."""
     if not isinstance(max_body_bytes, int) or isinstance(max_body_bytes, bool) or max_body_bytes < 1:
         raise ValueError("max_body_bytes must be a positive integer.")
+    if update_handler is not None and not callable(update_handler):
+        raise ValueError("update_handler must be callable when supplied.")
 
     def respond(start_response, status: str, payload: dict):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
