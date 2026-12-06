@@ -112,6 +112,7 @@ class TaskMcpServerTests(unittest.TestCase):
         tasks = TaskStore(root / "tasks.json")
         tasks.create_task("Alice task", owner_id="user:alice")
         tasks.create_task("Bob task", owner_id="user:bob")
+        tasks.create_task("Test actor task", owner_id="test:user")
 
         async def scenario():
             async with Client(server) as client:
