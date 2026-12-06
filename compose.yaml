@@ -53,7 +53,8 @@ services:
       retries: 5
       start_period: 20s
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
   # Optional public HTTPS ingress. Set DOMAIN and ACME_EMAIL in .env.
   caddy:
@@ -73,8 +74,10 @@ services:
     security_opt:
       - no-new-privileges:true
     depends_on:
-      - api
-      - telegram
+      api:
+        condition: service_healthy
+      telegram:
+        condition: service_healthy
 
   # Opt-in only. Build a reviewed derived image containing the selected agent
   # CLIs and their sandbox/runtime dependencies before enabling this profile.
@@ -98,7 +101,8 @@ services:
     tmpfs:
       - /tmp:size=512m,mode=1777
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
 volumes:
   app-data:
