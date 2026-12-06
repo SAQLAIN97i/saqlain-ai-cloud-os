@@ -85,6 +85,39 @@ def create_app(
         actor_id = actor.actor_id if actor is not None else authenticated_actor.strip()
 
 
+
+        job_match = re.fullmatch(r"/jobs/([0-9a-f-]{36})", path)
+        if method == "GET" and job_match:
+            job_id = job_match.group(1)
+            if not TASK_ID_RE.fullmatch(job_id):
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            if job_queue is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "job_queue_unavailable"})
+            try:
+                job = job_queue.get(job_id, owner_id=actor_id)
+            except (OSError, RuntimeError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "job_queue_unavailable"})
+            if job is None:
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            return respond(start_response, "200 OK", {"ok": True, "job": {
+                "id": job["id"], "task_id": job["task_id"], "agent_id": job["agent_id"],
+                "status": job["status"], "attempts": job["attempts"],
+                "max_attempts": job["max_attempts"], "last_error": job["last_error"],
+                "created_at": job["created_at"], "updated_at": job["updated_at"]
+            }})
+
+        if method == "GET" and path == "/video/outputs":
+            if render_output_store is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "video_outputs_unavailable"})
+            try:
+                outputs = render_output_store.list_outputs(actor_id)
+            except (OSError, RuntimeError, ValueError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "video_outputs_unavailable"})
+            safe_outputs = [{key: row.get(key) for key in (
+                "id", "project_id", "filename", "mime_type", "size_bytes", "created_at"
+            )} for row in outputs]
+            return respond(start_response, "200 OK", {"ok": True, "outputs": safe_outputs})
+
         download_match = re.fullmatch(r"/video/outputs/([^/]+)/download", path)
         if method == "GET" and download_match:
             output_id = download_match.group(1)
