@@ -105,13 +105,17 @@ class FFmpegRenderer:
                         voice = scene.get("voice_profile") or None
                         speed = float(scene.get("speech_speed", 1.0))
                         if getattr(self.speech_synthesizer, "supports_scene_metadata", False):
-                            generated = self.speech_synthesizer.synthesize(
-                                narration,
-                                voice=voice,
-                                speed=speed,
-                                language=scene.get("language") or None,
-                                instructions=scene.get("delivery_style") or None,
-                            )
+                            options = {
+                                "voice": voice,
+                                "speed": speed,
+                                "language": scene.get("language") or None,
+                                "instructions": scene.get("delivery_style") or None,
+                            }
+                            if getattr(self.speech_synthesizer, "supports_owner_context", False):
+                                # project is fetched by the queue adapter using the
+                                # authoritative queue owner, not caller-supplied payload.
+                                options["owner_id"] = project.get("owner_id")
+                            generated = self.speech_synthesizer.synthesize(narration, **options)
                         elif voice is not None or speed != 1.0:
                             generated = self.speech_synthesizer.synthesize(narration, voice=voice, speed=speed)
                         else:
