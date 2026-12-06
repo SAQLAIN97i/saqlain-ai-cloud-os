@@ -99,6 +99,21 @@ Set `MAUSBOT_OPENCODE_ENABLED=1`, `SAQLAIN_ACTOR_ID`, `MAUSBOT_OPENCODE_WORKSPAC
 
 To authorize a task, create an approval using action `execute_task` and the exact summary above, approve it through the authenticated decision endpoint, then include its `approval_id` when enqueueing the assigned task. The MCP enqueue tool accepts the same approval ID. An approval is consumed once at worker execution, not merely when the job is queued.
 
+## Hermes Agent runtime adapter
+
+MausBot includes a local Hermes CLI adapter:
+- Runs `hermes chat --oneshot --quiet --query-file -` with a fixed executable, working directory, model and provider.
+- Accepts only the local `lmstudio` provider or a `custom` provider whose endpoint is loopback HTTP. Remote provider names are rejected by default.
+- Uses no shell, passes the prompt over stdin, bounds timeout/output and runs with an explicit environment allowlist. An optional local model-server key is passed through the Hermes process environment, never command-line arguments.
+- Never passes `--yolo`. The queue requires a one-time owner-bound approval with exact summary `Execute task <task-id> with agent hermes`; the worker consumes it before execution.
+- The worker is disabled by default and requires Hermes CLI installed on the trusted host, a local model configured in Hermes and a restricted project directory.
+- Uses the existing lease queue and renews the lease during long agent runs.
+- Hermes still reads trusted local configuration for tools, skills and MCP servers. Keep that configuration restricted to trusted integrations; task approval authorizes the selected task, not every third-party connector configured inside Hermes.
+
+Official upstream references: [Hermes CLI commands](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/reference/cli-commands.md) and [Hermes native MCP client](https://github.com/NousResearch/hermes-agent/blob/main/skills/autonomous-ai-agents/hermes-agent/references/native-mcp.md).
+
+Set `MAUSBOT_HERMES_ENABLED=1`, `SAQLAIN_ACTOR_ID`, `MAUSBOT_HERMES_WORKSPACE_DIR`, `MAUSBOT_HERMES_PROVIDER=custom`, a loopback `MAUSBOT_HERMES_BASE_URL` and `MAUSBOT_HERMES_MODEL`; then use `SAQLAIN_WORKER_FACTORY=src.deployment.hermes_worker:build_supervisor`. Run one worker per actor/tenant. Queue jobs must carry the matching approval ID.
+
 ## OpenAI-compatible local model runtime
 
 MausBot can now call registered text models through the generic `/v1/chat/completions` interface:
