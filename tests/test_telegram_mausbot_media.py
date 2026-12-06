@@ -1,6 +1,7 @@
 import io
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from urllib.request import Request
@@ -126,6 +127,32 @@ class TelegramMediaTests(unittest.TestCase):
         ))
         self.assertIn("upload limit", reply["text"])
         self.assertEqual(self.calls, [])
+
+    def test_background_media_returns_immediately_and_sends_followup(self):
+        self.media_bytes = b"\xff\xd8\xff" + b"jpeg-image-content"
+        completed = threading.Event()
+        sent = {}
+
+        def background_open(request, timeout=None):
+            if "/getFile?" in request.full_url:
+                return FakeResponse(json.dumps({
+                    "ok": True, "result": {"file_path": "photos/background.jpg", "file_size": len(self.media_bytes)},
+                }).encode())
+            if "/file/bot" in request.full_url:
+                return FakeResponse(self.media_bytes, {"Content-Length": str(len(self.media_bytes))})
+            sent.update(json.loads(request.data.decode("utf-8")))
+            completed.set()
+            return FakeResponse(b'{"ok":true}')
+
+        self.handler.http_open = background_open
+        self.handler.media_background = True
+        reply = self.handler.handle_update(self.update(
+            "photo", [{"file_id": "background-photo", "file_size": len(self.media_bytes)}],
+        ))
+        self.assertIn("follow-up message", reply["text"])
+        self.assertTrue(completed.wait(5))
+        self.assertEqual(sent["chat_id"], 999)
+        self.assertIn("The image shows a cat.", sent["text"])
 
     def test_rejects_unsafe_telegram_file_path(self):
         self.media_bytes = b"\xff\xd8\xff" + b"jpeg"
