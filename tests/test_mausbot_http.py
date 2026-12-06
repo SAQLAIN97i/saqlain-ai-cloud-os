@@ -202,6 +202,36 @@ class MausBotHTTPAPITests(unittest.TestCase):
         self.assertEqual(self.plans.get(plan_id, "user:alice")["store_status"], "completed")
         self.assertEqual(self.task_store.get_task(task_id, owner_id="user:alice")["status"], "completed")
 
+    def test_rejecting_mausbot_dispatch_cancels_task_without_enqueue(self):
+        self.registry.register_agent(
+            "hermes", "Hermes Agent", "hermes", "cli_adapter", ["general", "coding"],
+            owner_id="user:alice", state="configured", requires_approval=True,
+        )
+        self.agent_registry.register(
+            "hermes", "Hermes Agent", "General local agent", "hermes-cli",
+            owner_id="user:alice",
+        )
+        self.agent_registry.update_state("hermes", "configured", owner_id="user:alice")
+        status, result = self.request("POST", "/mausbot/dispatch", payload={
+            "task": "Research this project", "required_capabilities": ["general"], "risk": "write",
+        })
+        self.assertEqual(status, "202 Accepted")
+        task_id = result["task"]["id"]
+        approval_id = result["approval"]["id"]
+        workspace_app = create_app(
+            self.task_store, "unused-token", approval_store=self.approvals,
+            agent_registry=self.agent_registry, authenticated_actor="user:alice",
+            job_queue=self.queue, token_authenticator=self.auth,
+        )
+        self.app.app = workspace_app
+        decision_status, decision = self.request(
+            "POST", f"/approvals/{approval_id}/decision", payload={"decision": "rejected"},
+        )
+        self.assertEqual(decision_status, "200 OK")
+        self.assertEqual(decision["approval"]["status"], "rejected")
+        self.assertEqual(self.task_store.get_task(task_id, owner_id="user:alice")["status"], "cancelled")
+        self.assertEqual(self.queue.list_jobs(owner_id="user:alice"), [])
+
     def test_dispatch_routes_to_aider_worker_with_approval(self):
         self.registry.register_agent(
             "aider", "Aider", "aider", "cli_adapter", ["coding", "code_review"],
