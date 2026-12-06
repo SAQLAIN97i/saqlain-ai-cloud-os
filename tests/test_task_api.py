@@ -140,6 +140,53 @@ class TaskApiTests(unittest.TestCase):
         self.assertTrue(captured["status"].startswith("200"))
         self.assertEqual(json.loads(result)["approval"]["decided_by"], "user:bob")
 
+    def test_task_records_are_isolated_between_authenticated_actors(self):
+        authenticator = TokenAuthenticator({
+            "a" * 40: Actor("user:alice"),
+            "b" * 40: Actor("user:bob"),
+        })
+        app = create_app(self.store, "unused-legacy-token", self.approvals,
+                         authenticated_actor="fallback", token_authenticator=authenticator)
+
+        def call(token, method, path, payload=None):
+            body = b"" if payload is None else json.dumps(payload).encode()
+            environ = {}
+            setup_testing_defaults(environ)
+            environ.update({
+                "REQUEST_METHOD": method, "PATH_INFO": path,
+                "CONTENT_LENGTH": str(len(body)), "CONTENT_TYPE": "application/json",
+                "HTTP_AUTHORIZATION": "Bearer " + token,
+                "wsgi.input": io.BytesIO(body),
+            })
+            captured = {}
+            raw = b"".join(app(environ, lambda status, headers: captured.update(status=status)))
+            return captured["status"], json.loads(raw.decode())
+
+        status, created = call("a" * 40, "POST", "/tasks", {"title": "Alice private task"})
+        self.assertTrue(status.startswith("201"))
+        task_id = created["task"]["id"]
+
+        status, alice_list = call("a" * 40, "GET", "/tasks")
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual([row["id"] for row in alice_list["tasks"]], [task_id])
+
+        status, bob_list = call("b" * 40, "GET", "/tasks")
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual(bob_list["tasks"], [])
+
+        status, bob_get = call("b" * 40, "GET", f"/tasks/{task_id}")
+        self.assertTrue(status.startswith("404"))
+        self.assertEqual(bob_get["error"], "not_found")
+
+        status, bob_update = call("b" * 40, "PATCH", f"/tasks/{task_id}/status",
+                                  {"status": "completed"})
+        self.assertTrue(status.startswith("404"))
+        self.assertEqual(bob_update["error"], "not_found")
+
+        status, alice_get = call("a" * 40, "GET", f"/tasks/{task_id}")
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual(alice_get["task"]["status"], "queued")
+
     def test_approval_decision_requires_auth(self):
         approval = self.approvals.create("publish_video", "Publish export", "agent:video")
         response, _ = self.request("POST", f"/approvals/{approval['id']}/decision",
