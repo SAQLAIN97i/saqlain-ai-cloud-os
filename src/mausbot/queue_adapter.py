@@ -1,6 +1,8 @@
 """Approval-gated, lease-aware bridges for trusted agent runtimes."""
 from __future__ import annotations
 
+import re
+
 import threading
 from typing import Any, Callable
 
@@ -9,6 +11,7 @@ from .hermes import HermesCLIAdapter
 from .aider import AiderCLIAdapter
 from .openclaw import OpenClawHTTPAdapter
 from .openhands import OpenHandsCLIAdapter
+from .mcp_agent import MCPToolAgentAdapter
 from .opencode import OpenCodeHTTPAdapter
 
 
@@ -150,3 +153,18 @@ class OpenHandsQueueAdapter(ApprovedAgentQueueAdapter):
         if not isinstance(adapter, OpenHandsCLIAdapter):
             raise TypeError("adapter must be an OpenHandsCLIAdapter.")
         super().__init__(adapter, approval_store, "openhands", lease_seconds, heartbeat_interval_seconds)
+
+
+class MCPAgentQueueAdapter(ApprovedAgentQueueAdapter):
+    """Approval-gated queue bridge for a configured MCP stdio task tool."""
+
+    def __init__(
+        self, adapter: MCPToolAgentAdapter, approval_store: ApprovalStore,
+        agent_id: str, lease_seconds: int = 3600,
+        heartbeat_interval_seconds: float | None = None,
+    ):
+        if not isinstance(adapter, MCPToolAgentAdapter):
+            raise TypeError("adapter must be an MCPToolAgentAdapter.")
+        if not isinstance(agent_id, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{1,63}", agent_id):
+            raise ValueError("agent_id must be a lowercase safe identifier.")
+        super().__init__(adapter, approval_store, agent_id, lease_seconds, heartbeat_interval_seconds)
