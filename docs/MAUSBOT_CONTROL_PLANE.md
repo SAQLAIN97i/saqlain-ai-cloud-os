@@ -108,6 +108,7 @@ MausBot also has a local Hermes CLI adapter:
 - `--yolo` is never passed. The task queue requires a one-time, owner-bound approval with exact summary `Execute task <task-id> with agent hermes`; the worker consumes it before execution.
 - The worker is disabled by default and requires Hermes CLI installed on the trusted host, a local model configured in Hermes, and a restricted project directory.
 - The worker uses the existing lease queue and renews the lease during long agent runs.
+- Hermes still reads its trusted local configuration for tools, skills and MCP servers. Keep that configuration restricted to trusted integrations; the task approval authorizes the selected task, not every third-party connector configured inside Hermes.
 
 Official upstream references: [Hermes CLI commands](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/reference/cli-commands.md) and [Hermes native MCP client](https://github.com/NousResearch/hermes-agent/blob/main/skills/autonomous-ai-agents/hermes-agent/references/native-mcp.md).
 
