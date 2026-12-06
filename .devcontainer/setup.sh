@@ -40,4 +40,4 @@ path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 path.chmod(0o600)
 print("MausBot runtime .env prepared. Generated secrets were not printed.")
 PY
-mkdir -p workspaces
+mkdir -p workspaces/default
