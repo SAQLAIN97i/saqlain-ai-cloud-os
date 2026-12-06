@@ -52,6 +52,21 @@ class VideoProjectStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.create("", "Bad owner", "9:16", self.scenes)
 
+    def test_validates_and_persists_scene_voice_configuration(self):
+        project = self.store.create("user:alice", "Voice test", "9:16", [{
+            "narration": "Hello", "voice_profile": "Morgan", "language": "hi-IN",
+            "speech_speed": 1.25, "delivery_style": "Warm and energetic",
+        }])
+        scene = project["scenes"][0]
+        self.assertEqual(scene["voice_profile"], "Morgan")
+        self.assertEqual(scene["language"], "hi-IN")
+        self.assertEqual(scene["speech_speed"], 1.25)
+        self.assertEqual(scene["delivery_style"], "Warm and energetic")
+        with self.assertRaises(ValueError):
+            self.store.create("user:alice", "Bad speed", "9:16", [{"speech_speed": 5}])
+        with self.assertRaises(ValueError):
+            self.store.create("user:alice", "Bad language", "9:16", [{"language": "not a tag"}])
+
     def test_invalid_store_is_not_overwritten(self):
         self.store.path.write_text("not json", encoding="utf-8")
         with self.assertRaises(RuntimeError):
