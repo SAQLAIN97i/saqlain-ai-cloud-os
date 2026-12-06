@@ -129,15 +129,20 @@ class SQLiteJobQueue:
     def list_jobs(self, status: str | None = None, limit: int = 100, owner_id: str | None = None) -> list[dict[str, Any]]:
         if not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500.")
+        if status is not None and status not in {"queued", "running", "completed", "failed", "cancelled"}:
+            raise ValueError("Unsupported job status.")
         with self._connect() as db:
-            if status is None and owner_id is None:
-                rows = db.execute("SELECT * FROM jobs ORDER BY created_at,id LIMIT ?", (limit,)).fetchall()
-            elif status is None:
-                rows = db.execute("SELECT * FROM jobs WHERE owner_id=? ORDER BY created_at,id LIMIT ?", (owner_id, limit)).fetchall()
-            elif owner_id is None:
-                if status not in {"queued", "running", "completed", "failed", "cancelled"}:
-                    raise ValueError("Unsupported job status.")
-                rows = db.execute("SELECT * FROM jobs WHERE status=? AND owner_id=? ORDER BY created_at,id LIMIT ?", (status, owner_id, limit)).fetchall()
+            clauses = []
+            params: list[Any] = []
+            if status is not None:
+                clauses.append("status=?")
+                params.append(status)
+            if owner_id is not None:
+                clauses.append("owner_id=?")
+                params.append(owner_id)
+            where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+            rows = db.execute("SELECT * FROM jobs" + where + " ORDER BY created_at,id LIMIT ?",
+                              (*params, limit)).fetchall()
         return [_record(row) for row in rows]
 
 
