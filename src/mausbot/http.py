@@ -163,14 +163,14 @@ class MausBotHTTPAPI:
                     row for row in self.agent_registry.list_agents(owner_id=owner_id)
                     if row.get("id") == agent_id
                 ), None)
+                if agent is None or agent.get("state") not in {"configured", "online"}:
+                    return self._respond(start_response, "409 Conflict", {
+                        "ok": False, "error": "agent_worker_not_ready", "agent_id": agent_id,
+                    })
                 if not is_executable_agent(agent):
                     return self._respond(start_response, "501 Not Implemented", {
                         "ok": False, "error": "agent_dispatch_adapter_not_enabled",
                         "agent_id": agent_id,
-                    })
-                if agent.get("state") not in {"configured", "online"}:
-                    return self._respond(start_response, "409 Conflict", {
-                        "ok": False, "error": "agent_worker_not_ready", "agent_id": agent_id,
                     })
                 if not plan.get("approval_required"):
                     return self._respond(start_response, "409 Conflict", {
