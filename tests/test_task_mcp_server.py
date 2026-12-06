@@ -22,6 +22,7 @@ class TaskMcpServerTests(unittest.TestCase):
             "AGENT_REGISTRY_PATH": str(root / "agents.json"),
             "APPROVAL_STORE_PATH": str(root / "approvals.json"),
             "JOB_QUEUE_PATH": str(root / "jobs.sqlite3"),
+            "SAQLAIN_ACTOR_ID": "test:user",
         })
         self.env_patch.start()
 
@@ -77,8 +78,7 @@ class TaskMcpServerTests(unittest.TestCase):
             async with Client(server) as client:
                 created = await client.call_tool("create_approval_request", {
                     "action": "publish_video", "summary": "Publish final export",
-                    "requested_by": "agent:video"
-                })
+                                    })
                 listed = await client.call_tool("list_pending_approval_requests", {})
                 tools = await client.list_tools()
                 return (json.loads(created.content[0].text),
@@ -93,9 +93,9 @@ class TaskMcpServerTests(unittest.TestCase):
         root = Path(self.temp_dir.name)
         tasks = TaskStore(root / "tasks.json")
         agents = AgentRegistry(root / "agents.json")
-        agents.register("research", "Research Agent", "Research")
+        agents.register("research", "Research Agent", "Research", owner_id="test:user")
         agents.update_state("research", "configured")
-        task = tasks.create_task("Research with MCP")
+        task = tasks.create_task("Research with MCP", owner_id="test:user")
         tasks.assign_agent(task["id"], "research")
 
         async def scenario():
@@ -106,6 +106,31 @@ class TaskMcpServerTests(unittest.TestCase):
         enqueued, listed = self.run_async(scenario())
         self.assertEqual(enqueued["job"]["task_id"], task["id"])
         self.assertEqual(len(listed["jobs"]), 1)
+
+    def test_mcp_tools_are_scoped_to_server_actor(self):
+        root = Path(self.temp_dir.name)
+        tasks = TaskStore(root / "tasks.json")
+        tasks.create_task("Alice task", owner_id="user:alice")
+        tasks.create_task("Bob task", owner_id="user:bob")
+
+        async def scenario():
+            async with Client(server) as client:
+                listed = await client.call_tool("list_workspace_tasks", {})
+                created = await client.call_tool("create_workspace_task", {"title": "Test actor task"})
+                approval = await client.call_tool("create_approval_request", {
+                    "action": "publish", "summary": "Actor-owned approval"
+                })
+                approvals = await client.call_tool("list_pending_approval_requests", {})
+                return (json.loads(listed.content[0].text),
+                        json.loads(created.content[0].text),
+                        json.loads(approval.content[0].text),
+                        json.loads(approvals.content[0].text))
+        listed, created, approval, approvals = self.run_async(scenario())
+        self.assertEqual([row["owner_id"] for row in listed["tasks"]], ["test:user"])
+        self.assertEqual(created["task"]["owner_id"], "test:user")
+        self.assertEqual(approval["approval"]["owner_id"], "test:user")
+        self.assertEqual(approval["approval"]["requested_by"], "test:user")
+        self.assertEqual([row["owner_id"] for row in approvals["approvals"]], ["test:user"])
 
     def test_rejects_invalid_status_without_mutating_task(self):
         async def scenario():
