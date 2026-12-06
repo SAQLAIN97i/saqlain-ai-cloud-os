@@ -59,7 +59,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Add authenticated single-actor approval API and gated agent assignment (production identity/dispatch still pending)
 - [x] Enforce actor ownership for task, approval, agent registry and job-monitoring HTTP API operations (internal MCP tenant context pending)
 - [x] Scope MCP task, agent, approval and job tools to a server-configured tenant identity (separate process per tenant required)\n- [x] Add owner-scoped persistent workspace memory store and MCP tools (explicit notes; substring search)
-- [ ] Add managed file storage with per-owner metadata and safe file access
+- [x] Add managed text-file storage with per-owner metadata, opaque IDs and safe MCP access
 - [ ] Add browser and coding tools
 - [ ] Add video workflow integration
 - [ ] Connect Telegram bot to a deployed backend
