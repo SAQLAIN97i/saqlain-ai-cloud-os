@@ -80,8 +80,9 @@ class TaskApiTests(unittest.TestCase):
         self.assertEqual(presets["voices"][0]["engine"], "kokoro")
         status, denied = call("/video/voices/profiles", token="")
         self.assertTrue(status.startswith("401"))
-        status, unavailable = call("/video/voices/profiles")
-        self.assertTrue(status.startswith("503") is False)  # injected client is available in this app
+        unavailable_response, unavailable = self.request("GET", "/video/voices/profiles")
+        self.assertTrue(unavailable_response["status"].startswith("503"))
+        self.assertEqual(unavailable["error"], "voicebox_unavailable")
 
     def test_health_requires_auth(self):
         response, body = self.request(token="")
