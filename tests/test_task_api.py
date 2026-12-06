@@ -148,7 +148,8 @@ class TaskApiTests(unittest.TestCase):
         response, outputs = self.request("GET", "/video/outputs")
         self.assertTrue(response["status"].startswith("200"))
         self.assertEqual(outputs["outputs"], [])
-\n    def test_health_requires_auth(self):
+
+    def test_health_requires_auth(self):
         response, body = self.request(token="")
         self.assertTrue(response["status"].startswith("401"))
         self.assertFalse(body["ok"])
