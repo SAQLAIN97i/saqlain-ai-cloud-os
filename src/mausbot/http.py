@@ -190,6 +190,11 @@ class MausBotHTTPAPI:
                 summary = f"Execute task {task_record['id']} with agent {agent_id}"
                 approval = self.approval_store.create(
                     "execute_task", summary, owner_id, owner_id=owner_id,
+                    metadata={
+                        "mausbot_plan_id": plan["plan_id"],
+                        "task_id": task_record["id"],
+                        "agent_id": agent_id,
+                    },
                 )
                 return self._respond(start_response, "202 Accepted", {
                     "ok": True, "task": assigned, "plan": plan,
