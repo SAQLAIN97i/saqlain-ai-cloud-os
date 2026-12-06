@@ -725,7 +725,7 @@ def create_app(
                     "task_id": task["id"], "title": task["title"],
                     "description": task["description"], "agent_id": agent_id,
                 }
-                if agent_id == "opencode":
+                if agent_id in {"opencode", "hermes"}:
                     if approval_store is None:
                         return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "approval_store_unavailable"})
                     approval_payload, approval_error = read_payload(environ)
@@ -733,7 +733,7 @@ def create_app(
                         return respond(start_response, approval_error[0], {"ok": False, "error": approval_error[1]})
                     approval_id = approval_payload.get("approval_id")
                     approval = approval_store.get(approval_id, owner_id=actor_id) if isinstance(approval_id, str) else None
-                    expected_summary = f"Execute task {task['id']} with agent opencode"
+                    expected_summary = f"Execute task {task['id']} with agent {agent_id}"
                     if approval is None or approval.get("status") != "approved" or approval.get("action") != "execute_task" or approval.get("summary") != expected_summary:
                         return respond(start_response, "409 Conflict", {"ok": False, "error": "opencode_execution_approval_required"})
                     job_payload["approval_id"] = approval_id
