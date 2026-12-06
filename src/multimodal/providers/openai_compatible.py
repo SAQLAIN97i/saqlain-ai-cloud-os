@@ -1,0 +1,163 @@
+"""Local OpenAI-compatible inference adapters for open-weight model servers.
+
+These adapters only talk to loopback endpoints by default. They do not download
+models or silently contact hosted inference providers. Deploy the model server
+separately, then inject credentials/configuration from the host environment.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import mimetypes
+import os
+import re
+import uuid
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
+
+from src.multimodal.models import Capability, PerceptionRequest, PerceptionResult
+
+
+_MAX_RESPONSE_BYTES = 2_000_000
+_MAX_TIMEOUT_SECONDS = 180
+_LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
+
+
+def _local_base_url(value: str) -> str:
+    if not isinstance(value, str) or len(value) > 500:
+        raise ValueError("Inference base URL is invalid.")
+    parsed = urlsplit(value)
+    if parsed.scheme != "http" or parsed.hostname not in _LOCAL_HOSTS:
+        raise ValueError("Local model adapters only allow http://localhost or loopback URLs.")
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError("Inference base URL must not contain credentials, query or fragment.")
+    if parsed.port not in (None, 80):
+        raise ValueError("Only the default local HTTP port is supported by this adapter.")
+    return value.rstrip("/")
+
+
+def _post_json(url: str, payload: dict, timeout: int, api_key: str | None) -> dict:
+    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    if api_key:
+        headers["Authorization"] = "Bearer " + api_key
+    body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    req = Request(url, data=body, headers=headers, method="POST")
+    try:
+        with urlopen(req, timeout=timeout) as response:
+            raw = response.read(_MAX_RESPONSE_BYTES + 1)
+    except (HTTPError, URLError, TimeoutError, OSError) as exc:
+        raise RuntimeError("Local model inference request failed.") from exc
+    if len(raw) > _MAX_RESPONSE_BYTES:
+        raise RuntimeError("Local model returned an oversized response.")
+    try:
+        result = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("Local model returned invalid JSON.") from exc
+    if not isinstance(result, dict):
+        raise RuntimeError("Local model returned an invalid response shape.")
+    return result
+
+
+class OpenAICompatibleVisionProvider:
+    """Vision-only adapter for local vLLM/llama.cpp/Ollama-compatible chat APIs."""
+
+    def __init__(self, model_id: str, *, base_url: str = "http://127.0.0.1:8000/v1",
+                 api_key: str | None = None, timeout_seconds: int = 120):
+        if not isinstance(model_id, str) or not model_id.strip() or len(model_id) > 200:
+            raise ValueError("A model identifier is required.")
+        if not isinstance(timeout_seconds, int) or isinstance(timeout_seconds, bool) or not 1 <= timeout_seconds <= _MAX_TIMEOUT_SECONDS:
+            raise ValueError("Timeout must be between 1 and 180 seconds.")
+        self.provider_id = "local-openai-compatible-vision"
+        self.model_id = model_id.strip()
+        self.capabilities = frozenset({Capability.VISION})
+        self.base_url = _local_base_url(base_url)
+        self.api_key = api_key
+        self.timeout_seconds = timeout_seconds
+
+    def analyze(self, request: PerceptionRequest) -> PerceptionResult:
+        if request.required_capabilities != frozenset({Capability.VISION}) or request.task_kind != "image":
+            raise ValueError("This adapter only supports single-task image vision requests.")
+        content = [{"type": "text", "text": request.prompt or "Describe this image accurately."}]
+        for media in request.media:
+            if not media.mime_type.startswith("image/"):
+                raise ValueError("Vision adapter received a non-image media part.")
+            encoded = base64.b64encode(media.data).decode("ascii")
+            content.append({"type": "image_url", "image_url": {
+                "url": f"data:{media.mime_type};base64,{encoded}"
+            }})
+        payload = {"model": self.model_id, "messages": [{"role": "user", "content": content}],
+                   "temperature": 0.2}
+        result = _post_json(self.base_url + "/chat/completions", payload,
+                            self.timeout_seconds, self.api_key)
+        try:
+            text = result["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise RuntimeError("Local vision model response is missing assistant content.") from exc
+        if isinstance(text, list):
+            text = "\n".join(str(item.get("text", "")) for item in text if isinstance(item, dict))
+        if not isinstance(text, str) or len(text) > 100_000:
+            raise RuntimeError("Local vision model returned invalid or oversized text.")
+        return PerceptionResult(self.provider_id, self.model_id, text)
+
+
+class OpenAICompatibleASRProvider:
+    """Speech-to-text adapter for a local OpenAI-compatible /audio/transcriptions API."""
+
+    def __init__(self, model_id: str, *, base_url: str = "http://127.0.0.1:8000/v1",
+                 api_key: str | None = None, timeout_seconds: int = 180):
+        if not isinstance(model_id, str) or not model_id.strip() or len(model_id) > 200:
+            raise ValueError("A model identifier is required.")
+        if not isinstance(timeout_seconds, int) or isinstance(timeout_seconds, bool) or not 1 <= timeout_seconds <= _MAX_TIMEOUT_SECONDS:
+            raise ValueError("Timeout must be between 1 and 180 seconds.")
+        self.provider_id = "local-openai-compatible-asr"
+        self.model_id = model_id.strip()
+        self.capabilities = frozenset({Capability.SPEECH_TO_TEXT})
+        self.base_url = _local_base_url(base_url)
+        self.api_key = api_key
+        self.timeout_seconds = timeout_seconds
+
+    def analyze(self, request: PerceptionRequest) -> PerceptionResult:
+        if request.required_capabilities != frozenset({Capability.SPEECH_TO_TEXT}) or request.task_kind != "audio":
+            raise ValueError("This adapter only supports speech-to-text audio requests.")
+        if len(request.media) != 1:
+            raise ValueError("ASR adapter expects exactly one audio file.")
+        media = request.media[0]
+        if not media.mime_type.startswith("audio/"):
+            raise ValueError("ASR adapter received non-audio media.")
+        extension = mimetypes.guess_extension(media.mime_type) or ".audio"
+        boundary = "saqlain-" + uuid.uuid4().hex
+        fields = [
+            ("model", self.model_id.encode()),
+            ("response_format", b"json"),
+            ("prompt", request.prompt.encode("utf-8")),
+        ]
+        chunks = []
+        for key, value in fields:
+            chunks.extend([f"--{boundary}\r\n".encode(),
+                           f'Content-Disposition: form-data; name="{key}"\r\n\r\n'.encode(),
+                           value, b"\r\n"])
+        chunks.extend([f"--{boundary}\r\n".encode(),
+                       f'Content-Disposition: form-data; name="file"; filename="audio{extension}"\r\n'.encode(),
+                       f"Content-Type: {media.mime_type}\r\n\r\n".encode(),
+                       media.data, b"\r\n", f"--{boundary}--\r\n".encode()])
+        headers = {"Content-Type": f"multipart/form-data; boundary={boundary}", "Accept": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = "Bearer " + self.api_key
+        req = Request(self.base_url + "/audio/transcriptions", data=b"".join(chunks),
+                      headers=headers, method="POST")
+        try:
+            with urlopen(req, timeout=self.timeout_seconds) as response:
+                raw = response.read(_MAX_RESPONSE_BYTES + 1)
+        except (HTTPError, URLError, TimeoutError, OSError) as exc:
+            raise RuntimeError("Local ASR inference request failed.") from exc
+        if len(raw) > _MAX_RESPONSE_BYTES:
+            raise RuntimeError("Local ASR returned an oversized response.")
+        try:
+            result = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise RuntimeError("Local ASR returned invalid JSON.") from exc
+        transcript = result.get("text") if isinstance(result, dict) else None
+        if not isinstance(transcript, str) or len(transcript) > 100_000:
+            raise RuntimeError("Local ASR response is missing a valid transcript.")
+        return PerceptionResult(self.provider_id, self.model_id, transcript, transcript=transcript)
