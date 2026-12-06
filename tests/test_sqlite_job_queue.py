@@ -87,6 +87,15 @@ class SQLiteJobQueueTests(unittest.TestCase):
         self.assertEqual(cancelled["status"], "cancelled")
         self.assertIsNone(self.queue.claim_next("worker"))
 
+    def test_monitoring_snapshot_counts_and_redacts_payload(self):
+        self.queue.enqueue("task-1", "research", {"private": "do-not-return"})
+        snapshot = self.queue.monitoring_snapshot()
+        self.assertEqual(snapshot["counts"]["queued"], 1)
+        self.assertEqual(snapshot["total"], 1)
+        self.assertEqual(snapshot["recent"][0]["task_id"], "task-1")
+        self.assertNotIn("payload", snapshot["recent"][0])
+        self.assertNotIn("private", str(snapshot))
+
     def test_rejects_invalid_inputs(self):
         with self.assertRaises(ValueError):
             self.queue.enqueue("task", "agent", [],)
