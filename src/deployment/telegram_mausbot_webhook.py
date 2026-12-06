@@ -86,9 +86,9 @@ def build_application(environ: Mapping[str, str] | None = None) -> Callable:
     handler = MausBotTelegramHandler(
         coordinator, registry, tasks, agents, queue, approvals, actor_map,
         bot_token=config.bot_token, media_assets=assets, perception_service=perception,
-        max_media_bytes=int(env.get("TELEGRAM_MAX_MEDIA_BYTES", "20000000")),
+        max_media_bytes=int(env.get("TELEGRAM_MEDIA_MAX_BYTES", "20000000")),
         media_background=_bool(env, "TELEGRAM_MEDIA_BACKGROUND", True),
-        max_concurrent_media_jobs=int(env.get("TELEGRAM_MAX_CONCURRENT_MEDIA_JOBS", "2")),
+        max_concurrent_media_jobs=int(env.get("TELEGRAM_MEDIA_MAX_CONCURRENT", "2")),
     )
 
     def application(environ, start_response):
