@@ -1,0 +1,15 @@
+{
+    email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+    encode zstd gzip
+
+    handle /telegram/* {
+        reverse_proxy telegram-webhook:8081
+    }
+
+    handle {
+        reverse_proxy workspace-api:8080
+    }
+}
