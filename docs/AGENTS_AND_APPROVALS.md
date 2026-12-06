@@ -195,3 +195,10 @@ Approval records now carry an `owner_id`. The authenticated API supports `POST /
 Approval records created by older versions without an owner are treated as `system:legacy` and are not visible through actor-scoped API requests. Trusted internal store/MCP calls may still use unscoped methods; do not expose those methods directly to untrusted clients. The MCP approval tools currently use this trusted internal path and do not yet carry an end-user tenant context.
 
 This milestone isolates the approval HTTP API only. Agent registry and job/worker monitoring remain shared, and the task API still requires an additional audit of every task lookup path before production multi-tenant use.
+
+
+## Job queue tenant ownership
+
+SQLite job rows now include `owner_id`. New jobs submitted by the authenticated task API inherit the server-resolved actor; the client cannot choose the owner. API queue monitoring filters aggregate counts and recent job metadata by that actor. Internal queue methods accept optional owner filters while trusted worker and MCP code may continue to use unscoped operations.
+
+Existing SQLite databases are migrated in place with legacy rows assigned to `system:legacy`, keeping them out of user-scoped monitoring. Worker claims remain shared across owners by design: this is one internal execution pool, not a tenant-facing listing API. Worker identity, adapter isolation and per-tenant execution quotas are not implemented. Agent registry metadata remains shared and is the next isolation boundary to address.
