@@ -307,6 +307,14 @@ def create_video_project(title: str, aspect_ratio: str, scenes_json: str) -> str
         scenes = json.loads(scenes_json)
     except (TypeError, json.JSONDecodeError):
         return json.dumps({"error": "invalid_scenes_json"})
+    if not isinstance(scenes, list):
+        return json.dumps({"error": "invalid_scenes_json"})
+    owned_assets = {row["id"] for row in _media_assets().list_assets(_actor_id(), limit=200)}
+    for scene in scenes:
+        if isinstance(scene, dict):
+            references = scene.get("asset_ids", [])
+            if not isinstance(references, list) or any(asset_id not in owned_assets for asset_id in references):
+                return json.dumps({"error": "media_asset_not_found_or_not_owned"})
     record = _video_projects().create(_actor_id(), title, aspect_ratio, scenes)
     return json.dumps({"project": record}, ensure_ascii=False)
 
