@@ -10,7 +10,7 @@ from src.multimodal.providers.openai_compatible import (
     OpenAICompatibleVisionProvider,
 )
 from src.multimodal.router import ProviderRegistration, ProviderRouter
-from src.multimodal.providers.tts import MossTTSProvider
+from src.multimodal.providers.tts import MossTTSProvider, MossTTSRendererAdapter
 from src.video.assets import MediaAssetStore
 
 
@@ -78,4 +78,24 @@ def build_local_tts_provider(assets: MediaAssetStore, environ: Mapping[str, str]
         base_url=env.get("SAQLAIN_TTS_BASE_URL", "http://127.0.0.1:8000"),
         api_key=env.get("SAQLAIN_TTS_API_KEY", "EMPTY"),
         timeout_seconds=int(env.get("SAQLAIN_TTS_TIMEOUT_SECONDS", "900")),
+    )
+
+
+def build_local_tts_renderer_adapter(
+    assets: MediaAssetStore,
+    owner_id: str,
+    environ: Mapping[str, str] | None = None,
+    *,
+    voice_profiles: dict[str, dict] | None = None,
+) -> MossTTSRendererAdapter | None:
+    """Build the FFmpeg storyboard narration adapter for one owner."""
+    env = os.environ if environ is None else environ
+    provider = build_local_tts_provider(assets, env)
+    if provider is None:
+        return None
+    return MossTTSRendererAdapter(
+        provider,
+        owner_id,
+        voice_profiles=voice_profiles,
+        default_language=env.get("SAQLAIN_TTS_DEFAULT_LANGUAGE") or None,
     )
