@@ -1,6 +1,5 @@
 import tempfile
 import unittest
-import wave
 from pathlib import Path
 
 from src.multimodal.video_extractor import FFmpegVideoExtractor
@@ -18,18 +17,19 @@ class FFmpegVideoExtractorTests(unittest.TestCase):
 
         ffmpeg = root / "ffmpeg"
         audio_script = (
-            "import wave\n"
-            "with wave.open(str(out), 'wb') as wav:\n"
-            "    wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(16000)\n"
-            "    wav.writeframes(b'\\x00\\x00' * 1600)\n"
+            "    import wave\n"
+            "    with wave.open(str(out), 'wb') as wav:\n"
+            "        wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(16000)\n"
+            "        wav.writeframes(b'\\x00\\x00' * 1600)\n"
         )
+        frame_payload = frame_bytes if frame_bytes is not None else bytes([255, 216, 255]) + b"frame"
         script = (
             "#!/usr/bin/env python3\n"
             "import pathlib, sys\n"
             "args=sys.argv[1:]\n"
             "out=pathlib.Path(args[-1])\n"
             "if '-frames:v' in args:\n"
-            f"    out.write_bytes({(frame_bytes if frame_bytes is not None else b'\\xff\\xd8\\xffframe')!r})\n"
+            f"    out.write_bytes({frame_payload!r})\n"
             "elif '-vn' in args:\n"
             + (audio_script if audio else "    sys.exit(1)\n")
         )
