@@ -158,16 +158,16 @@ class MausBotHTTPAPI:
                     risk=payload.get("risk", "write"),
                 )
                 agent_id = plan["agent"]["id"]
-                if agent_id not in {"opencode", "hermes", "aider", "openclaw", "openhands"}:
-                    return self._respond(start_response, "501 Not Implemented", {
-                        "ok": False, "error": "agent_dispatch_adapter_not_enabled",
-                        "agent_id": agent_id,
-                    })
                 agent = next((
                     row for row in self.agent_registry.list_agents(owner_id=owner_id)
                     if row.get("id") == agent_id
                 ), None)
-                if agent is None or agent.get("state") not in {"configured", "online"}:
+                if not is_executable_agent(agent):
+                    return self._respond(start_response, "501 Not Implemented", {
+                        "ok": False, "error": "agent_dispatch_adapter_not_enabled",
+                        "agent_id": agent_id,
+                    })
+                if agent.get("state") not in {"configured", "online"}:
                     return self._respond(start_response, "409 Conflict", {
                         "ok": False, "error": "agent_worker_not_ready", "agent_id": agent_id,
                     })
