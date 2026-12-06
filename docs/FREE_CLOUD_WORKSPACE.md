@@ -8,23 +8,25 @@ This is the supported **development / on-demand** deployment path for an owner w
 - The Codespace is a remote Linux VM, not a permanent server.
 - On a personal GitHub Free account, GitHub currently includes 120 Codespaces core-hours and 15 GB-month storage per month. On a 2-core machine, 120 core-hours is up to 60 active hours. Usage is limited and resets monthly.
 - Codespaces stop after an idle timeout (30 minutes by default) and have a maximum lifetime of 12 hours. A stopped Codespace cannot receive Telegram webhooks or execute background jobs.
-- Do not add a payment method or spending limit if you want a hard no-charge boundary; GitHub blocks additional usage after included quota is exhausted.
+- To avoid surprise charges, either do not add a payment method or, if you add one, set the Codespaces spending limit to $0. Once included quota is exhausted, additional usage is blocked under that limit.
 - This is suitable for development, testing and on-demand sessions, **not a 24/7 always-on bot**.
 - A free Codespace does not include a GPU. This profile uses Qwen3-4B GGUF Q4_K_M (about 2.5 GB) on CPU with a 4K context and two threads. It is a practical no-model-API-key starting point, but generation will be slower than a GPU. High-quality vision, audio, image/video generation and heavy rendering are not included in this CPU profile.
-- The Codespaces worker image installs OpenCode v2, Hermes CLI and OpenClaw Gateway and routes all three to the local Qwen3-4B server without a hosted model API key. The default agent workspace and its memory files are stored under `workspaces/`, which is Git-ignored by default. The OpenCode server and OpenClaw Gateway bind only to loopback inside the worker container; their generated password/token credentials are passed only to that worker. Other agent CLIs (Aider and OpenHands) are not bundled; keep them disabled until their runtimes and isolated services are installed.
+- The Codespaces worker image installs OpenCode CLI v2.4.5, Hermes CLI and OpenClaw Gateway and routes all three to the local Qwen3-4B server without a hosted model API key. The default agent workspace and its memory files are stored under `workspaces/`, which is Git-ignored by default. The OpenCode server and OpenClaw Gateway bind only to loopback inside the worker container; their generated password/token credentials are passed only to that worker. Other agent CLIs (Aider and OpenHands) are not bundled; keep them disabled until their runtimes and isolated services are installed.
 
 Check your own remaining allowance in GitHub billing before creating a Codespace. GitHub's current quota and idle-timeout rules are documented in [Codespaces included usage](https://docs.github.com/en/codespaces/troubleshooting/troubleshooting-included-usage) and [Codespaces billing](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces).
 
 ## Create the cloud workspace from Android
 
-1. Open the repository on GitHub while signed in to your personal account.
+1. [Open MausBot directly in GitHub Codespaces](https://codespaces.new/SAQLAIN97i/saqlain-ai-cloud-os) while signed in to your personal account. If the link opens the repository instead, choose **Code → Codespaces → Create codespace on main**.
 2. Open **Code → Codespaces → Create codespace on main**.
 3. Select the smallest available machine (2 cores) to conserve included core-hours.
-4. Wait for the dev container to finish setup. It generates a private API token and webhook secret in the ignored .env file, then downloads and starts a CPU-only Qwen3-4B local model, builds the OpenCode/Hermes/OpenClaw worker image, and starts MausBot Core, OpenCode, Hermes and OpenClaw together. The first model download is about 2.5 GB and can take several minutes.
+4. Wait for the dev container to finish setup. It generates private API, OpenCode and OpenClaw credentials in the ignored .env file, then downloads and starts a CPU-only Qwen3-4B local model, builds the OpenCode/Hermes/OpenClaw worker image, and waits for the agent worker health check before reporting readiness. The first model download is about 2.5 GB and can take several minutes.
 5. Open the **Ports** tab. Port 8000 is the authenticated MausBot API/web workspace; keep it private. Port 8001 is the Telegram webhook and must be public for Telegram to reach it. The webhook validates Telegram’s secret header and the configured numeric owner allowlist.
 6. To use Telegram, create a bot with BotFather and obtain your numeric Telegram user ID. Add these as Codespaces repository or account secrets named TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_IDS before creating the Codespace. Never put tokens in Git commits, issue comments or chat messages.
 
 The generated API token is stored in .env inside the Codespace. Do not print it in logs or expose it to browser JavaScript. Use the existing authenticated API client/session flow.
+
+Before deleting a Codespace, export or commit important files from `workspaces/`. That folder is Git-ignored, and its contents plus Docker volumes are removed when the Codespace is deleted.
 
 ## Telegram webhook
 

@@ -32,6 +32,8 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
         self.assertIn("opencode-data:/app/.local/share/opencode", self.worker)
         self.assertIn("MAUSBOT_OPENCODE_PASSWORD:", self.worker)
         self.assertIn("scripts/start-agent-worker.sh", self.worker)
+        self.assertIn('test: ["CMD-SHELL", "test -f /tmp/agent-worker-ready"]', self.worker)
+        self.assertIn("start_period: 300s", self.worker)
 
     def test_worker_image_pins_opencode_openclaw_and_hermes_runtimes(self):
         dockerfile = (ROOT / "Dockerfile.worker").read_text(encoding="utf-8")

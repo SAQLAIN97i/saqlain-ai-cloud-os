@@ -2,6 +2,8 @@
 
 A modular, multi-agent AI workspace designed for Telegram-first access.
 
+[**Launch MausBot in GitHub Codespaces**](https://codespaces.new/SAQLAIN97i/saqlain-ai-cloud-os) — no personal server or local PC required (subject to the account's included Codespaces quota).
+
 ## Project direction
 
 - **Product-level controller:** MausBot (deterministic capability router, authenticated planning and approval-first dispatch APIs, local model chat, and approval-gated OpenCode/Hermes/Aider/OpenClaw/OpenHands adapters plus a generic MCP stdio agent bridge implemented)

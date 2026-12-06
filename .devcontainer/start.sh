@@ -92,6 +92,31 @@ docker compose up -d --build api
 
 if [[ "$hermes_enabled" == "yes" || "$openclaw_enabled" == "yes" || "$opencode_enabled" == "yes" ]]; then
   docker compose --profile agent-worker --profile local-model up -d --build agent-worker
+  worker_container="$(docker compose --profile agent-worker --profile local-model ps -q agent-worker)"
+  if [[ -z "$worker_container" ]]; then
+    echo "MausBot agent worker container was not created."
+    exit 1
+  fi
+  worker_ready=no
+  for _ in $(seq 1 180); do
+    if ! worker_health="$(docker inspect --format '{{.State.Health.Status}}' "$worker_container" 2>/dev/null)"; then
+      worker_health=missing
+    fi
+    if [[ "$worker_health" == "healthy" ]]; then
+      worker_ready=yes
+      break
+    fi
+    if [[ "$worker_health" == "unhealthy" || "$worker_health" == "missing" ]]; then
+      break
+    fi
+    sleep 2
+  done
+  if [[ "$worker_ready" != "yes" ]]; then
+    docker compose --profile agent-worker --profile local-model logs --tail 80 agent-worker || true
+    echo "MausBot agent worker did not become healthy within 6 minutes."
+    exit 1
+  fi
+  echo "MausBot agent worker is healthy."
   echo "MausBot Core, local Qwen3-4B and configured agent worker services are running together."
 else
   docker compose --profile agent-worker stop agent-worker >/dev/null 2>&1 || true
