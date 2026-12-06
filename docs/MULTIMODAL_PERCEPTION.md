@@ -27,13 +27,25 @@ Qwen3-Omni is a large cloud-worker model, not an Android-phone model. The upstre
 
 A documented local server launch is:
 
-`vllm serve Qwen/Qwen3-Omni-30B-A3B-Instruct --omni --port 8091`
+`vllm serve Qwen/Qwen3-Omni-30B-A3B-Instruct --omni --host 127.0.0.1 --port 8091`
 
-The Qwen3-Omni vLLM-Omni example uses the OpenAI-compatible Chat Completions endpoint and `video_url`; its UI example sets `mm_processor_kwargs.use_audio_in_video=true` to include the video's audio track. The adapter follows that request shape. Keep the server bound to loopback behind the private worker process; do not expose the inference endpoint publicly.
+The Qwen3-Omni vLLM-Omni example uses the OpenAI-compatible Chat Completions endpoint and `video_url`; its UI example sets `mm_processor_kwargs.use_audio_in_video=true` to include the video's audio track. The adapter follows that request shape.
+
+For image/document understanding:
+
+`vllm serve Qwen/Qwen3-VL-8B-Instruct --host 127.0.0.1 --port 8000`
+
+For Hindi speech transcription:
+
+`sglang serve --model-path Qwen/Qwen3-ASR-1.7B --served-model-name Qwen/Qwen3-ASR-1.7B --trust-remote-code --host 127.0.0.1 --port 8001`
+
+The ASR adapter posts multipart audio to `/v1/audio/transcriptions`, which the Qwen3-ASR vLLM/SGLang serving paths document as an OpenAI-compatible endpoint.
+
+Keep every server bound to loopback behind the private worker process; do not expose inference endpoints publicly. These commands require a compatible CUDA/GPU host and do not run on the Android phone.
 
 For Hindi TTS, the documented SGLang-Omni launch is:
 
-`sgl-omni serve --model-path OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5 --port 8002`
+`sgl-omni serve --model-path OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5 --host 127.0.0.1 --port 8002`
 
 The TTS adapter sends to `http://127.0.0.1:8002/v1/audio/speech`. The example ports are intentionally distinct: Qwen3-VL on 8000, Qwen3-ASR on 8001, MOSS-TTS on 8002, and Qwen3-Omni on 8091. The model accepts an optional language hint and reference audio/transcript for voice cloning; reference audio is read from the user's private asset store and sent only to this local endpoint.
 
