@@ -100,12 +100,14 @@ class FFmpegVideoExtractorTests(unittest.TestCase):
             "SAQLAIN_FFPROBE_BINARY": "/opt/ffprobe",
             "SAQLAIN_VIDEO_MAX_FRAMES": "8",
             "SAQLAIN_VIDEO_FRAME_WIDTH": "512",
+            "SAQLAIN_VIDEO_MAX_TOTAL_BYTES": "10000000",
             "SAQLAIN_VIDEO_AUDIO_SAMPLE_SECONDS": "15",
             "SAQLAIN_VIDEO_EXTRACTION_TIMEOUT_SECONDS": "120",
         })
         self.assertIsInstance(extractor, FFmpegVideoExtractor)
         self.assertEqual(extractor.max_frames, 8)
         self.assertEqual(extractor.frame_width, 512)
+        self.assertEqual(extractor.max_total_bytes, 10_000_000)
         self.assertEqual(extractor.audio_sample_seconds, 15)
         self.assertEqual(extractor.timeout_seconds, 120)
 
