@@ -48,7 +48,7 @@ Example body:
 }
 ```
 
-Current dispatch-enabled agents are OpenCode and Hermes. Their worker factories must be configured and their AgentRegistry state must be `configured` or `online`; other catalog entries remain non-executable until their adapters are implemented.
+Current dispatch-enabled agents are OpenCode, Hermes and Aider. Their worker factories must be configured and their AgentRegistry state must be `configured` or `online`; other catalog entries remain non-executable until their adapters are implemented.
 
 The response contains a task ID and an approval ID. A human then:
 1. Approves it with `POST /approvals/{approval_id}/decision` and body `{"decision":"approved"}`.

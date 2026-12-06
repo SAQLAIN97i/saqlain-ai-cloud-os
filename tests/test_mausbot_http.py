@@ -146,6 +146,22 @@ class MausBotHTTPAPITests(unittest.TestCase):
         self.assertEqual(enqueue_status, "202 Accepted")
         self.assertEqual(enqueued["job"]["payload"]["approval_id"], approval_id)
 
+    def test_dispatch_routes_to_aider_worker_with_approval(self):
+        self.registry.register_agent(
+            "aider", "Aider", "aider", "cli_adapter", ["coding", "code_review"],
+            owner_id="user:alice", state="configured", requires_approval=True,
+        )
+        self.agent_registry.register("aider", "Aider", "Coding agent", "aider-cli", owner_id="user:alice")
+        self.agent_registry.update_state("aider", "configured", owner_id="user:alice")
+        status, result = self.request("POST", "/mausbot/dispatch", payload={
+            "task": "Refactor the code and add tests",
+            "required_capabilities": ["coding"],
+            "requested_agent": "aider",
+        })
+        self.assertEqual(status, "202 Accepted")
+        self.assertEqual(result["plan"]["agent"]["id"], "aider")
+        self.assertEqual(result["approval"]["summary"], f"Execute task {result['task']['id']} with agent aider")
+
     def test_dispatch_refuses_unconfigured_worker(self):
         self.registry.register_agent(
             "opencode", "OpenCode", "opencode", "http_server_adapter", ["coding"],

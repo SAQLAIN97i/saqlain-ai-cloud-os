@@ -6,6 +6,7 @@ from typing import Any, Callable
 
 from src.approvals.store import ApprovalStore
 from .hermes import HermesCLIAdapter
+from .aider import AiderCLIAdapter
 from .opencode import OpenCodeHTTPAdapter
 
 
@@ -108,3 +109,16 @@ class HermesQueueAdapter(ApprovedAgentQueueAdapter):
         if not isinstance(adapter, HermesCLIAdapter):
             raise TypeError("adapter must be a HermesCLIAdapter.")
         super().__init__(adapter, approval_store, "hermes", lease_seconds, heartbeat_interval_seconds)
+
+
+class AiderQueueAdapter(ApprovedAgentQueueAdapter):
+    """Queue bridge for the local Aider coding CLI adapter."""
+
+    def __init__(
+        self, adapter: AiderCLIAdapter, approval_store: ApprovalStore,
+        lease_seconds: int = 3600,
+        heartbeat_interval_seconds: float | None = None,
+    ):
+        if not isinstance(adapter, AiderCLIAdapter):
+            raise TypeError("adapter must be an AiderCLIAdapter.")
+        super().__init__(adapter, approval_store, "aider", lease_seconds, heartbeat_interval_seconds)
