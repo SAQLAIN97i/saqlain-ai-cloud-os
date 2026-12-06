@@ -169,6 +169,35 @@ class LocalAdapterTests(unittest.TestCase):
                 result = adapter.synthesize("Hello", voice="asha", owner_id="owner:a")
             self.assertEqual(result["mime_type"], "audio/wav")
 
+    def test_moss_renderer_resolves_persistent_voice_library_profile_ids(self):
+        with tempfile.TemporaryDirectory() as temp:
+            assets = MediaAssetStore(Path(temp) / "assets")
+            reference = assets.save_base64(
+                "owner:a", "reference.wav", "audio/wav",
+                base64.b64encode(self.make_wav()).decode(),
+            )
+            library = VoiceLibraryStore(Path(temp) / "voices.json", assets)
+            profile = library.create(
+                "owner:a", "Narrator", reference["id"], "Hello there.",
+                language="hi-IN", instructions="Warm storyteller", voice="default",
+            )
+            adapter = MossTTSRendererAdapter(
+                MossTTSProvider(assets), None, voice_profiles=library,
+            )
+            with self.assertRaises(LookupError):
+                adapter.synthesize("Namaste", voice=profile["id"], owner_id="owner:b")
+            with patch("src.multimodal.providers.tts._open_local",
+                       return_value=FakeResponse(self.make_wav())) as mocked:
+                result = adapter.synthesize(
+                    "Namaste dosto", voice=profile["id"], owner_id="owner:a",
+                )
+            payload = json.loads(mocked.call_args.args[0].data.decode())
+            self.assertEqual(payload["language"], "Hindi")
+            self.assertEqual(payload["instructions"], "Warm storyteller")
+            self.assertEqual(payload["ref_text"], "Hello there.")
+            self.assertTrue(payload["ref_audio"].startswith("data:audio/wav;base64,"))
+            self.assertEqual(result["mime_type"], "audio/wav")
+
     def test_moss_tts_rejects_voice_reference_from_another_owner(self):
         with tempfile.TemporaryDirectory() as temp:
             store = MediaAssetStore(Path(temp) / "assets")
