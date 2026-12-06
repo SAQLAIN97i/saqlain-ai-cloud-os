@@ -153,9 +153,9 @@ class FFmpegRendererTests(unittest.TestCase):
             )
             fake = root / "fake-ffmpeg"
             fake.write_text(
-                "#!/usr/bin/env python3\\n"
-                "import pathlib, sys\\n"
-                "pathlib.Path(sys.argv[-1]).write_bytes(bytes([0,0,0,24]) + b'ftypisom' + b'fake')\\n",
+                "#!/usr/bin/env python3\n"
+                "import pathlib, sys\n"
+                "pathlib.Path(sys.argv[-1]).write_bytes(bytes([0,0,0,24]) + b'ftypisom' + b'fake')\n",
                 encoding="utf-8",
             )
             fake.chmod(0o755)
