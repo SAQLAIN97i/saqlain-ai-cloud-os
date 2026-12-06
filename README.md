@@ -44,7 +44,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Controlled browser controller and MCP tools for HTTPS navigation, bounded page reading, selector-based click/fill, and fail-closed behavior until a trusted browser runtime is injected.
 - Coding workspace foundation with bounded source inspection, path/symlink restrictions and review-only unified-diff proposals; no file writes or code execution.
 - Owner-scoped video storyboard store and MCP tools with scene narration, visual prompts, aspect ratios, duration totals and opaque asset references; authenticated REST CRUD and dashboard scene editor with per-scene Voicebox voice assignment.
-- Private media asset manager with owner isolation, opaque IDs, base64 upload/read, MIME/signature checks, SHA-256 integrity verification and storyboard ownership validation; no public asset URLs or CDN.
+- Private media asset manager with owner isolation, opaque IDs, small base64 uploads plus authenticated raw streaming uploads for large files, MIME/signature checks, SHA-256 integrity verification and storyboard ownership validation; no public asset URLs or CDN. See [streaming media upload docs](docs/MEDIA_UPLOADS.md).
 - Bounded video render orchestration contract connected to owner-scoped SQLite render jobs, private MP4/WebM output storage, SHA-256 verification and MCP enqueue/output-metadata tools; authenticated storyboard CRUD, per-scene voice editor, guarded render enqueue, job monitoring and private export downloads; a trusted renderer remains injectable and no rendering runtime is bundled.
 - Provider-neutral multimodal perception contracts and capability-aware routing for owner-scoped image, audio/transcription and uploaded-video analysis; remote media sharing is disabled unless explicitly allowed.
 - Local OpenAI-compatible vision, Qwen3-Omni multimodal, Qwen3-ASR and MOSS-TTS adapters for separately hosted open-weight models; MOSS-TTS has an owner-aware shared storyboard-renderer adapter with persistent voice-library lookup and FFmpeg speech-speed processing.
@@ -86,7 +86,8 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Add browser policy/controller and MCP adapter contract (live browser runtime still pending)
 - [x] Add read-only coding inspection and review-only diff proposal MCP tools (apply/execute integration pending)
 - [x] Add validated video storyboard planning and owner-scoped MCP tools
-- [x] Add private owner-scoped media asset storage and MCP tools (cloud object storage, generation and rendering adapters pending)
+- [x] Add private owner-scoped media asset storage and MCP tools
+- [x] Add authenticated chunked raw media uploads with incremental SHA-256 and configurable infrastructure/application limits (object storage/CDN remains future work)
 - [x] Add bounded video render orchestration contract and fake-renderer tests (real Remotion/FFmpeg adapter and deployment pending)
 - [x] Connect video render jobs to SQLite queue and private owner-scoped output storage (real Remotion/FFmpeg adapter pending)
 - [x] Expose owner-scoped video render queue and output metadata through MCP (worker/runtime registration pending)
