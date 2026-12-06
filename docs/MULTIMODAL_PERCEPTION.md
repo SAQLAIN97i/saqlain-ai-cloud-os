@@ -65,7 +65,7 @@ The TTS adapter sends to `http://127.0.0.1:8002/v1/audio/speech`. The example po
 - Local ComfyUI image generation adapter submits a deployment-owned API workflow to a loopback-only server, polls execution history, downloads only validated output images, and stores them as private owner-scoped assets.
 - Storyboard image generation is queued through SQLite and atomically attaches the generated image to the requested scene; worker heartbeats, per-job owner context and image/file size limits are enforced.
 - Hermes MCP can create, list and delete voice profiles and update storyboards to assign profile IDs per scene.
-- Environment-based provider factory with all model integrations disabled by default; it only permits loopback HTTP endpoints and can enable Omni, ASR and specialist vision independently. A shared renderer factory wires FFmpeg, MOSS-TTS and the persistent owner-scoped voice library.
+- Environment-based provider factory with all model integrations disabled by default; it only permits loopback HTTP endpoints and can enable Omni, ASR, specialist vision, MOSS-TTS and ComfyUI independently. A shared renderer factory wires FFmpeg, MOSS-TTS and the persistent owner-scoped voice library.
 - Dedicated Hindi-capable Qwen3-ASR route is kept separate from Qwen3-Omni because the latter's published speech-input list does not include Hindi.
 - Fake-adapter tests; no model weights, provider SDK, decoder or remote endpoint is bundled.
 
@@ -78,7 +78,7 @@ No model weights, ComfyUI server, inference server, ASR/TTS runtime, FFmpeg deco
 - Callers provide only opaque asset IDs; bytes are fetched through `MediaAssetStore` with owner checks and integrity verification.
 - No arbitrary URLs, filesystem paths or shell commands enter the perception API.
 - Remote media transmission requires explicit consent at the call boundary.
-- Production adapters must implement TLS, bounded timeouts, response-size limits, secret redaction, retry policy and provider-side retention review.
+- Any future remote adapters must implement TLS, bounded timeouts, response-size limits, secret redaction, retry policy and provider-side retention review. The current local adapters require loopback-only endpoints, disable redirects and bypass environment proxies.
 - The production video extractor must use a host-configured executable/runtime with argument arrays, isolated temporary storage, resource quotas and network disabled. Do not execute user-supplied FFmpeg arguments.
 
 ## Next integration gates
@@ -87,6 +87,6 @@ No model weights, ComfyUI server, inference server, ASR/TTS runtime, FFmpeg deco
 2. Confirm exact model/runtime license and hardware needs.
 3. Deploy a compatible vLLM-Omni build with Qwen3-Omni-30B-A3B-Instruct and run live image/audio/video adapter contract tests.
 4. Deploy Qwen3-ASR separately for Hindi transcription and verify accuracy on Indian-accented/noisy speech.
-5. Deploy SGLang-Omni with MOSS-TTS-Local-Transformer-v1.5 and run the local TTS adapter tests; then connect the dashboard Voice Library UI to the persistent store and implement render-time speech tempo processing.
-6. Add trusted FFmpeg extraction only for fallback models that need frame sampling; verify malformed media handling/resource limits.
-7. Only then expose perception tools to Hermes and the Telegram/dashboard interfaces.
+5. Deploy SGLang-Omni with MOSS-TTS-Local-Transformer-v1.5 and run live Hindi TTS and voice-cloning tests against the existing persistent Voice Library.
+6. Deploy ComfyUI with a reviewed FLUX.1-schnell API workflow; benchmark scene consistency, prompt adherence, output size and latency on the selected GPU host.
+7. Add dashboard controls for queued scene-image generation and render-progress previews; verify the full image-to-video path on real hardware.
