@@ -37,7 +37,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - MCP read access to the agent registry and safe creation/listing of human-approval requests (approval decisions are intentionally excluded).
 - Owner-scoped persistent workspace memory store with save, substring search, list and delete tools exposed through MCP.
 - Private-root workspace text-file storage with per-owner isolation, opaque IDs, bounded UTF-8 content and MCP save/list/read/delete tools.
-- Injectable task-dispatch prototype with agent readiness checks and adapter-failure handling; no real execution adapter is bundled.
+- Injectable task-dispatch prototype with agent readiness checks and adapter-failure handling; a dedicated approval-gated OpenCode HTTP worker adapter is now included, while other agent adapters remain deployment-provided.
 - Persistent single-process queue operations with worker leases, heartbeats, retry limits and expired-lease recovery.
 - Transactional SQLite job queue connected to authenticated task API and MCP enqueue/list tools, with one active job per task.
 - Synchronous queue worker framework with lease heartbeats, agent readiness checks, explicitly injected adapters, adapter-filtered atomic job claims, retry-aware acknowledgements, and optional task lifecycle synchronization; dedicated workers leave unrelated agent jobs untouched.
@@ -111,10 +111,11 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 
 The optional FLUX.1-schnell storyboard image generator requires a trusted local ComfyUI API workflow. Follow the [ComfyUI deployment runbook](docs/COMFYUI_DEPLOYMENT.md) for installation, workflow export, node-ID configuration and loopback-only networking.
 
-## Architecture decision
+## Architecture decisions
 
+- [MausBot central multi-agent control plane](docs/MAUSBOT_CONTROL_PLANE.md)
 - [Hermes orchestrator evaluation decision](docs/ADR-001-hermes-orchestrator.md)
 
 ## Important limitation
 
-The task API and task store are code components, not a deployed cloud service. The web UI is wired to the authenticated task and monitoring API through same-origin routes, but it cannot connect until a secure session/proxy and backend are deployed. No agent runtime, browser automation, terminal execution or real video rendering service is connected yet. The render contract is tested with a fake adapter only. A persistent runtime and secure deployment endpoint are still required.
+The task API and task store are code components, not a deployed cloud service. The web UI is wired to the authenticated task and monitoring API through same-origin routes, but it cannot connect until a secure session/proxy and backend are deployed. No live OpenCode server, Hermes runtime, browser automation, or real video rendering service is deployed yet. The OpenCode adapter is implemented and approval-gated, but it remains disabled until a trusted worker host and loopback server are configured. The render contract is tested with a fake adapter only. A persistent runtime and secure deployment endpoint are still required.
