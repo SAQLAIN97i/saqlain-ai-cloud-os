@@ -314,6 +314,11 @@ class MausBotCoordinator:
         risk: str = "read",
     ) -> dict[str, Any]:
         task = _required_text(task, "task", 12000)
+        owner_id = _required_text(owner_id, "owner_id", 120)
+        if data_classification not in _CLASSIFICATIONS:
+            raise ValueError("Unsupported data classification.")
+        if not isinstance(allow_remote, bool):
+            raise ValueError("allow_remote must be a boolean consent flag.")
         caps = set(_capabilities(required_capabilities))
         if risk not in _RISKS:
             raise ValueError("risk must be read, write, external or privileged.")
@@ -357,7 +362,7 @@ class MausBotCoordinator:
         if plan.get("execution_status") != "planned":
             raise ValueError("Only a newly planned task can be executed.")
         if plan.get("approval_required"):
-            if self.approval_verifier is None or not self.approval_verifier(copy.deepcopy(plan)):
+            if self.approval_verifier is None or self.approval_verifier(copy.deepcopy(plan)) is not True:
                 return {"status": "waiting_approval", "plan_id": plan_id}
         agent_id = (plan.get("agent") or {}).get("id")
         agent = next((row for row in self.registry.list_agents(plan.get("owner_id", "")) if row["id"] == agent_id), None)
