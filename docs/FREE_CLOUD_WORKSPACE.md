@@ -20,7 +20,7 @@ Check your own remaining allowance in GitHub billing before creating a Codespace
 1. Open the repository on GitHub while signed in to your personal account.
 2. Open **Code → Codespaces → Create codespace on main**.
 3. Select the smallest available machine (2 cores) to conserve included core-hours.
-4. Wait for the dev container to finish setup. It generates a private API token and webhook secret in the ignored .env file, then starts the MausBot API and unified worker.
+4. Wait for the dev container to finish setup. It generates a private API token and webhook secret in the ignored .env file, then starts the MausBot API. The unified worker starts automatically only after at least one specialist is explicitly enabled.
 5. Open the **Ports** tab. Port 8000 is the authenticated MausBot API/web workspace. Keep it private.
 6. To use Telegram, create a Telegram bot with BotFather and obtain your numeric Telegram user ID. Add these as Codespaces repository or account secrets named TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_IDS, then rebuild/restart the Codespace. Never put tokens in Git commits, issue comments or chat messages.
 
@@ -42,7 +42,7 @@ The forwarded hostname may change when a Codespace is recreated. Re-register the
 
 ## Enable agents safely
 
-The unified worker starts alongside MausBot Core but has no enabled specialists by default. Before enabling an adapter:
+The unified worker runs alongside MausBot Core once a specialist is enabled. It cannot start usefully with an empty adapter list. The current worker image does not bundle third-party agent CLIs; install the chosen runtime in a reviewed derived worker image (configured with SAQLAIN_WORKER_IMAGE) before enabling it. Before enabling an adapter:
 
 1. Install its exact upstream CLI or start its service in the Codespace environment.
 2. Check the official installation and license terms, pin a release/version, and run its own health check.
