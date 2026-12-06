@@ -50,7 +50,7 @@ The Codespaces worker image installs Hermes CLI and routes it to the local Qwen3
 4. Enable one specialist at a time, then run an owner-bound approval and harmless end-to-end task.
 5. Keep agent credentials separate from Telegram/API credentials. Do not put secrets in task prompts.
 
-Hermes is installed in the Codespaces worker image using the official non-interactive installer, with computer-use omitted in the headless workspace. The local model is [Qwen3-4B-GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF), Apache-2.0, served by [llama.cpp](https://github.com/ggml-org/llama.cpp). OpenCode, Aider, OpenHands and OpenClaw still require separate upstream runtime images and configuration.
+Hermes is installed in the Codespaces worker image using the [official non-interactive installer](https://hermes-agent.nousresearch.com/docs/getting-started/installation), with computer-use omitted in the headless workspace. The local model is [Qwen3-4B-GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF), Apache-2.0, served by [llama.cpp](https://github.com/ggml-org/llama.cpp). OpenCode, Aider, OpenHands and OpenClaw still require separate upstream runtime images and configuration.
 
 For production-grade per-agent isolation, use dedicated containers and mounts rather than treating a shared worker process as a kernel security boundary. See [worker security boundary](WORKER_SECURITY_BOUNDARY.md).
 
@@ -61,7 +61,7 @@ From the Codespace terminal:
 ```bash
 docker compose --profile local-model --profile agent-worker ps
 docker compose --profile local-model --profile agent-worker logs --tail=100
-docker compose --profile agent-worker down
+docker compose --profile local-model --profile agent-worker down
 bash .devcontainer/start.sh
 ```
 
