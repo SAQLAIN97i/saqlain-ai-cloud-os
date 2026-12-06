@@ -159,6 +159,7 @@ class MausBotHTTPAPITests(unittest.TestCase):
         approval_id = result["approval"]["id"]
         stored = self.task_store.get_task(task_id, owner_id="user:alice")
         self.assertEqual(stored["assigned_agent_id"], "hermes")
+        self.assertEqual(stored["status"], "waiting_approval")
         approval = self.approvals.get(approval_id, owner_id="user:alice")
         self.assertEqual(approval["status"], "pending")
         self.assertEqual(approval["action"], "execute_task")
