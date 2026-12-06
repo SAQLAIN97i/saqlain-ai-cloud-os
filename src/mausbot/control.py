@@ -322,13 +322,25 @@ class SQLitePlanStore:
         except (TypeError, ValueError) as exc:
             raise ValueError("Plan must contain only JSON-compatible values.") from exc
     def issue(self, plan):
-        if not isinstance(plan, dict) or not isinstance(plan.get("plan_id"), str):
-            raise ValueError("A valid plan envelope is required.")
-        owner_id = _required_text(plan.get("owner_id"), "owner_id", 120)
+        self.issue_many([plan])
+
+    def issue_many(self, plans):
+        if not isinstance(plans, list) or not plans:
+            raise ValueError("At least one plan is required.")
+        rows = []
         now = _now()
+        for plan in plans:
+            if not isinstance(plan, dict) or not isinstance(plan.get("plan_id"), str):
+                raise ValueError("A valid plan envelope is required.")
+            owner_id = _required_text(plan.get("owner_id"), "owner_id", 120)
+            rows.append((plan["plan_id"], owner_id, self._serialize(plan), now, now))
         with self._connect() as db:
-            db.execute("INSERT INTO mausbot_plans(plan_id,owner_id,plan_json,status,created_at,updated_at) VALUES(?,?,?,'planned',?,?)",
-                       (plan["plan_id"], owner_id, self._serialize(plan), now, now))
+            db.execute("BEGIN IMMEDIATE")
+            db.executemany(
+                "INSERT INTO mausbot_plans(plan_id,owner_id,plan_json,status,created_at,updated_at) VALUES(?,?,?,'planned',?,?)",
+                rows,
+            )
+            db.commit()
     def get(self, plan_id, owner_id):
         with self._connect() as db:
             row = db.execute("SELECT plan_json,status FROM mausbot_plans WHERE plan_id=? AND owner_id=?",
@@ -386,7 +398,7 @@ class MausBotCoordinator:
             raise ValueError("plan_store must be a SQLitePlanStore.")
         self.plan_store = plan_store or SQLitePlanStore(":memory:")
 
-    def plan(
+    def _build_plan(
         self, task: str, required_capabilities: list[str], *,
         owner_id: str = "system:default",
         requested_agent: str | None = None,
@@ -414,7 +426,7 @@ class MausBotCoordinator:
                 requested_model=requested_model,
             )
         approval_required = agent["requires_approval"] or risk in {"write", "external", "privileged"}
-        plan = {
+        return {
             "plan_id": str(uuid.uuid4()),
             "owner_id": owner_id,
             "task": task,
@@ -430,8 +442,92 @@ class MausBotCoordinator:
             "created_at": _now(),
             "execution_status": "planned",
         }
+
+    def plan(
+        self, task: str, required_capabilities: list[str], *,
+        owner_id: str = "system:default",
+        requested_agent: str | None = None,
+        model_capabilities: list[str] | None = None,
+        requested_model: str | None = None,
+        allow_remote: bool = False,
+        data_classification: str = "internal",
+        risk: str = "read",
+    ) -> dict[str, Any]:
+        plan = self._build_plan(
+            task, required_capabilities, owner_id=owner_id,
+            requested_agent=requested_agent, model_capabilities=model_capabilities,
+            requested_model=requested_model, allow_remote=allow_remote,
+            data_classification=data_classification, risk=risk,
+        )
         self.plan_store.issue(plan)
         return plan
+
+    def plan_workflow(
+        self, task: str, steps: list[dict[str, Any]], *,
+        owner_id: str = "system:default", allow_remote: bool = False,
+        data_classification: str = "internal",
+    ) -> dict[str, Any]:
+        """Build and persist a bounded dependency-aware workflow without executing it."""
+        task = _required_text(task, "task", 12000)
+        owner_id = _required_text(owner_id, "owner_id", 120)
+        if not isinstance(allow_remote, bool):
+            raise ValueError("allow_remote must be a boolean consent flag.")
+        if data_classification not in _CLASSIFICATIONS:
+            raise ValueError("Unsupported data classification.")
+        if not isinstance(steps, list) or not 1 <= len(steps) <= 12:
+            raise ValueError("A workflow must contain between 1 and 12 steps.")
+        parsed: dict[str, dict[str, Any]] = {}
+        allowed = {"id", "task", "required_capabilities", "depends_on", "requested_agent",
+                   "model_capabilities", "requested_model", "risk"}
+        for raw in steps:
+            if not isinstance(raw, dict) or set(raw) - allowed:
+                raise ValueError("Each workflow step must be an object with only supported fields.")
+            step_id = _required_text(raw.get("id"), "step id", 64)
+            if not _ID.fullmatch(step_id) or step_id in parsed:
+                raise ValueError("Workflow step IDs must be unique safe identifiers.")
+            dependencies = raw.get("depends_on", [])
+            if not isinstance(dependencies, list) or any(not isinstance(item, str) for item in dependencies):
+                raise ValueError("depends_on must be a list of step IDs.")
+            if len(set(dependencies)) != len(dependencies) or step_id in dependencies:
+                raise ValueError("Workflow dependencies must be unique and cannot reference the same step.")
+            parsed[step_id] = {**raw, "id": step_id, "depends_on": dependencies}
+        for step_id, raw in parsed.items():
+            if any(dep not in parsed for dep in raw["depends_on"]):
+                raise ValueError(f"Workflow step {step_id} references an unknown dependency.")
+        ordered: list[dict[str, Any]] = []
+        completed: set[str] = set()
+        remaining = dict(parsed)
+        while remaining:
+            ready = [step_id for step_id, raw in remaining.items()
+                     if set(raw["depends_on"]).issubset(completed)]
+            if not ready:
+                raise ValueError("Workflow dependencies contain a cycle.")
+            for step_id in ready:
+                ordered.append(remaining.pop(step_id))
+                completed.add(step_id)
+
+        child_plans = []
+        workflow_steps = []
+        for raw in ordered:
+            child = self._build_plan(
+                raw.get("task"), raw.get("required_capabilities"),
+                owner_id=owner_id, requested_agent=raw.get("requested_agent"),
+                model_capabilities=raw.get("model_capabilities"),
+                requested_model=raw.get("requested_model"), allow_remote=allow_remote,
+                data_classification=data_classification, risk=raw.get("risk", "read"),
+            )
+            child_plans.append(child)
+            workflow_steps.append({
+                "step_id": raw["id"], "depends_on": list(raw["depends_on"]), "plan": child,
+            })
+        workflow = {
+            "plan_id": str(uuid.uuid4()), "owner_id": owner_id, "kind": "workflow",
+            "task": task, "steps": workflow_steps,
+            "approval_required": any(item["plan"]["approval_required"] for item in workflow_steps),
+            "created_at": _now(), "execution_status": "planned",
+        }
+        self.plan_store.issue_many([*child_plans, workflow])
+        return workflow
 
     def complete_with_model(
         self, messages: list[dict[str, str]], required_capabilities: list[str], *,
@@ -471,7 +567,8 @@ class MausBotCoordinator:
         }
 
     def execute(
-        self, plan: dict[str, Any], payload: dict[str, Any],
+        self, plan: dict[str, Any], payload: dict[str, Any], *,
+        _approval_already_checked: bool = False,
     ) -> dict[str, Any]:
         if not isinstance(plan, dict) or not isinstance(payload, dict):
             raise ValueError("plan and payload must be objects.")
@@ -485,7 +582,7 @@ class MausBotCoordinator:
             raise ValueError("Plan was modified after it was issued.")
         if plan.get("execution_status") != "planned":
             raise ValueError("Only a newly planned task can be executed.")
-        if plan.get("approval_required"):
+        if plan.get("approval_required") and not _approval_already_checked:
             if self.approval_verifier is None or self.approval_verifier(copy.deepcopy(plan)) is not True:
                 return {"status": "waiting_approval", "plan_id": plan_id}
         agent_id = (plan.get("agent") or {}).get("id")
@@ -512,3 +609,85 @@ class MausBotCoordinator:
             raise
         self.plan_store.finish(plan_id, owner_id, True)
         return {"status": "completed", "plan_id": plan["plan_id"], "agent_id": agent_id, "result": result}
+
+    def execute_workflow(
+        self, workflow: dict[str, Any], payloads: dict[str, dict[str, Any]] | None = None,
+        context: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Execute a persisted workflow in dependency order and aggregate child results."""
+        if not isinstance(workflow, dict):
+            raise ValueError("workflow must be an object.")
+        owner_id, workflow_id = workflow.get("owner_id"), workflow.get("plan_id")
+        stored = self.plan_store.get(workflow_id, owner_id) if isinstance(workflow_id, str) and isinstance(owner_id, str) else None
+        if stored is None:
+            raise ValueError("Workflow was not issued by this coordinator or does not belong to this owner.")
+        stored.pop("store_status", None)
+        if workflow != stored or workflow.get("kind") != "workflow":
+            raise ValueError("Workflow was modified after it was issued.")
+        if workflow.get("execution_status") != "planned":
+            raise ValueError("Only a newly planned workflow can be executed.")
+        steps = workflow.get("steps")
+        if not isinstance(steps, list) or not steps:
+            raise ValueError("Workflow contains no executable steps.")
+        payloads = {} if payloads is None else payloads
+        context = {} if context is None else context
+        if not isinstance(payloads, dict) or not isinstance(context, dict):
+            raise ValueError("payloads and context must be objects.")
+        step_ids = {step.get("step_id") for step in steps if isinstance(step, dict)}
+        if len(step_ids) != len(steps) or any(key not in step_ids for key in payloads):
+            raise ValueError("Workflow payloads must reference known step IDs.")
+
+        # Preflight every child before any side effect: owner, immutable plan,
+        # approval, worker readiness and adapter availability.
+        for step in steps:
+            child = step.get("plan")
+            if not isinstance(child, dict) or child.get("owner_id") != owner_id:
+                raise ValueError("Workflow child plan owner mismatch.")
+            child_stored = self.plan_store.get(child.get("plan_id"), owner_id)
+            if child_stored is None:
+                raise ValueError("Workflow child plan is missing from durable storage.")
+            child_stored.pop("store_status", None)
+            if child != child_stored:
+                raise ValueError("Workflow child plan was modified.")
+            if child.get("execution_status") != "planned":
+                raise ValueError("Workflow child plan is not new.")
+            if child.get("approval_required"):
+                if self.approval_verifier is None or self.approval_verifier(copy.deepcopy(child)) is not True:
+                    return {"status": "waiting_approval", "plan_id": workflow_id, "step_id": step["step_id"]}
+            agent_id = (child.get("agent") or {}).get("id")
+            agent = next((row for row in self.registry.list_agents(owner_id) if row["id"] == agent_id), None)
+            if agent is None or not agent["enabled"] or agent["state"] not in {"configured", "online"}:
+                return {"status": "agent_unavailable", "plan_id": workflow_id, "step_id": step["step_id"]}
+            if self.adapters.get(agent["adapter"]) is None:
+                return {"status": "adapter_unavailable", "plan_id": workflow_id, "step_id": step["step_id"], "adapter": agent["adapter"]}
+
+        if not self.plan_store.claim(workflow):
+            raise ValueError("Workflow is already running, completed, failed, or was replayed.")
+        results: dict[str, dict[str, Any]] = {}
+        try:
+            for step in steps:
+                step_id = step["step_id"]
+                dependencies = step.get("depends_on", [])
+                if any(dep not in results for dep in dependencies):
+                    raise ValueError("Workflow steps are not in dependency order.")
+                dependency_results = {dep: results[dep] for dep in dependencies}
+                child = step["plan"]
+                child_payload = payloads.get(step_id, {"prompt": child["task"]})
+                if not isinstance(child_payload, dict):
+                    raise ValueError("Each workflow step payload must be an object.")
+                child_context = {
+                    **context, "workflow_id": workflow_id, "step_id": step_id,
+                    "dependency_results": dependency_results,
+                }
+                result = self.execute(child, child_payload, _approval_already_checked=True)
+                if result.get("status") != "completed":
+                    self.plan_store.finish(workflow_id, owner_id, False, result.get("status", "child_failed"))
+                    return {"status": "partial" if results else result.get("status", "failed"),
+                            "plan_id": workflow_id, "results": results,
+                            "failed_step": step_id, "failure": result}
+                results[step_id] = result
+        except Exception as exc:
+            self.plan_store.finish(workflow_id, owner_id, False, str(exc)[:1000])
+            raise
+        self.plan_store.finish(workflow_id, owner_id, True)
+        return {"status": "completed", "plan_id": workflow_id, "results": results}
