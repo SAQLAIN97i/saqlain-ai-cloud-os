@@ -110,6 +110,71 @@ class RenderOutputStore:
                 raise
         return record
 
+
+    def save_file(self, owner_id: str, project_id: str, filename: str,
+                  mime_type: str, source_path: str | Path) -> dict[str, Any]:
+        """Persist a renderer file using bounded memory and verify its media signature."""
+        owner = self._owner(owner_id)
+        if mime_type not in OUTPUT_TYPES:
+            raise ValueError("Unsupported render output type.")
+        if not isinstance(project_id, str) or not project_id.strip() or len(project_id) > 128:
+            raise ValueError("A valid project ID is required.")
+        if not isinstance(filename, str) or not filename.strip() or len(filename) > 120 or "/" in filename or "\\" in filename:
+            raise ValueError("Invalid output filename.")
+        source = Path(source_path).expanduser().resolve()
+        if not source.is_file():
+            raise ValueError("Renderer output file is unavailable.")
+        output_id = str(uuid.uuid4())
+        extension, marker = OUTPUT_TYPES[mime_type]
+        path = self._path(owner, output_id, extension)
+        digest = hashlib.sha256()
+        size = 0
+        with self._lock:
+            rows = self._rows()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fd, temp_name = tempfile.mkstemp(prefix=".render-output-", suffix=".tmp", dir=str(path.parent))
+            try:
+                with source.open("rb") as incoming, os.fdopen(fd, "wb") as outgoing:
+                    signature = incoming.read(16)
+                    if mime_type == "video/mp4":
+                        if len(signature) < 12 or signature[4:8] != marker:
+                            raise ValueError("Rendered file does not match the declared media type.")
+                    elif not signature.startswith(marker):
+                        raise ValueError("Rendered file does not match the declared media type.")
+                    outgoing.write(signature)
+                    digest.update(signature)
+                    size += len(signature)
+                    while True:
+                        chunk = incoming.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        outgoing.write(chunk)
+                        digest.update(chunk)
+                        size += len(chunk)
+                    if size <= 0:
+                        raise ValueError("Render output must be non-empty.")
+                    outgoing.flush()
+                    os.fsync(outgoing.fileno())
+                os.replace(temp_name, path)
+            finally:
+                try:
+                    os.unlink(temp_name)
+                except FileNotFoundError:
+                    pass
+            record = {
+                "id": output_id, "owner_id": owner, "project_id": project_id,
+                "filename": filename, "mime_type": mime_type,
+                "size_bytes": size, "sha256": digest.hexdigest(),
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }
+            rows.append(record)
+            try:
+                self._write_rows(rows)
+            except Exception:
+                path.unlink(missing_ok=True)
+                raise
+        return record
+
     def list_outputs(self, owner_id: str, limit: int = 50) -> list[dict[str, Any]]:
         owner = self._owner(owner_id)
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 100:
