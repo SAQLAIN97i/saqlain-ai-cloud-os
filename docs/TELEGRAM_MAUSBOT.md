@@ -32,6 +32,7 @@ The deployment factory creates the same owner-scoped MausBot registry, task stor
 - `/task <text>` — plan a general task and create a human approval request.
 - `/code <text>` — plan a coding task for Aider.
 - `/opencode <text>` — plan a coding task for OpenCode.
+- `/openclaw <text>` — plan a general task for OpenClaw.
 - `/agents` — list owner-scoped agents and readiness.
 - `/models` — list owner-scoped model registrations.
 - `/approvals` — list your pending approval requests.
@@ -40,7 +41,7 @@ The deployment factory creates the same owner-scoped MausBot registry, task stor
 - `/enqueue <task_id> <approval_id>` — enqueue an approved task.
 - `/status <task_id>` — check task status.
 
-Current executable agents are OpenCode, Hermes and Aider. The dedicated worker must be configured and report state configured/online before dispatch. Other catalog agents are not executable yet.
+Current executable agents are OpenCode, Hermes, Aider and OpenClaw. The dedicated worker must be configured and report state configured/online before dispatch. Other catalog agents are not executable yet.
 
 ## Approval flow
 
@@ -53,7 +54,7 @@ MCP cannot approve its own requests. Telegram authorization is based on Telegram
 - Keep TELEGRAM_MAUSBOT_ENABLED=0 until the stores, agents and local models are configured.
 - Register the webhook using Telegram's secret-token header feature; terminate HTTPS at a trusted host.
 - Do not expose the worker queue, MCP stdio server, OpenCode server or local model ports publicly.
-- Run OpenCode, Hermes and Aider workers in separate unprivileged containers with only their project and persistent data mounts. Their adapters do not implement a kernel sandbox.
+- Run OpenCode, Hermes, Aider and OpenClaw workers in separate unprivileged containers with only their project and persistent data mounts. Their adapters do not implement a kernel sandbox.
 - Hermes still reads its trusted local MCP/skill configuration; review those integrations separately.
 - Telegram accepts private-chat text commands plus supported photo, audio/voice, animation, video and media-document uploads. Media is fetched only from the fixed Telegram Bot API host, stored in the owner-scoped private media store, and analyzed with allow_remote=false. No public media URL is created. By default, analysis runs in a bounded background thread so the webhook can acknowledge quickly. Enable the local Qwen3-VL, Qwen3-ASR and/or Qwen3-Omni provider as appropriate.
 - The default media limit is 20 MB (TELEGRAM_MEDIA_MAX_BYTES can be configured up to 100 MB where the Telegram Bot API deployment permits it); TELEGRAM_MEDIA_MAX_CONCURRENT controls background concurrency (1–8). Large/long video requests remain subject to the selected model server's context and request limits. Background-thread processing requires a persistent WSGI process and is not durable across a process crash/restart; use a persistent host, not a short-lived serverless function, for this mode. TELEGRAM_MEDIA_BACKGROUND=0 switches to synchronous processing, which can exceed Telegram's webhook timeout.
