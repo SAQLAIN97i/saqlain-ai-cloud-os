@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
+mkdir -p workspaces/default
+chmod -R a+rwX workspaces
 cd "$(dirname "$0")/.."
 if [[ ! -f .env ]]; then
   echo "Missing .env. Run bash .devcontainer/setup.sh first."
