@@ -159,7 +159,7 @@ class FFmpegRendererTests(unittest.TestCase):
             fake.write_text(
                 "#!/usr/bin/env python3\n"
                 "import pathlib, sys, shutil\n"
-                f"pathlib.Path({str(args_file)!r}).write_text(' '.join(sys.argv[1:]) + '\n', mode='a')\n"
+                f"pathlib.Path({str(args_file)!r}).write_text(' '.join(sys.argv[1:]) + chr(10), mode='a')\n"
                 "if '-filter:a' in sys.argv:\n"
                 "    shutil.copyfile(sys.argv[sys.argv.index('-i')+1], sys.argv[-1])\n"
                 "else:\n"
