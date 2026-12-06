@@ -43,6 +43,27 @@ services:
     depends_on:
       - api
 
+  # Optional public HTTPS ingress. Set DOMAIN and ACME_EMAIL in .env.
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["public"]
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      - api
+      - telegram
+
   # Opt-in only. Build a reviewed derived image containing the selected agent
   # CLIs and their sandbox/runtime dependencies before enabling this profile.
   agent-worker:
@@ -69,3 +90,5 @@ services:
 
 volumes:
   app-data:
+  caddy-data:
+  caddy-config:
