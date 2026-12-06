@@ -65,6 +65,11 @@ class MausBotTelegramHandlerTests(unittest.TestCase):
         self.assertIn("/approve", reply["text"])
         self.assertIsNone(self.handler.handle_update(self.update("/help", user_id=555)))
 
+    def test_ignores_group_chats(self):
+        update = self.update("/help")
+        update["message"]["chat"]["type"] = "group"
+        self.assertIsNone(self.handler.handle_update(update))
+
     def test_local_chat_uses_registered_model(self):
         reply = self.handler.handle_update(self.update("/chat Hello"))
         self.assertEqual(reply["text"], "Local model reply")
