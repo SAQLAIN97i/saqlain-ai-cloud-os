@@ -338,6 +338,9 @@ def propose_project_edit(path: str, new_content: str) -> str:
 
 
 def _voice_profiles_owned(owner_id: str, scenes: list) -> bool:
+    # Preserve compatibility with other TTS backends unless MOSS is explicitly enabled.
+    if os.environ.get("SAQLAIN_TTS_ENABLED", "0").strip().lower() not in {"1", "true", "yes", "on"}:
+        return True
     try:
         for scene in scenes:
             if not isinstance(scene, dict):
