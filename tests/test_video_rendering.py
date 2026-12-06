@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from src.video.projects import VideoProjectStore
@@ -38,6 +39,7 @@ class VideoRenderingTests(unittest.TestCase):
     def test_rejects_unsafe_or_unbounded_render_settings(self):
         for budget in (
             {"command": "ffmpeg"},
+            {"max_wall_seconds": 1801},
             {"fps": 120},
             {"width": 721},
             {"max_output_bytes": 999_999_999},
@@ -57,6 +59,18 @@ class VideoRenderingTests(unittest.TestCase):
     def test_refuses_execution_after_lease_loss(self):
         with self.assertRaisesRegex(RuntimeError, "lease was lost"):
             execute_render(FakeRenderer(), self.project, lambda asset_id: b"", {}, lambda: False)
+
+
+    def test_renderer_wall_clock_budget_is_checked_at_heartbeat(self):
+        class HeartbeatRenderer:
+            def render(self, project, asset_reader, budget, heartbeat):
+                heartbeat()
+                return {"output_bytes": 1}
+        with patch("src.video.rendering.time.monotonic", side_effect=[0.0, 2.0]):
+            with self.assertRaisesRegex(TimeoutError, "wall-clock budget"):
+                execute_render(HeartbeatRenderer(), self.project, lambda asset_id: b"", {
+                    "max_wall_seconds": 1
+                }, lambda: True)
 
     def test_rejects_oversized_renderer_output(self):
         class Oversized:
