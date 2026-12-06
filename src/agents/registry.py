@@ -50,34 +50,39 @@ class AgentRegistry:
             except FileNotFoundError:
                 pass
 
-    def list_agents(self) -> list[dict[str, Any]]:
+    def list_agents(self, owner_id: str | None = None) -> list[dict[str, Any]]:
         with self._lock:
-            return self._read()
+            rows = self._read()
+            if owner_id is None:
+                return rows
+            return [row for row in rows if row.get("owner_id", "system:legacy") == owner_id]
 
-    def register(self, agent_id: str, name: str, role: str, protocol: str = "internal") -> dict[str, Any]:
+    def register(self, agent_id: str, name: str, role: str, protocol: str = "internal", owner_id: str = "system:legacy") -> dict[str, Any]:
         values = [agent_id, name, role, protocol]
         if any(not isinstance(v, str) or not v.strip() for v in values):
             raise ValueError("Agent ID, name, role and protocol are required strings.")
+        if not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 120:
+            raise ValueError("A valid agent owner is required.")
         if len(agent_id) > 64 or len(name) > 100 or len(role) > 160 or len(protocol) > 40:
             raise ValueError("One or more agent fields exceed their maximum length.")
         with self._lock:
             rows = self._read()
-            if any(row.get("id") == agent_id for row in rows):
+            if any(row.get("id") == agent_id and row.get("owner_id", "system:legacy") == owner_id.strip() for row in rows):
                 raise ValueError("Agent ID already exists.")
-            row = {"id": agent_id, "name": name.strip(), "role": role.strip(),
+            row = {"id": agent_id, "owner_id": owner_id.strip(), "name": name.strip(), "role": role.strip(),
                    "protocol": protocol.strip(), "state": "planned",
                    "last_health_check": None, "created_at": now_utc(), "updated_at": now_utc()}
             rows.append(row)
             self._write(rows)
             return row
 
-    def update_state(self, agent_id: str, state: str, health_check_at: str | None = None) -> dict[str, Any] | None:
+    def update_state(self, agent_id: str, state: str, health_check_at: str | None = None, owner_id: str | None = None) -> dict[str, Any] | None:
         if state not in VALID_STATES:
             raise ValueError("Unsupported agent state.")
         with self._lock:
             rows = self._read()
             for row in rows:
-                if row.get("id") == agent_id:
+                if row.get("id") == agent_id and (owner_id is None or row.get("owner_id", "system:legacy") == owner_id):
                     row["state"] = state
                     row["updated_at"] = now_utc()
                     if health_check_at is not None:
