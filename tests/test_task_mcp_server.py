@@ -51,7 +51,7 @@ class TaskMcpServerTests(unittest.TestCase):
             "browser_navigate", "browser_read_page", "browser_click", "browser_fill",
             "inspect_project_file", "propose_project_edit",
             "create_video_project", "list_video_projects", "get_video_project",
-            "browser_navigate", "browser_read_page", "browser_click", "browser_fill",
+            "create_video_project", "list_video_projects", "get_video_project",
         })
 
     def test_task_lifecycle_tools(self):
