@@ -595,8 +595,15 @@ def read_media_asset(asset_id: str) -> str:
 @server.tool(title="Delete media asset",
              annotations=ToolAnnotations(destructive_hint=True, idempotent_hint=True, open_world_hint=False))
 def delete_media_asset(asset_id: str) -> str:
-    """Delete a private media asset owned by this workspace actor."""
-    deleted = _media_assets().delete(_actor_id(), asset_id)
+    """Delete a private media asset unless a saved voice profile still references it."""
+    owner_id = _actor_id()
+    try:
+        if any(profile.get("reference_asset_id") == asset_id
+               for profile in _voice_library().list_profiles(owner_id)):
+            return json.dumps({"error": "media_asset_in_use_by_voice_profile"})
+    except (OSError, RuntimeError, ValueError):
+        return json.dumps({"error": "voice_library_unavailable"})
+    deleted = _media_assets().delete(owner_id, asset_id)
     return json.dumps({"deleted": deleted})
 
 
