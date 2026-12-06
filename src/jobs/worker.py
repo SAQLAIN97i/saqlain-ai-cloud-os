@@ -10,6 +10,7 @@ from typing import Any, Callable, Protocol
 from src.agents.registry import AgentRegistry
 from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.tasks.store import TaskStore
+from src.mausbot.control import SQLitePlanStore
 
 
 class JobAdapter(Protocol):
@@ -29,6 +30,7 @@ class Worker:
         worker_id: str,
         lease_seconds: int = 60,
         tasks: TaskStore | None = None,
+        mausbot_plan_store: SQLitePlanStore | None = None,
     ):
         if not isinstance(worker_id, str) or not worker_id.strip():
             raise ValueError("worker_id is required.")
@@ -40,6 +42,9 @@ class Worker:
         self.worker_id = worker_id.strip()
         self.lease_seconds = lease_seconds
         self.tasks = tasks
+        if mausbot_plan_store is not None and not isinstance(mausbot_plan_store, SQLitePlanStore):
+            raise ValueError("mausbot_plan_store must be a SQLitePlanStore.")
+        self.mausbot_plan_store = mausbot_plan_store
 
     def _sync_task(self, job: dict[str, Any] | None) -> None:
         """Mirror durable job state into its workspace task when configured."""
@@ -101,6 +106,24 @@ class Worker:
             self._sync_task(finished)
             return {"job": finished, "result": None}
 
+        claimed_plan = None
+        mausbot_plan_id = job.get("payload", {}).get("mausbot_plan_id")
+        if mausbot_plan_id is not None:
+            if not isinstance(mausbot_plan_id, str) or self.mausbot_plan_store is None:
+                finished = self.queue.finish(job["id"], self.worker_id, False, "mausbot_plan_store_unavailable")
+                self._sync_task(finished)
+                return {"job": finished, "result": None}
+            claimed_plan = self.mausbot_plan_store.get(mausbot_plan_id, job.get("owner_id", ""))
+            if claimed_plan is None:
+                finished = self.queue.finish(job["id"], self.worker_id, False, "mausbot_plan_not_found")
+                self._sync_task(finished)
+                return {"job": finished, "result": None}
+            store_status = claimed_plan.pop("store_status", None)
+            if store_status != "planned" or not self.mausbot_plan_store.claim(claimed_plan):
+                finished = self.queue.finish(job["id"], self.worker_id, False, "mausbot_plan_already_claimed")
+                self._sync_task(finished)
+                return {"job": finished, "result": None}
+
         def heartbeat() -> bool:
             return self.queue.heartbeat(
                 job["id"], self.worker_id, self.lease_seconds
@@ -114,6 +137,8 @@ class Worker:
             result = adapter.execute(adapter_payload, heartbeat)
             if not isinstance(result, dict):
                 raise TypeError("Adapter result must be a dictionary.")
+            if claimed_plan is not None:
+                self.mausbot_plan_store.finish(claimed_plan["plan_id"], claimed_plan["owner_id"], True)
             # Refuse to acknowledge if the lease was lost during execution.
             finished = self.queue.finish(job["id"], self.worker_id, True)
             if finished is None:
@@ -123,6 +148,11 @@ class Worker:
             self._sync_task(finished)
             return {"job": finished, "result": result}
         except Exception as exc:
+            if claimed_plan is not None:
+                self.mausbot_plan_store.finish(
+                    claimed_plan["plan_id"], claimed_plan["owner_id"], False,
+                    f"{type(exc).__name__}: {exc}"[:1000],
+                )
             finished = self.queue.finish(
                 job["id"], self.worker_id, False,
                 f"adapter_error:{type(exc).__name__}",
