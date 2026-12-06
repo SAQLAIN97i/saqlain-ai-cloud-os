@@ -156,6 +156,8 @@ class MausBotHTTPAPI:
                 })
         except LookupError as exc:
             return self._respond(start_response, "409 Conflict", {"ok": False, "error": "no_compatible_provider", "detail": str(exc)})
+        except PermissionError as exc:
+            return self._respond(start_response, "403 Forbidden", {"ok": False, "error": "model_data_policy_denied", "detail": str(exc)})
         except RuntimeError as exc:
             return self._respond(start_response, "502 Bad Gateway", {"ok": False, "error": "model_provider_unavailable", "detail": str(exc)})
         except (TypeError, ValueError) as exc:
