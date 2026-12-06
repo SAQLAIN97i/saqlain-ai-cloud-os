@@ -27,7 +27,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Environment-based Telegram configuration.
 - JSON-backed task metadata store.
 - Authenticated, dependency-free WSGI workspace API with human approval decisions and gated task-to-agent assignment.
-- Multi-actor bearer credential identity foundation with server-defined actor/role mapping; tenant data isolation and browser login/session are not implemented.
+- Multi-actor bearer credential identity foundation and owner-scoped task API (task lists, reads, status changes, assignment and enqueue lookup); approval, agent and job-monitoring surfaces remain shared.
 - MCP task tools compatible with Hermes' documented MCP client.
 - MCP read access to the agent registry and safe creation/listing of human-approval requests (approval decisions are intentionally excluded).
 - Injectable task-dispatch prototype with agent readiness checks and adapter-failure handling; no real execution adapter is bundled.
@@ -56,7 +56,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [ ] Verify the MCP workspace adapter against a live Hermes process
 - [x] Add foundational agent registry and approval records (execution/auth integration still pending)
 - [x] Add authenticated single-actor approval API and gated agent assignment (production identity/dispatch still pending)
-- [ ] Enforce tenant ownership across task, approval, agent and job data (multi-actor identity primitive added; isolation still pending)
+- [x] Enforce actor ownership for task API operations (approval, agent-registry and job/monitoring isolation pending)
 - [ ] Add persistent memory and file storage
 - [ ] Add browser and coding tools
 - [ ] Add video workflow integration
