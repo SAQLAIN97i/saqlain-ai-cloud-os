@@ -61,7 +61,7 @@ class Worker:
 
     def run_once(self) -> dict[str, Any] | None:
         """Claim and process at most one job; return None when queue is empty."""
-        job = self.queue.claim_next(self.worker_id, self.lease_seconds)
+        job = self.queue.claim_next(self.worker_id, self.lease_seconds, agent_ids=set(self.adapters))
         if job is None:
             return None
         # Video render jobs are created directly from owner-scoped storyboard
