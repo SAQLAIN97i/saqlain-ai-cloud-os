@@ -46,7 +46,7 @@ jobs:
           docker compose --profile local-model --profile agent-worker config --quiet
       - name: Build deployment image
         run: docker build --tag saqlain-ai-cloud-os:ci .
-      - name: Build Hermes worker image
+      - name: Build multi-agent worker image
         run: docker build --file Dockerfile.worker --tag saqlain-ai-cloud-os:worker-ci .
       - name: Smoke-test API and Telegram containers
         run: |
