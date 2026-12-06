@@ -101,10 +101,16 @@ class MausBotHTTPAPI:
             return self._respond(start_response, "200 OK", {
                 "ok": True, "models": self.registry.list_models(owner_id),
             })
+        plan_match = re.fullmatch(r"/mausbot/plans/([0-9a-f-]{36})", path)
+        if method == "GET" and plan_match:
+            plan = self.coordinator.plan_store.get(plan_match.group(1), owner_id)
+            if plan is None:
+                return self._respond(start_response, "404 Not Found", {"ok": False, "error": "plan_not_found"})
+            return self._respond(start_response, "200 OK", {"ok": True, "plan": plan})
 
         if method != "POST":
             return self._respond(start_response, "405 Method Not Allowed", {"ok": False, "error": "method_not_allowed"})
-        payload, error = self._payload(environ, MAX_CHAT_BODY_BYTES if path == "/mausbot/chat" else MAX_BODY_BYTES)
+        payload, error = self._payload(environ, MAX_CHAT_BODY_BYTES if path in {"/mausbot/chat", "/mausbot/workflow/plan"} else MAX_BODY_BYTES)
         if error:
             status = "413 Payload Too Large" if error == "body_too_large" else "400 Bad Request"
             return self._respond(start_response, status, {"ok": False, "error": error})
@@ -205,6 +211,18 @@ class MausBotHTTPAPI:
                 except RuntimeError as exc:
                     return self._respond(start_response, "502 Bad Gateway", {"ok": False, "error": "model_provider_unavailable", "detail": str(exc)})
                 return self._respond(start_response, "200 OK", {"ok": True, "result": result})
+            if path == "/mausbot/workflow/plan":
+                if "allow_remote" in payload and not isinstance(payload["allow_remote"], bool):
+                    raise ValueError("allow_remote must be a boolean consent flag.")
+                workflow = self.coordinator.plan_workflow(
+                    payload.get("task"), payload.get("steps"),
+                    owner_id=owner_id, allow_remote=payload.get("allow_remote", False),
+                    data_classification=payload.get("data_classification", "internal"),
+                )
+                return self._respond(start_response, "200 OK", {
+                    "ok": True, "workflow": workflow,
+                    "note": "Workflow plan only: no agent or model has been started or called.",
+                })
             if path == "/mausbot/plan":
                 if "allow_remote" in payload and not isinstance(payload["allow_remote"], bool):
                     raise ValueError("allow_remote must be a boolean consent flag.")
