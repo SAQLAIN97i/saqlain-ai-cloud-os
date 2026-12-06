@@ -192,6 +192,8 @@ class MausBotRegistry:
         if data_policy not in _DATA_POLICIES:
             raise ValueError("data_policy must be local or remote.")
         endpoint = _endpoint(endpoint, data_policy)
+        if data_policy == "remote" and endpoint is None:
+            raise ValueError("Remote models require an explicit HTTPS endpoint.")
         if not isinstance(enabled, bool):
             raise ValueError("enabled must be a boolean.")
         if not isinstance(priority, int) or isinstance(priority, bool) or not 0 <= priority <= 10000:
@@ -266,6 +268,8 @@ class MausBotRouter:
     ) -> dict[str, Any]:
         if data_classification not in _CLASSIFICATIONS:
             raise ValueError("Unsupported data classification.")
+        if not isinstance(allow_remote, bool):
+            raise ValueError("allow_remote must be a boolean consent flag.")
         candidates = [
             row for row in self.registry.list_models(owner_id)
             if row["enabled"] and capabilities.issubset(set(row["capabilities"]))
