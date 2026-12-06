@@ -150,8 +150,8 @@ class MossTTSRendererAdapter:
     """Adapt MOSS-TTS to the existing FFmpegRenderer narration interface.
 
     Named scene voice profiles are deployment-mapped to private reference audio
-    asset IDs and transcripts. Non-default speech-speed changes are rejected
-    until render-time audio tempo processing is configured.
+    asset IDs and transcripts. Speech speed is applied by FFmpegRenderer after
+    synthesis, avoiding unsupported speed fields on the model server.
     """
 
     handles_speed = False
@@ -183,8 +183,8 @@ class MossTTSRendererAdapter:
 
     def synthesize(self, text: str, *, voice: str | None = None, speed: float = 1.0,
                    language: str | None = None, instructions: str | None = None) -> dict:
-        if not isinstance(speed, (int, float)) or isinstance(speed, bool) or speed != 1.0:
-            raise ValueError("MOSS-TTS scene speed changes require the render-time tempo adapter; use 1.0 for now.")
+        if not isinstance(speed, (int, float)) or isinstance(speed, bool) or not 0.25 <= speed <= 4.0:
+            raise ValueError("Speech speed must be between 0.25 and 4.0.")
         profile = {}
         if voice and voice != "default":
             profile = self.voice_profiles.get(voice)
