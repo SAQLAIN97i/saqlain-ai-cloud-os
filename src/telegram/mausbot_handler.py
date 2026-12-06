@@ -98,6 +98,7 @@ class MausBotTelegramHandler:
         summary = f"Execute task {task['id']} with agent {agent_id}"
         approval = self.approval_store.create(
             "execute_task", summary, owner_id, owner_id=owner_id,
+            metadata={"mausbot_plan_id": plan["plan_id"], "agent_id": agent_id, "task_id": task["id"]},
         )
         return (
             f"Task created: {task['id']}\nAgent: {agent_id}\n"
@@ -142,6 +143,12 @@ class MausBotTelegramHandler:
             "task_id": task_id, "approval_id": approval_id,
             "title": task.get("title", ""), "prompt": task.get("description", ""),
         }
+        metadata = approval.get("metadata", {})
+        plan_id = metadata.get("mausbot_plan_id") if isinstance(metadata, dict) else None
+        if plan_id is not None:
+            if not isinstance(plan_id, str):
+                return "The linked MausBot plan is invalid; request a new task."
+            payload["mausbot_plan_id"] = plan_id
         try:
             job = self.job_queue.enqueue(task_id, agent_id, payload, owner_id=owner_id)
         except ValueError as exc:
