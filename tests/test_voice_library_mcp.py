@@ -19,6 +19,7 @@ class VoiceLibraryMCPTests(unittest.TestCase):
             "MEDIA_ASSETS_ROOT": str(root / "assets"),
             "VOICE_LIBRARY_PATH": str(root / "voices.json"),
             "VIDEO_PROJECTS_PATH": str(root / "projects.json"),
+            "SAQLAIN_TTS_ENABLED": "1",
         })
         self.env.start()
         self.assets = MediaAssetStore(root / "assets")
