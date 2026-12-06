@@ -83,6 +83,30 @@ class TelegramWebhookTests(unittest.TestCase):
         self.assertEqual(sent_payload["chat_id"], 333444)
         self.assertEqual(request.full_url, "https://api.telegram.org/bottest-token/sendMessage")
 
+    def test_uses_injected_mausbot_update_handler(self):
+        http_open = Mock(return_value=FakeResponse({"ok": True}))
+        handler = Mock(return_value={"chat_id": 333444, "text": "MausBot reply"})
+        status, result = process_webhook(
+            self.headers, json.dumps(self.update).encode(),
+            bot_token="test-token", webhook_secret="secret-value",
+            allowed_user_ids={111222}, http_open=http_open,
+            update_handler=handler,
+        )
+        self.assertEqual(status, 200)
+        handler.assert_called_once()
+        sent = json.loads(http_open.call_args.args[0].data.decode())
+        self.assertEqual(sent["text"], "MausBot reply")
+
+    def test_update_handler_failure_is_not_leaked(self):
+        status, result = process_webhook(
+            self.headers, json.dumps(self.update).encode(),
+            bot_token="test-token", webhook_secret="secret-value",
+            allowed_user_ids={111222},
+            update_handler=Mock(side_effect=RuntimeError("secret failure")),
+        )
+        self.assertEqual(status, 500)
+        self.assertEqual(result["error"], "update_handler_failed")
+
     def test_missing_bot_token_is_not_configured(self):
         status, result = process_webhook(
             self.headers,
