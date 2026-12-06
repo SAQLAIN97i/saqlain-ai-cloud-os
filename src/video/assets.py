@@ -219,6 +219,8 @@ class MediaAssetStore:
                             break
                         if not isinstance(chunk, bytes):
                             raise ValueError("Media upload stream must return bytes.")
+                        if remaining is not None and len(chunk) > remaining:
+                            raise ValueError("Media upload stream exceeded the declared content length.")
                         if max_bytes is not None and size + len(chunk) > max_bytes:
                             raise ValueError("Media upload exceeds the configured deployment limit.")
                         if len(signature) < 16:
