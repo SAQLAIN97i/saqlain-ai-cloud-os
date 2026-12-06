@@ -8,10 +8,16 @@ from src.auth.identity import Actor, TokenAuthenticator
 from src.agents.registry import AgentRegistry
 from src.approvals.store import ApprovalStore
 from src.jobs.sqlite_queue import SQLiteJobQueue
+from src.jobs.worker import Worker
 from src.tasks.store import TaskStore
 from src.tasks.api import create_app
-from src.mausbot.control import MausBotCoordinator, MausBotRegistry
+from src.mausbot.control import MausBotCoordinator, MausBotRegistry, SQLitePlanStore
 from src.mausbot.http import MausBotHTTPAPI
+
+
+class FakeQueueAdapter:
+    def execute(self, payload, heartbeat):
+        return {"ok": True, "task_id": payload["task_id"]}
 
 
 class MausBotHTTPAPITests(unittest.TestCase):
@@ -22,13 +28,14 @@ class MausBotHTTPAPITests(unittest.TestCase):
         self.agent_registry = AgentRegistry(Path(self.temp.name) / "agents.json")
         self.queue = SQLiteJobQueue(Path(self.temp.name) / "jobs.sqlite3")
         self.approvals = ApprovalStore(Path(self.temp.name) / "approvals.json")
+        self.plans = SQLitePlanStore(Path(self.temp.name) / "mausbot-plans.sqlite3")
         self.auth = TokenAuthenticator({
             "alice-token-0123456789abcdef0123456789": Actor("user:alice", "admin"),
             "bob-token-0123456789abcdef0123456789": Actor("user:bob", "user"),
         })
         self.app = MausBotHTTPAPI(
             lambda env, start: self._respond(start, "200 OK", {"delegated": True}),
-            self.registry, MausBotCoordinator(self.registry),
+            self.registry, MausBotCoordinator(self.registry, plan_store=self.plans),
             "unused-token", "user:default", self.auth,
             task_store=self.task_store, agent_registry=self.agent_registry,
             job_queue=self.queue, approval_store=self.approvals,
@@ -152,10 +159,16 @@ class MausBotHTTPAPITests(unittest.TestCase):
         approval_id = result["approval"]["id"]
         stored = self.task_store.get_task(task_id, owner_id="user:alice")
         self.assertEqual(stored["assigned_agent_id"], "hermes")
+        self.assertEqual(stored["status"], "waiting_approval")
         approval = self.approvals.get(approval_id, owner_id="user:alice")
         self.assertEqual(approval["status"], "pending")
         self.assertEqual(approval["action"], "execute_task")
         self.assertEqual(approval["summary"], f"Execute task {task_id} with agent hermes")
+        plan_id = result["plan"]["plan_id"]
+        self.assertEqual(approval["metadata"], {
+            "mausbot_plan_id": plan_id, "task_id": task_id, "agent_id": "hermes",
+        })
+        self.assertEqual(self.plans.get(plan_id, "user:alice")["store_status"], "planned")
         self.assertEqual(result["plan"]["agent"]["id"], "hermes")
         self.assertIn("human must approve", result["next_step"])
 
@@ -176,6 +189,17 @@ class MausBotHTTPAPITests(unittest.TestCase):
         )
         self.assertEqual(enqueue_status, "202 Accepted")
         self.assertEqual(enqueued["job"]["payload"]["approval_id"], approval_id)
+        self.assertEqual(enqueued["job"]["payload"]["mausbot_plan_id"], plan_id)
+
+        worker = Worker(
+            self.queue, self.agent_registry, {"hermes": FakeQueueAdapter()},
+            "mausbot-api-test-worker", lease_seconds=60,
+            tasks=self.task_store, mausbot_plan_store=self.plans,
+        )
+        completed = worker.run_once()
+        self.assertEqual(completed["job"]["status"], "completed")
+        self.assertEqual(self.plans.get(plan_id, "user:alice")["store_status"], "completed")
+        self.assertEqual(self.task_store.get_task(task_id, owner_id="user:alice")["status"], "completed")
 
     def test_dispatch_routes_to_aider_worker_with_approval(self):
         self.registry.register_agent(
