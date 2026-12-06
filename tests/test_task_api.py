@@ -1,7 +1,9 @@
 import base64
 import io
 import json
+import os
 import tempfile
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 from wsgiref.util import setup_testing_defaults
@@ -330,16 +332,9 @@ class TaskApiTests(unittest.TestCase):
         self.assertEqual(json.loads(raw.decode())["error"], "not_found")
 
 
-    def test_video_render_enqueue_requires_ready_agent_and_returns_safe_job_metadata(self):
+    def test_video_render_enqueue_uses_reserved_worker_adapter_without_agent_stub(self):
         project = self.video_projects.create("human:saqlain", "Render me", "9:16",
                                              [{"narration": "", "visual_prompt": "Sunrise"}])
-        response, blocked = self.request("POST", f"/video/projects/{project['id']}/render", {})
-        self.assertTrue(response["status"].startswith("409"))
-        self.assertEqual(blocked["error"], "video_renderer_not_ready")
-
-        self.agents.register("video-renderer", "Video Renderer", "Render storyboard",
-                             owner_id="human:saqlain")
-        self.agents.update_state("video-renderer", "configured", owner_id="human:saqlain")
         response, queued = self.request("POST", f"/video/projects/{project['id']}/render",
                                         {"budget":{"preset":"draft","width":720,"height":1280,"fps":24}})
         self.assertTrue(response["status"].startswith("202"))
@@ -349,6 +344,33 @@ class TaskApiTests(unittest.TestCase):
         self.assertEqual(stored["payload"]["project_id"], project["id"])
         self.assertNotIn("owner_id", queued["job"])
 
+
+
+    def test_storyboard_image_generation_api_is_opt_in_and_owner_scoped(self):
+        project = self.video_projects.create(
+            "human:saqlain", "Generate an image", "9:16",
+            [{"narration": "", "visual_prompt": "A tiny orange cat in a garden"}],
+        )
+        with patch.dict(os.environ, {"SAQLAIN_IMAGE_ENABLED": "0"}):
+            response, disabled = self.request(
+                "POST", f"/video/projects/{project['id']}/scenes/1/image", {}
+            )
+        self.assertTrue(response["status"].startswith("503"))
+        self.assertEqual(disabled["error"], "image_generation_not_configured")
+        with patch.dict(os.environ, {"SAQLAIN_IMAGE_ENABLED": "1"}):
+            response, queued = self.request(
+                "POST", f"/video/projects/{project['id']}/scenes/1/image",
+                {"prompt_override": "A cinematic orange cat", "negative_prompt": "blurry"},
+            )
+        self.assertTrue(response["status"].startswith("202"))
+        self.assertEqual(queued["job"]["agent_id"], "storyboard-image-generator")
+        stored = self.queue.get(queued["job"]["id"], owner_id="human:saqlain")
+        self.assertEqual(stored["payload"]["prompt_override"], "A cinematic orange cat")
+        response, hidden = self.request(
+            "POST", f"/video/projects/{project['id']}/scenes/1/image", {},
+            token="wrong-token",
+        )
+        self.assertTrue(response["status"].startswith("401"))
 
     def test_job_status_and_render_output_listing_are_owner_scoped(self):
         job = self.queue.enqueue("task-1", "video-renderer", {"private":"payload"},
