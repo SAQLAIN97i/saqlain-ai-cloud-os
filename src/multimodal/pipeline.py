@@ -5,7 +5,6 @@ shell commands, downloads URLs, or writes uploaded media to caller-selected path
 """
 from dataclasses import dataclass
 import tempfile
-from pathlib import Path
 from typing import Protocol
 from src.multimodal.models import Capability, MediaPart, PerceptionRequest, PerceptionResult
 from src.multimodal.router import ProviderRouter
