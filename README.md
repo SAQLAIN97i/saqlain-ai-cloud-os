@@ -31,6 +31,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - MCP read access to the agent registry and safe creation/listing of human-approval requests (approval decisions are intentionally excluded).
 - Injectable task-dispatch prototype with agent readiness checks and adapter-failure handling; no real execution adapter is bundled.
 - Persistent single-process queue operations with worker leases, heartbeats, retry limits and expired-lease recovery.
+- Transactional SQLite job queue connected to authenticated task API and MCP enqueue/list tools, with one active job per task.
 - Persistent specialist-agent registry and approval-request lifecycle stores.
 - Responsive web workspace preview with local demo tasks.
 - Automated unit tests through GitHub Actions.
@@ -39,7 +40,8 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 
 - [x] Build responsive workspace UI (local demo preview)
 - [x] Add a tested in-process task-dispatch boundary (real adapters pending)
-- [x] Add persistent lease-based queue and retry/recovery operations (single-process prototype; transactional multi-worker queue pending)
+- [x] Add persistent lease-based queue and retry/recovery operations
+- [x] Connect task API and MCP tools to the SQLite job queue (worker execution and task/job status reconciliation pending)
 - [ ] Install and validate a pinned Hermes Agent runtime
 - [ ] Verify the MCP workspace adapter against a live Hermes process
 - [x] Add foundational agent registry and approval records (execution/auth integration still pending)
