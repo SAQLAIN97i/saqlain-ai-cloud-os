@@ -189,7 +189,7 @@ def enqueue_assigned_workspace_task(task_id: str, approval_id: str = "") -> str:
         expected = f"Execute task {task['id']} with agent {agent_id}"
         approval = _approvals().get(approval_id, owner_id=actor_id) if approval_id else None
         if approval is None or approval.get("status") != "approved" or approval.get("action") != "execute_task" or approval.get("summary") != expected:
-            return json.dumps({"error": "opencode_execution_approval_required"})
+            return json.dumps({"error": "agent_execution_approval_required"})
         payload["approval_id"] = approval_id
     job = _jobs().enqueue(task["id"], agent_id, payload, owner_id=actor_id)
     return json.dumps({"job": job}, ensure_ascii=False)
