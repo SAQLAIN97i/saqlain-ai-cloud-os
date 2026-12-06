@@ -62,9 +62,15 @@ if os.environ.get("MAUSBOT_CODESPACES_FRESH_ENV") == "1":
         "MAUSBOT_HERMES_PROVIDER": "custom",
         "MAUSBOT_HERMES_BASE_URL": "http://llama:8080/v1",
         "MAUSBOT_HERMES_API_KEY": "EMPTY",
+        "MAUSBOT_OPENCLAW_ENABLED": "1",
+        "MAUSBOT_OPENCLAW_BASE_URL": "http://127.0.0.1:18789/v1",
+        "MAUSBOT_OPENCLAW_AGENT_ID": "main",
+        "MAUSBOT_OPENCLAW_MODEL": "openclaw/default",
+        "MAUSBOT_OPENCLAW_WORKSPACE_DIR": "/workspaces/default",
     }
     for key, value in defaults.items():
         set_value(key, value)
+    set_value("MAUSBOT_OPENCLAW_TOKEN", secrets.token_urlsafe(32))
 
 path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 path.chmod(0o600)
