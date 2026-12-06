@@ -29,11 +29,13 @@ Provide one owner-scoped interface for understanding images, audio and uploaded 
 - Uploaded-video orchestration using an injected trusted decoder that returns timestamped frames and optional audio.
 - Bounded frame count, frame size, audio size and video duration validation.
 - Local OpenAI-compatible vision and ASR HTTP adapters with loopback-only endpoint validation, bounded timeouts/responses and no default hosted-service access.
+- Local Qwen3-Omni adapter for mixed image/audio/video requests through the documented vLLM-Omni Chat Completions format; native video input can bypass a separate FFmpeg decoder.
+- Dedicated Hindi-capable Qwen3-ASR route is kept separate from Qwen3-Omni because the latter's published speech-input list does not include Hindi.
 - Fake-adapter tests; no model weights, provider SDK, decoder or remote endpoint is bundled.
 
 ## Not yet connected
 
-No model weights, ASR/TTS runtime, FFmpeg decoder, streaming input, live camera or microphone service is installed or enabled by this package. The vision and ASR adapters are ready to connect to a separately deployed local OpenAI-compatible inference server. The host must inject a reviewed provider adapter and trusted video extractor. A provider must declare every capability it actually supports. An absent provider fails closed with an actionable error; the code does not return pretend analysis.
+No model weights, inference server, ASR/TTS runtime, FFmpeg decoder, streaming input, live camera or microphone service is installed or enabled by this package. The adapters are ready to connect to a separately deployed local inference server. The host must inject a reviewed provider adapter and trusted video extractor. A provider must declare every capability it actually supports. An absent provider fails closed with an actionable error; the code does not return pretend analysis.
 
 ## Security and privacy
 
@@ -47,7 +49,8 @@ No model weights, ASR/TTS runtime, FFmpeg decoder, streaming input, live camera 
 
 1. Benchmark shortlisted open models on image QA/OCR, long-video event questions, speech transcription (including Indian English/Hindi), audio event recognition and multilingual TTS.
 2. Confirm exact model/runtime license and hardware needs.
-3. Deploy a compatible local model server, load selected open weights, and run the adapter contract tests against it.
-4. Add a dedicated Qwen3-Omni provider adapter for native mixed image/audio/video requests and speech output.
-5. Add trusted FFmpeg extraction and verify malformed media handling/resource limits.
-6. Only then expose perception tools to Hermes and the Telegram/dashboard interfaces.
+3. Deploy vLLM-Omni with Qwen3-Omni-30B-A3B-Instruct and run live image/audio/video adapter contract tests.
+4. Deploy Qwen3-ASR separately for Hindi transcription and verify accuracy on Indian-accented/noisy speech.
+5. Connect MOSS-TTS-v1.5 through the existing Voicebox-compatible speech endpoint; verify Hindi voice quality and multiple voice profiles.
+6. Add trusted FFmpeg extraction only for fallback models that need frame sampling; verify malformed media handling/resource limits.
+7. Only then expose perception tools to Hermes and the Telegram/dashboard interfaces.
