@@ -40,6 +40,7 @@ jobs:
           PY
           docker compose config --quiet
           docker compose --profile local-model --profile agent-worker config --quiet
+          docker compose --profile local-model --profile agent-worker config --quiet
       - name: Build deployment image
         run: docker build --tag saqlain-ai-cloud-os:ci .
       - name: Build Hermes worker image
