@@ -24,6 +24,7 @@ class TaskMcpServerTests(unittest.TestCase):
             "JOB_QUEUE_PATH": str(root / "jobs.sqlite3"),
             "SAQLAIN_ACTOR_ID": "test:user",
             "MEMORY_STORE_PATH": str(root / "memory.json"),
+            "WORKSPACE_FILES_ROOT": str(root / "workspace-files"),
         })
         self.env_patch.start()
 
@@ -45,7 +46,8 @@ class TaskMcpServerTests(unittest.TestCase):
             "list_workspace_agents", "create_approval_request",
             "list_pending_approval_requests", "enqueue_assigned_workspace_task",
             "list_workspace_jobs", "save_workspace_memory", "search_workspace_memory",
-            "list_workspace_memories", "delete_workspace_memory",
+            "list_workspace_memories", "delete_workspace_memory", "save_workspace_file",
+            "list_workspace_files", "read_workspace_file", "delete_workspace_file",
         })
 
     def test_task_lifecycle_tools(self):
@@ -152,6 +154,27 @@ class TaskMcpServerTests(unittest.TestCase):
         self.assertEqual(searched["memories"][0]["id"], memory["id"])
         self.assertEqual(listed["memories"][0]["id"], memory["id"])
         self.assertTrue(deleted["deleted"])
+
+    def test_workspace_file_tools_are_owner_scoped(self):
+        async def scenario():
+            async with Client(server) as client:
+                saved = await client.call_tool("save_workspace_file", {
+                    "filename": "plan.md", "content": "# Private plan"
+                })
+                record = json.loads(saved.content[0].text)["file"]
+                listed = await client.call_tool("list_workspace_files", {})
+                read = await client.call_tool("read_workspace_file", {"file_id": record["id"]})
+                deleted = await client.call_tool("delete_workspace_file", {"file_id": record["id"]})
+                missing = await client.call_tool("read_workspace_file", {"file_id": record["id"]})
+                return (record, json.loads(listed.content[0].text),
+                        json.loads(read.content[0].text), json.loads(deleted.content[0].text),
+                        json.loads(missing.content[0].text))
+        record, listed, read, deleted, missing = self.run_async(scenario())
+        self.assertEqual(record["owner_id"], "test:user")
+        self.assertEqual(listed["files"][0]["id"], record["id"])
+        self.assertEqual(read["content"], "# Private plan")
+        self.assertTrue(deleted["deleted"])
+        self.assertEqual(missing["error"], "file_not_found")
 
     def test_rejects_invalid_status_without_mutating_task(self):
         async def scenario():
