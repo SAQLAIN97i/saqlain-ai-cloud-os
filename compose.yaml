@@ -198,3 +198,5 @@ volumes:
   app-data:
   caddy-data:
   caddy-config:
+  model-cache:
+  hermes-data:
