@@ -37,7 +37,7 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertIn("not a permanent server", docs)
         self.assertIn("not a 24/7 always-on bot", docs)
         self.assertIn("120 Codespaces core-hours", docs)
-        self.assertIn("no enabled specialists by default", docs)
+        self.assertIn("cannot start usefully with an empty adapter list", docs)
         self.assertIn("current worker image does not bundle third-party agent CLIs", docs)
 
 
