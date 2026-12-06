@@ -27,7 +27,7 @@ class TelegramMausBotFactoryTests(unittest.TestCase):
             "message": {"from": {"id": 111}, "chat": {"id": 111, "type": "private"}, "text": "/help"}
         })
         self.assertIn("/task", reply["text"])
-        self.assertTrue((self.root / "mausbot-registry.json").exists() is False)
+        self.assertEqual(handler.owner_by_telegram_user, {111: "user:alice", 222: "user:alice"})
 
     def test_explicit_multi_owner_mapping(self):
         with patch.dict(os.environ, {
