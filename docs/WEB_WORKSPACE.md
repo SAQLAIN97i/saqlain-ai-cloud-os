@@ -21,3 +21,12 @@ The browser must not contain the task API bearer token. When a backend is deploy
 ## Deployment
 
 No website has been published by this commit. GitHub stores the source files; it does not automatically host this dashboard. Static hosting can serve the preview, but cloud task synchronization and agent execution require a separately deployed backend.
+
+
+## Runtime monitoring panel
+
+The dashboard now polls `GET /worker/health` and `GET /jobs/summary` every 10 seconds using same-origin credentials. It displays worker state, queue counts and a short recent-job feed. Recent job rendering escapes all API-provided text.
+
+The static preview will show **NOT CONNECTED** until the endpoints are reachable. The API currently uses bearer-token authentication, so a real browser deployment must put a secure same-origin session/proxy in front of these routes and attach the server-held API credential. Never put the bearer token in browser JavaScript, HTML, localStorage or a public static-site setting. The dashboard does not bypass authentication and does not make cross-origin requests.
+
+This monitoring panel does not make local demo tasks cloud-backed. Task creation and status editing remain browser-local until a separate authenticated task API UI integration is implemented.
