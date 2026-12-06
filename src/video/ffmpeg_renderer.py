@@ -78,7 +78,12 @@ class FFmpegRenderer:
                             raise RuntimeError("Storyboard narration requires an injected Voicebox TTS client.")
                         if not heartbeat():
                             raise RuntimeError("Render job lease was lost before narration generation.")
-                        generated = self.speech_synthesizer.synthesize(narration)
+                        voice = scene.get("voice_profile") or None
+                        speed = float(scene.get("speech_speed", 1.0))
+                        if voice is not None or speed != 1.0:
+                            generated = self.speech_synthesizer.synthesize(narration, voice=voice, speed=speed)
+                        else:
+                            generated = self.speech_synthesizer.synthesize(narration)
                         raw = generated.get("audio_bytes") if isinstance(generated, dict) else None
                         if not isinstance(raw, bytes) or not raw:
                             raise ValueError("Speech synthesizer returned no audio bytes.")
