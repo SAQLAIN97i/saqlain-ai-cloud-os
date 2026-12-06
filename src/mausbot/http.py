@@ -1,7 +1,7 @@
 """Authenticated WSGI endpoints for MausBot's registry and dry-run planner.
 
-This API registers integration metadata and produces routing plans. It does
-not launch agents, call model endpoints, or execute plans.
+This API registers integration metadata, routes local model chat requests and
+produces dry-run task plans. It does not launch agents or execute task plans.
 """
 from __future__ import annotations
 
@@ -156,6 +156,8 @@ class MausBotHTTPAPI:
                 })
         except LookupError as exc:
             return self._respond(start_response, "409 Conflict", {"ok": False, "error": "no_compatible_provider", "detail": str(exc)})
+        except RuntimeError as exc:
+            return self._respond(start_response, "502 Bad Gateway", {"ok": False, "error": "model_provider_unavailable", "detail": str(exc)})
         except (TypeError, ValueError) as exc:
             return self._respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_request", "detail": str(exc)})
 
