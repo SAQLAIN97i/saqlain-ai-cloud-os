@@ -1,0 +1,97 @@
+"""Owner-scoped image/audio/video perception orchestration.
+
+Video decoding is injected as a trusted host adapter. This module never invokes
+shell commands, downloads URLs, or writes uploaded media to caller-selected paths.
+"""
+from dataclasses import dataclass
+from typing import Protocol
+from src.multimodal.models import Capability, MediaPart, PerceptionRequest, PerceptionResult
+from src.multimodal.router import ProviderRouter
+from src.video.assets import MediaAssetStore
+
+MAX_VIDEO_DURATION_SECONDS = 4 * 60 * 60
+MAX_VIDEO_FRAMES = 96
+MAX_VIDEO_FRAME_BYTES = 8_000_000
+MAX_EXTRACTED_AUDIO_BYTES = 64_000_000
+
+@dataclass(frozen=True)
+class ExtractedFrame:
+    timestamp_seconds: float
+    data: bytes
+    mime_type: str = "image/jpeg"
+
+@dataclass(frozen=True)
+class ExtractedVideo:
+    duration_seconds: float
+    frames: tuple[ExtractedFrame, ...]
+    audio: bytes | None = None
+    audio_mime_type: str = "audio/wav"
+
+class VideoExtractor(Protocol):
+    def extract(self, video_bytes: bytes, *, max_frames: int) -> ExtractedVideo:
+        """Decode bounded frames/audio using a trusted FFmpeg or equivalent runtime."""
+        ...
+
+class PerceptionService:
+    def __init__(self, assets: MediaAssetStore, router: ProviderRouter, video_extractor: VideoExtractor | None = None):
+        self.assets = assets
+        self.router = router
+        self.video_extractor = video_extractor
+
+    def _asset(self, owner_id: str, asset_id: str):
+        found = self.assets.read_bytes(owner_id, asset_id)
+        if found is None:
+            raise LookupError("Media asset not found.")
+        return found
+
+    def analyze_image(self, owner_id: str, asset_id: str, prompt: str, *, allow_remote: bool = False) -> PerceptionResult:
+        record, raw = self._asset(owner_id, asset_id)
+        if not record["mime_type"].startswith("image/"):
+            raise ValueError("The selected asset is not an image.")
+        request = PerceptionRequest(owner_id, prompt, frozenset({Capability.VISION}),
+                                    (MediaPart(record["mime_type"], raw, label=record["filename"]),), "image")
+        return self.router.analyze(request, allow_remote=allow_remote)
+
+    def analyze_audio(self, owner_id: str, asset_id: str, prompt: str, *, transcribe: bool = True, allow_remote: bool = False) -> PerceptionResult:
+        record, raw = self._asset(owner_id, asset_id)
+        if not record["mime_type"].startswith("audio/"):
+            raise ValueError("The selected asset is not audio.")
+        required = {Capability.AUDIO_UNDERSTANDING}
+        if transcribe:
+            required.add(Capability.SPEECH_TO_TEXT)
+        request = PerceptionRequest(owner_id, prompt, frozenset(required),
+                                    (MediaPart(record["mime_type"], raw, label=record["filename"]),), "audio")
+        return self.router.analyze(request, allow_remote=allow_remote)
+
+    def analyze_video(self, owner_id: str, asset_id: str, prompt: str, *, allow_remote: bool = False) -> PerceptionResult:
+        record, raw = self._asset(owner_id, asset_id)
+        if not record["mime_type"].startswith("video/"):
+            raise ValueError("The selected asset is not a video.")
+        if self.video_extractor is None:
+            raise RuntimeError("Video extraction runtime is not configured; no video model has been invoked.")
+        extracted = self.video_extractor.extract(raw, max_frames=MAX_VIDEO_FRAMES)
+        if not isinstance(extracted, ExtractedVideo):
+            raise TypeError("Video extractor must return ExtractedVideo.")
+        if (isinstance(extracted.duration_seconds, bool) or not isinstance(extracted.duration_seconds, (int, float))
+                or not 0 < extracted.duration_seconds <= MAX_VIDEO_DURATION_SECONDS):
+            raise ValueError("Video duration is outside the supported analysis range.")
+        if not extracted.frames or len(extracted.frames) > MAX_VIDEO_FRAMES:
+            raise ValueError("Video extractor returned an invalid frame count.")
+        media = []
+        for frame in extracted.frames:
+            if not isinstance(frame, ExtractedFrame) or not frame.data or len(frame.data) > MAX_VIDEO_FRAME_BYTES:
+                raise ValueError("Video extractor returned an invalid or oversized frame.")
+            if frame.mime_type not in {"image/jpeg", "image/png", "image/webp"}:
+                raise ValueError("Video extractor returned an unsupported frame MIME type.")
+            media.append(MediaPart(frame.mime_type, frame.data, frame.timestamp_seconds, "video frame"))
+        required = {Capability.VISION, Capability.VIDEO_UNDERSTANDING}
+        if extracted.audio is not None:
+            if not isinstance(extracted.audio, bytes) or not extracted.audio or len(extracted.audio) > MAX_EXTRACTED_AUDIO_BYTES:
+                raise ValueError("Video extractor returned an invalid or oversized audio track.")
+            if extracted.audio_mime_type not in {"audio/wav", "audio/mpeg", "audio/ogg", "audio/mp4"}:
+                raise ValueError("Video extractor returned an unsupported audio MIME type.")
+            media.append(MediaPart(extracted.audio_mime_type, extracted.audio, label="video audio track"))
+            required.add(Capability.AUDIO_UNDERSTANDING)
+        request = PerceptionRequest(owner_id, prompt, frozenset(required), tuple(media), "video",
+                                    {"duration_seconds": extracted.duration_seconds, "frame_count": len(extracted.frames)})
+        return self.router.analyze(request, allow_remote=allow_remote)
