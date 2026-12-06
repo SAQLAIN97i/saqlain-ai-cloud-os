@@ -22,7 +22,7 @@ class MultimodalMCPTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.assets = MediaAssetStore(Path(self.temp.name) / "assets")
-        self.image_id = self.save("image.png", "image/png", b"\\x89PNG\\r\\n\\x1a\\nimage")
+        self.image_id = self.save("image.png", "image/png", b"\x89PNG\r\n\x1a\nimage")
         self.audio_id = self.save("speech.wav", "audio/wav", b"RIFF0000WAVEaudio")
         self.video_id = self.save("clip.mp4", "video/mp4", b"0000ftypisomvideo")
         self.service = PerceptionService(
