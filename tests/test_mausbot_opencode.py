@@ -1,3 +1,4 @@
+import base64
 import json
 import tempfile
 import unittest
@@ -48,7 +49,7 @@ class OpenCodeHTTPAdapterTests(unittest.TestCase):
 
     def test_executes_through_documented_loopback_session_api(self):
         adapter = OpenCodeHTTPAdapter(
-            "http://127.0.0.1:4096", self.workspace,
+            "http://127.0.0.1:4096", self.workspace, password="local-secret",
             agent="build", model={"providerID": "ollama", "modelID": "qwen-coder"},
             http_open=self.fake_open,
         )
@@ -60,6 +61,8 @@ class OpenCodeHTTPAdapterTests(unittest.TestCase):
         create_request = self.requests[0][0]
         self.assertIn("location%5Bdirectory%5D=", create_request.full_url)
         self.assertEqual(json.loads(create_request.data), {"title": "MausBot Review this repository"})
+        expected_auth = "Basic " + base64.b64encode(b"opencode:local-secret").decode("ascii")
+        self.assertEqual(create_request.get_header("Authorization"), expected_auth)
         prompt_request = self.requests[1][0]
         prompt_body = json.loads(prompt_request.data)
         self.assertEqual(prompt_body["agent"], "build")
