@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ "${MAUSBOT_OPENCLAW_ENABLED:-0}" =~ ^(1|true|yes|on)$ ]]; then
-  : "${MAUSBOT_OPENCLAW_TOKEN:?MAUSBOT_OPENCLAW_TOKEN is required when OpenClaw is enabled}"
+  : "${MAUSBOT_OPENCLAW_API_TOKEN:?MAUSBOT_OPENCLAW_TOKEN is required when OpenClaw is enabled}"
   : "${MAUSBOT_OPENCLAW_WORKSPACE_DIR:?OpenClaw workspace directory is required}"
   export OPENCLAW_STATE_DIR="${OPENCLAW_STATE_DIR:-/app/.openclaw}"
   export OPENCLAW_CONFIG_PATH="${OPENCLAW_CONFIG_PATH:-/app/.openclaw/openclaw.json}"
