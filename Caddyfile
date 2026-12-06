@@ -6,10 +6,10 @@
     encode zstd gzip
 
     handle_path /telegram/* {
-        reverse_proxy telegram-webhook:8081
+        reverse_proxy telegram:8081
     }
 
     handle {
-        reverse_proxy workspace-api:8080
+        reverse_proxy api:8080
     }
 }
