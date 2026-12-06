@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import quote, urlencode
@@ -24,6 +25,7 @@ class MausBotTelegramHandler:
         job_queue, approval_store, owner_by_telegram_user: dict[int, str],
         *, bot_token: str | None = None, media_assets=None, perception_service=None,
         http_open=urlopen, max_media_bytes: int = 20_000_000,
+        media_background: bool = False, max_concurrent_media_jobs: int = 2,
     ):
         if not isinstance(owner_by_telegram_user, dict) or not owner_by_telegram_user:
             raise ValueError("At least one Telegram-user to owner mapping is required.")
@@ -49,7 +51,13 @@ class MausBotTelegramHandler:
         self.media_assets = media_assets
         self.perception_service = perception_service
         self.http_open = http_open
+        if not isinstance(media_background, bool):
+            raise ValueError("media_background must be a boolean.")
+        if not isinstance(max_concurrent_media_jobs, int) or isinstance(max_concurrent_media_jobs, bool) or not 1 <= max_concurrent_media_jobs <= 8:
+            raise ValueError("max_concurrent_media_jobs must be between 1 and 8.")
         self.max_media_bytes = max_media_bytes
+        self.media_background = media_background
+        self._media_slots = threading.BoundedSemaphore(max_concurrent_media_jobs)
 
     @staticmethod
     def _reply(chat_id: int, text: str) -> dict[str, Any]:
@@ -212,6 +220,29 @@ class MausBotTelegramHandler:
                 content_length=content_length, max_bytes=self.max_media_bytes,
             )
 
+    def _send_telegram_message(self, chat_id: int, text: str) -> None:
+        if not self.bot_token:
+            return
+        body = json.dumps({"chat_id": chat_id, "text": text[:_MAX_TELEGRAM_TEXT]}).encode("utf-8")
+        request = Request(
+            "https://api.telegram.org/bot" + self.bot_token + "/sendMessage",
+            data=body, headers={"Content-Type": "application/json"},
+        )
+        with self.http_open(request, timeout=20) as response:
+            response.read(1_000_000)
+
+    def _run_media_background(self, owner_id: str, chat_id: int, message: dict[str, Any]) -> None:
+        try:
+            result = self._analyze_telegram_media(owner_id, message)
+            self._send_telegram_message(chat_id, result)
+        except Exception:
+            try:
+                self._send_telegram_message(chat_id, "Media analysis failed unexpectedly. Please retry.")
+            except Exception:
+                pass
+        finally:
+            self._media_slots.release()
+
     def _analyze_telegram_media(self, owner_id: str, message: dict[str, Any]) -> str:
         if self.perception_service is None or self.media_assets is None or not self.bot_token:
             return "Multimodal analysis is not configured on this Telegram worker."
@@ -274,6 +305,15 @@ class MausBotTelegramHandler:
         if owner_id is None:
             return None
         if self._media_message(message) is not None:
+            if self.media_background:
+                if not self._media_slots.acquire(blocking=False):
+                    return self._reply(chat_id, "Media analysis is busy. Please try again shortly.")
+                thread = threading.Thread(
+                    target=self._run_media_background, args=(owner_id, chat_id, dict(message)),
+                    name="mausbot-telegram-media", daemon=True,
+                )
+                thread.start()
+                return self._reply(chat_id, "Media received. Analysis is running; I will send the result in a follow-up message.")
             return self._reply(chat_id, self._analyze_telegram_media(owner_id, message))
         text = message.get("text")
         if not isinstance(text, str) or not text.strip():
