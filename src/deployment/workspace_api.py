@@ -103,6 +103,7 @@ def build_application(environ: Mapping[str, str] | None = None) -> Callable:
         media_asset_store=assets,
         voice_library_store=voices,
         perception_service=perception,
+        media_asset_max_bytes=int(env.get("MEDIA_ASSET_MAX_BYTES", "0")),
     )
 
 
