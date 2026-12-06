@@ -52,3 +52,44 @@ The Voice Library dashboard uses the authenticated same-origin API:
 When constructing `create_app`, pass `MediaAssetStore(MEDIA_ASSETS_ROOT)`, `VoiceLibraryStore(VOICE_LIBRARY_PATH, media_asset_store)` and the same `VideoProjectStore` used by the render worker. The worker's `build_local_tts_renderer_adapter` must use the same media-asset and voice-library paths so scene profile IDs resolve to the correct private reference audio. The API's ordinary JSON body limit remains 16 KB; the dedicated voice-upload route has a 7 MB JSON envelope to accommodate base64 encoding of a 5 MB sample.
 
 The browser never calls the TTS inference server directly and never receives the reference audio back. A secure same-origin session/proxy is still required; do not put the backend bearer token in browser code.
+
+
+## Reference authenticated WSGI deployment
+
+The repository includes `src.deployment.workspace_api:application`. It lazily constructs the workspace WSGI API and persistent task, approval, agent, SQLite queue, video project, media asset, voice library and render-output stores. It also builds a local-only `PerceptionService` using only multimodal providers explicitly enabled in the environment.
+
+Configure either:
+
+- `SAQLAIN_API_TOKEN` (at least 32 random characters) plus `SAQLAIN_ACTOR_ID` for a single actor; or
+- `SAQLAIN_API_CREDENTIALS_JSON`, a server-side JSON mapping of long random bearer tokens to `{ "actor_id": "...", "role": "user|admin|service" }` for multiple actors.
+
+The API factory uses `TokenAuthenticator` to map each bearer token to a server-defined actor. The browser must not receive these bearer tokens. Put the WSGI app behind a secure session/authentication proxy that injects the appropriate server-side token, and use HTTPS externally. Set `SAQLAIN_DATA_DIR` identically for the API, MCP process and video worker; any explicit store path override must be absolute and identical across processes.
+
+Example WSGI target (install a WSGI server such as Gunicorn on the host):
+
+```sh
+export SAQLAIN_DATA_DIR=/var/lib/saqlain-ai-cloud-os
+export SAQLAIN_API_TOKEN='<long-random-secret>'
+export SAQLAIN_ACTOR_ID='owner:saqlain'
+export SAQLAIN_WORKER_FACTORY=src.deployment.video_worker:build_supervisor
+gunicorn --workers 1 src.deployment.workspace_api:application --bind 127.0.0.1:8080
+```
+
+Run the dedicated worker as a separate service using the same environment and data root:
+
+```sh
+python -m src.jobs.runner
+```
+
+Use one WSGI process while the task metadata store remains JSON-backed; the SQLite job queue is transactional, but the JSON task store does not provide cross-process write locking. This is a reference factory, not a deployed API service. Provision the data directory for the service account and keep the WSGI app on a private interface behind the authenticated proxy; do not bind the bearer-authenticated app directly to a public interface.
+
+## Multimodal Studio
+
+The dashboard's Multimodal Studio uses the authenticated local-perception API:
+
+- `GET /multimodal/providers` lists configured local model IDs and declared capabilities. Its status is configuration-only; it does not claim that a model server has been live-probed.
+- `POST /multimodal/assets` uploads a private image, audio or video asset (5 MB decoded media limit; 7 MB JSON envelope).
+- `POST /multimodal/analyze` accepts `kind` (`image`, `audio` or `video`), an owned `asset_id`, a prompt and an optional audio `transcribe` flag.
+- `GET /multimodal/assets` lists the current actor's assets; `DELETE /multimodal/assets/{asset_id}` removes an asset unless a voice profile still references it.
+
+The workspace API factory builds a `PerceptionService` with only local providers explicitly enabled in the environment. Qwen3-Omni can receive an uploaded video natively; image requests can route to Qwen3-VL, and speech transcription can route to Qwen3-ASR. Audio-event analysis and video understanding require the appropriate Omni capability. If no compatible local model is enabled, the API fails closed and does not fabricate an answer. Uploaded media is not sent to a hosted provider by default.
