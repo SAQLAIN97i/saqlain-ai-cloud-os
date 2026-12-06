@@ -155,6 +155,12 @@ class MossTTSRendererAdapter:
     """
 
     handles_speed = False
+    supports_scene_metadata = True
+    _LANGUAGE_NAMES = {
+        "hi": "Hindi", "en": "English", "ur": "Urdu", "mr": "Marathi",
+        "ar": "Arabic", "zh": "Chinese", "es": "Spanish", "fr": "French",
+        "de": "German", "ja": "Japanese", "ko": "Korean", "pt": "Portuguese",
+    }
 
     def __init__(self, provider: MossTTSProvider, owner_id: str, *,
                  voice_profiles: dict[str, dict] | None = None,
@@ -170,7 +176,8 @@ class MossTTSRendererAdapter:
         self.voice_profiles = voice_profiles or {}
         self.default_language = default_language
 
-    def synthesize(self, text: str, *, voice: str | None = None, speed: float = 1.0) -> dict:
+    def synthesize(self, text: str, *, voice: str | None = None, speed: float = 1.0,
+                   language: str | None = None, instructions: str | None = None) -> dict:
         if not isinstance(speed, (int, float)) or isinstance(speed, bool) or speed != 1.0:
             raise ValueError("MOSS-TTS scene speed changes require the render-time tempo adapter; use 1.0 for now.")
         profile = {}
@@ -178,12 +185,16 @@ class MossTTSRendererAdapter:
             profile = self.voice_profiles.get(voice)
             if not isinstance(profile, dict):
                 raise LookupError("The selected scene voice profile is not mapped to a MOSS reference voice.")
+        selected_language = profile.get("language") or language or self.default_language
+        if selected_language:
+            selected_language = self._LANGUAGE_NAMES.get(selected_language.lower(), selected_language)
+        selected_instructions = profile.get("instructions") or instructions
         result = self.provider.synthesize(
             self.owner_id,
             text,
             voice=profile.get("voice", "default"),
-            language=profile.get("language", self.default_language),
-            instructions=profile.get("instructions"),
+            language=selected_language,
+            instructions=selected_instructions,
             reference_asset_id=profile.get("reference_asset_id"),
             reference_transcript=profile.get("reference_transcript"),
         )
