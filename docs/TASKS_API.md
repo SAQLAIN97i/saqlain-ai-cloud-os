@@ -89,3 +89,11 @@ The reserved `video-renderer` adapter is injected by the trusted worker factory,
 - `GET /media/assets/{asset_id}/preview` streams an owner-checked image response for the media library and storyboard preview panel.
 - Only image MIME types up to 5 MB are served. The route re-reads and verifies the asset through `MediaAssetStore.read_bytes`, sets `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`, and does not create a public URL.
 - Audio/video assets remain available for local analysis but are not exposed through this image-preview route.
+
+
+## Private rendered video previews
+
+- `GET /video/outputs/{output_id}/preview` streams an owner-checked rendered video inline for the dashboard player.
+- The route supports a single HTTP byte range (`Range: bytes=start-end`, open-ended and suffix ranges) and returns `206 Partial Content` with `Content-Range`; invalid or unsatisfiable ranges return `416`.
+- The output store verifies the saved SHA-256 digest before serving. Responses use private/no-store, nosniff and inline content headers; no public CDN or unauthenticated link is created.
+- The existing `/download` route remains available for explicit downloads.
