@@ -40,7 +40,6 @@ class VideoRenderingTests(unittest.TestCase):
             {"command": "ffmpeg"},
             {"fps": 120},
             {"width": 721},
-            {"max_output_bytes": 999_999_999},
             {"max_duration_seconds": 901},
         ):
             with self.subTest(budget=budget), self.assertRaises(ValueError):
@@ -72,12 +71,16 @@ class VideoRenderingTests(unittest.TestCase):
         self.assertNotIn("max_wall_seconds", renderer.budget)
         self.assertEqual(renderer.heartbeats, [True, True, True])
 
-    def test_rejects_oversized_renderer_output(self):
-        class Oversized:
+    def test_render_budget_has_no_fixed_output_byte_ceiling(self):
+        normalized = validate_render_budget({"preset": "standard"})
+        self.assertNotIn("max_output_bytes", normalized)
+
+    def test_renderer_output_larger_than_250_mb_is_not_rejected_by_app_limit(self):
+        class LargeOutput:
             def render(self, project, asset_reader, budget, heartbeat):
-                return {"output_bytes": budget["max_output_bytes"] + 1}
-        with self.assertRaisesRegex(ValueError, "size limit"):
-            execute_render(Oversized(), self.project, lambda asset_id: b"", {}, lambda: True)
+                return {"output_bytes": 250_000_001}
+        result = execute_render(LargeOutput(), self.project, lambda asset_id: b"", {}, lambda: True)
+        self.assertEqual(result["output_bytes"], 250_000_001)
 
 
 if __name__ == "__main__":
