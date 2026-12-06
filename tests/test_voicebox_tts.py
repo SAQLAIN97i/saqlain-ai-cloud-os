@@ -62,5 +62,54 @@ class VoiceboxTTSTests(unittest.TestCase):
             client.wav_duration(b"not audio")
 
 
+    def test_discovers_saved_profiles_and_preset_voices(self):
+        requests = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                requests.append(self.path)
+                if self.path == "/profiles":
+                    body = [{"id": "profile-123", "name": "Storyteller", "language": "hi",
+                             "voice_type": "cloned", "default_engine": "qwen"}]
+                elif self.path == "/profiles/presets/kokoro":
+                    body = {"engine": "kokoro", "voices": [
+                        {"voice_id": "af_heart", "name": "Heart", "gender": "female", "language": "en"}
+                    ]}
+                else:
+                    self.send_error(404)
+                    return
+                raw = json.dumps(body).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            client = VoiceboxTTS(f"http://127.0.0.1:{server.server_port}")
+            profiles = client.list_profiles()
+            presets = client.list_preset_voices("kokoro")
+        finally:
+            server.shutdown()
+            thread.join()
+            server.server_close()
+
+        self.assertEqual(requests, ["/profiles", "/profiles/presets/kokoro"])
+        self.assertEqual(profiles[0]["id"], "profile-123")
+        self.assertEqual(profiles[0]["selection_value"], "Storyteller")
+        self.assertEqual(presets[0]["selection_value"], "af_heart")
+        self.assertEqual(presets[0]["engine"], "kokoro")
+
+    def test_rejects_invalid_preset_engine(self):
+        with self.assertRaises(ValueError):
+            VoiceboxTTS().list_preset_voices("../profiles")
+
+
 if __name__ == "__main__":
     unittest.main()
