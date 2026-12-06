@@ -16,10 +16,8 @@ or online and inject `QueuedVideoRenderAdapter` under that ID. The worker inject
 ## Resource limits
 
 Defaults are 720×1280, 24 fps, 900 seconds maximum project duration and
-100,000,000 output bytes. Hard ceilings are 1920 pixels per dimension, 30 fps,
-900 seconds and 250,000,000 output bytes. Width and height must be even.
-Production renderers must additionally enforce wall-clock timeout, CPU/RAM
-limits, temporary-disk quotas, concurrency limits, codec allowlists and cleanup.
+100,000,000 output bytes and 300 seconds of wall-clock time. Hard ceilings are 1920 pixels per dimension, 30 fps, 900 seconds of project duration, 250,000,000 output bytes and 1,800 seconds of wall-clock time. Width and height must be even.
+The orchestration layer passes a cooperative wall-clock deadline through the heartbeat callback and checks it before and after rendering. A renderer must call that callback regularly. This cannot forcibly interrupt a blocked or malicious renderer; a production host must enforce a hard process/container timeout plus CPU/RAM limits, temporary-disk quotas, concurrency limits, codec allowlists and cleanup.
 
 ## Production adapter still required
 
