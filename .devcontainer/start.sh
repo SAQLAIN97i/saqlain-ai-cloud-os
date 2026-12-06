@@ -107,10 +107,15 @@ p.write_text("\n".join(lines) + "\n", encoding="utf-8")
 p.chmod(0o600)
 PY
   docker compose up -d telegram
-  if docker compose exec -T telegram python -m src.telegram.register_webhook; then
-    echo "Telegram webhook is registered and owner allowlisting is active."
+  configured_domain="$(sed -n 's/^DOMAIN=//p' .env | tail -n 1)"
+  if [[ -n "$configured_domain" && "$configured_domain" != "example.com" ]]; then
+    if docker compose exec -T telegram python -m src.telegram.register_webhook; then
+      echo "Telegram webhook is registered and owner allowlisting is active."
+    else
+      echo "Telegram service is running, but webhook registration failed. Check DOMAIN, port 8001 visibility, bot token and webhook secret."
+    fi
   else
-    echo "Telegram service is running, but webhook registration failed. Check DOMAIN, port 8001 visibility, bot token and webhook secret."
+    echo "Telegram service is running, but DOMAIN is not configured. Set it to the public HTTPS hostname for port 8001."
   fi
 else
   docker compose stop telegram >/dev/null 2>&1 || true
