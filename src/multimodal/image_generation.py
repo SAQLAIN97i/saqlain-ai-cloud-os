@@ -1,6 +1,7 @@
 """Local ComfyUI image generation and owner-scoped storyboard attachment."""
 from __future__ import annotations
 
+import base64
 import copy
 import json
 import re
@@ -8,7 +9,7 @@ import secrets
 import time
 import uuid
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request
@@ -333,7 +334,7 @@ class StoryboardImageGenerator:
             owner_id,
             filename,
             generated.mime_type,
-            __import__("base64").b64encode(generated.image_bytes).decode("ascii"),
+            base64.b64encode(generated.image_bytes).decode("ascii"),
         )
         try:
             updated = self.projects.attach_scene_asset(
