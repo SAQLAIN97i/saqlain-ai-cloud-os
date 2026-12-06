@@ -55,8 +55,8 @@ class HermesCLIAdapter:
             raise ValueError("api_key must be a non-empty secret of at most 1024 characters.")
         if provider == "custom":
             parsed = urlsplit(base_url or "")
-            if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"} or parsed.username or parsed.password or parsed.query or parsed.fragment:
-                raise ValueError("Hermes custom provider must use a loopback HTTP endpoint.")
+            if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1", "llama"} or parsed.username or parsed.password or parsed.query or parsed.fragment:
+                raise ValueError("Hermes custom provider must use loopback HTTP or the trusted in-network llama service.")
         elif base_url is not None:
             raise ValueError("base_url is only valid with the custom provider.")
         if not isinstance(max_turns, int) or isinstance(max_turns, bool) or not 1 <= max_turns <= 200:
