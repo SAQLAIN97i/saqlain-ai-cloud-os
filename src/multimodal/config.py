@@ -60,6 +60,6 @@ def build_local_provider_router(environ: Mapping[str, str] | None = None) -> Pro
                 timeout_seconds=int(env.get("SAQLAIN_VISION_TIMEOUT_SECONDS", "120")),
             ),
             data_policy="local",
-            priority=30,
+            priority=5,
         ))
     return ProviderRouter(registrations)
