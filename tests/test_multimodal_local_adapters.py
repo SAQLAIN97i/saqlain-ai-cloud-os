@@ -11,6 +11,7 @@ from src.multimodal.router import ProviderRegistration, ProviderRouter
 from src.video.assets import MediaAssetStore
 from src.multimodal.providers.openai_compatible import (
     OpenAICompatibleASRProvider,
+    OpenAICompatibleOmniProvider,
     OpenAICompatibleVisionProvider,
 )
 
@@ -59,8 +60,26 @@ class LocalAdapterTests(unittest.TestCase):
                 result = service.analyze_audio("owner:a", asset["id"], "Transcribe", transcribe=True)
             self.assertEqual(result.transcript, "Namaste")
 
+
+    def test_qwen_omni_sends_native_video_to_local_server(self):
+        provider = OpenAICompatibleOmniProvider()
+        request = PerceptionRequest(
+            "owner:a", "Describe the events and sounds",
+            frozenset({Capability.VISION, Capability.VIDEO_UNDERSTANDING, Capability.AUDIO_UNDERSTANDING}),
+            (MediaPart("video/mp4", b"fake-mp4"),), "video",
+        )
+        payload = {"choices": [{"message": {"content": "A person walks across the room."}}]}
+        with patch("src.multimodal.providers.openai_compatible.urlopen",
+                   return_value=FakeResponse(json.dumps(payload).encode())) as mocked:
+            result = provider.analyze(request)
+        self.assertIn("walks", result.text)
+        sent = json.loads(mocked.call_args.args[0].data.decode())
+        self.assertEqual(sent["modalities"], ["text"])
+        self.assertEqual(sent["messages"][0]["content"][0]["type"], "video_url")
+        self.assertTrue(sent["messages"][0]["content"][0]["video_url"]["url"].startswith("data:video/mp4;base64,"))
+
     def test_remote_endpoint_rejected_by_default(self):
-        for url in ("https://example.com/v1", "http://192.168.1.10:8000/v1", "http://127.0.0.1:8080/v1"):
+        for url in ("https://example.com/v1", "http://192.168.1.10:8000/v1", "http://evil.example:8000/v1"):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 OpenAICompatibleVisionProvider("model", base_url=url)
 
