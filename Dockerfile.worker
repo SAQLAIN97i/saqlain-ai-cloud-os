@@ -6,6 +6,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     SAQLAIN_DATA_DIR=/var/lib/saqlain-ai-cloud-os \
     HOME=/app \
     HERMES_HOME=/app/.hermes \
+    TMPDIR=/tmp \
+    XDG_CACHE_HOME=/tmp/.cache \
     PATH=/app/.local/bin:$PATH
 
 RUN apt-get update \
