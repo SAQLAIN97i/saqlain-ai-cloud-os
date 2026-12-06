@@ -1,0 +1,60 @@
+# Telegram MausBot control
+
+The Telegram webhook can now expose MausBot commands when explicitly enabled. The default webhook behavior remains the existing connection acknowledgement.
+
+## Enable it
+
+Set:
+- TELEGRAM_BOT_TOKEN
+- TELEGRAM_WEBHOOK_SECRET
+- TELEGRAM_ALLOWED_USER_IDS (comma-separated numeric Telegram user IDs)
+- TELEGRAM_MAUSBOT_ENABLED=1
+- SAQLAIN_ACTOR_ID for a single-owner deployment, or TELEGRAM_ACTOR_MAP_JSON for explicit per-user owner mapping
+- SAQLAIN_DATA_DIR and the same optional store paths used by the workspace API and workers
+
+Example multi-user mapping:
+
+```dotenv
+TELEGRAM_MAUSBOT_ENABLED=1
+TELEGRAM_ALLOWED_USER_IDS=123456789,987654321
+TELEGRAM_ACTOR_MAP_JSON={"123456789":"user:alice","987654321":"user:bob"}
+```
+
+Every allowed Telegram user must map to exactly one owner ID. These IDs must match the authenticated workspace API and the dedicated agent worker's SAQLAIN_ACTOR_ID. The owner mapping is server configuration; a Telegram message cannot choose its owner.
+
+The deployment factory creates the same owner-scoped MausBot registry, task store, agent registry, SQLite queue and approval store used by the workspace API and workers. Keep the data directory and all configured store paths identical across these processes.
+
+## Commands
+
+- `/help` — list commands.
+- `/chat <text>` — chat with a registered local model. Remote models are not selected automatically.
+- `/task <text>` — plan a general task and create a human approval request.
+- `/code <text>` — plan a coding task for Aider.
+- `/opencode <text>` — plan a coding task for OpenCode.
+- `/agents` — list owner-scoped agents and readiness.
+- `/models` — list owner-scoped model registrations.
+- `/approvals` — list your pending approval requests.
+- `/approve <approval_id>` — approve your pending task request.
+- `/reject <approval_id>` — reject your pending task request.
+- `/enqueue <task_id> <approval_id>` — enqueue an approved task.
+- `/status <task_id>` — check task status.
+
+Current executable agents are OpenCode, Hermes and Aider. The dedicated worker must be configured and report state configured/online before dispatch. Other catalog agents are not executable yet.
+
+## Approval flow
+
+A `/task` or `/code` request creates a task and a pending approval; it does not start an agent. Review the task, then send `/approve <approval_id>`. Finally send `/enqueue <task_id> <approval_id>`. The bot verifies owner, task ID, agent assignment, worker readiness and exact approval summary. The worker consumes the approval once before execution.
+
+MCP cannot approve its own requests. Telegram authorization is based on Telegram's numeric sender ID plus the server-side owner map; the webhook secret is checked before parsing the update.
+
+## Deployment and security
+
+- Keep TELEGRAM_MAUSBOT_ENABLED=0 until the stores, agents and local models are configured.
+- Register the webhook using Telegram's secret-token header feature; terminate HTTPS at a trusted host.
+- Do not expose the worker queue, MCP stdio server, OpenCode server or local model ports publicly.
+- Run OpenCode, Hermes and Aider workers in separate unprivileged containers with only their project and persistent data mounts. Their adapters do not implement a kernel sandbox.
+- Hermes still reads its trusted local MCP/skill configuration; review those integrations separately.
+- Telegram currently accepts text commands. Image/audio/video ingestion and rich inline approvals are not yet implemented in the Telegram interface.
+- If local chat inference is unavailable, /chat returns an explicit error rather than fabricating a response.
+
+The WSGI callable remains available at `src.telegram.wsgi:application`. Health checks remain available at `/health`; readiness reports configuration/initialization status at `/ready`.

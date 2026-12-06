@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hmac
 import json
-from typing import Any, Dict, Set, Tuple
+from typing import Any, Callable, Dict, Set, Tuple
 from urllib.request import Request, urlopen
 
 from .handler import handle_update
@@ -22,6 +22,7 @@ def process_webhook(
     webhook_secret: str,
     allowed_user_ids: Set[int],
     http_open=urlopen,
+    update_handler: Callable[[Dict[str, Any]], Dict[str, Any] | None] | None = None,
 ) -> Tuple[int, Dict[str, Any]]:
     """Validate Telegram's webhook secret and send an authorized reply."""
     supplied_secret = headers.get("X-Telegram-Bot-Api-Secret-Token", "")
@@ -41,9 +42,17 @@ def process_webhook(
     if not isinstance(update, dict):
         return 400, {"ok": False, "error": "invalid_update"}
 
-    reply = handle_update(update, allowed_user_ids)
+    try:
+        reply = update_handler(update) if update_handler is not None else handle_update(update, allowed_user_ids)
+    except Exception:
+        return 500, {"ok": False, "error": "update_handler_failed"}
     if reply is None:
         return 200, {"ok": True, "ignored": True}
+
+    if not isinstance(reply, dict) or not isinstance(reply.get("chat_id"), int) or not isinstance(reply.get("text"), str):
+        return 500, {"ok": False, "error": "invalid_reply_payload"}
+    if len(reply["text"]) > 4096:
+        return 400, {"ok": False, "error": "reply_too_long"}
 
     request = Request(
         url=f"https://api.telegram.org/bot{bot_token}/sendMessage",
