@@ -16,7 +16,7 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertIn("ghcr.io/devcontainers/features/python:1", config["features"])
         self.assertEqual(config["forwardPorts"], [8000, 8001])
         self.assertEqual(config["portsAttributes"]["8000"]["visibility"], "private")
-        self.assertEqual(config["portsAttributes"]["8001"]["visibility"], "private")
+        self.assertEqual(config["portsAttributes"]["8001"]["visibility"], "public")
 
     def test_startup_runs_core_and_unified_worker_together(self):
         script = (ROOT / ".devcontainer" / "start.sh").read_text()
@@ -26,9 +26,11 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertIn("SAQLAIN_LOCAL_MODEL_ENABLED", script)
         self.assertIn("MAUSBOT_HERMES_ENABLED", script)
         self.assertIn("MAUSBOT_OPENCLAW_ENABLED", script)
+        self.assertIn("MAUSBOT_OPENCLAW_API_TOKEN", (ROOT / ".devcontainer" / "setup.sh").read_text())
         self.assertIn("OPENCODE|AIDER|OPENHANDS|MCP_AGENT", script)
         self.assertIn("MAUSBOT_OPENCLAW_ENABLED", script)
         self.assertIn("docker compose up -d telegram", script)
+        self.assertIn("register_webhook", script)
         self.assertIn("TELEGRAM_ALLOWED_USER_IDS", script)
 
     def test_setup_generates_local_secrets_without_printing_them(self):
