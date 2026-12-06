@@ -14,6 +14,7 @@ from src.jobs.supervisor import WorkerSupervisor
 from src.auth.identity import TokenAuthenticator
 from src.video.outputs import RenderOutputStore
 from src.video.projects import VideoProjectStore
+from src.video.render_queue import enqueue_video_render, RENDER_AGENT_ID
 from .store import TaskStore
 
 MAX_BODY_BYTES = 16_384
@@ -143,6 +144,38 @@ def create_app(
             except (OSError, RuntimeError):
                 return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "video_projects_unavailable"})
             return respond(start_response, "201 Created", {"ok": True, "project": project})
+
+
+        render_match = re.fullmatch(r"/video/projects/([0-9a-f-]{36})/render", path)
+        if method == "POST" and render_match:
+            project_id = render_match.group(1)
+            if not TASK_ID_RE.fullmatch(project_id):
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            if video_project_store is None or job_queue is None or agent_registry is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "video_render_queue_unavailable"})
+            project = video_project_store.get(actor_id, project_id)
+            if project is None:
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            agent = next((row for row in agent_registry.list_agents(owner_id=actor_id)
+                          if row.get("id") == RENDER_AGENT_ID), None)
+            if agent is None or agent.get("state") not in {"configured", "online"}:
+                return respond(start_response, "409 Conflict", {"ok": False, "error": "video_renderer_not_ready"})
+            payload, error = read_payload(environ)
+            if error:
+                return respond(start_response, error[0], {"ok": False, "error": error[1]})
+            try:
+                job = enqueue_video_render(job_queue, video_project_store, actor_id,
+                                           project_id, payload.get("budget"))
+            except LookupError:
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            except ValueError as exc:
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
+            except (OSError, RuntimeError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "video_render_enqueue_failed"})
+            return respond(start_response, "202 Accepted", {"ok": True, "job": {
+                "id": job["id"], "status": job["status"], "agent_id": job["agent_id"],
+                "created_at": job["created_at"]
+            }})
 
         video_project_match = re.fullmatch(r"/video/projects/([0-9a-f-]{36})", path)
         if video_project_match and method in {"GET", "PUT"}:
