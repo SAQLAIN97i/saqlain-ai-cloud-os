@@ -331,6 +331,7 @@ class MausBotTelegramHandler:
                 "MausBot commands:\n"
                 "/chat <text> — chat with a registered local model\n"
                 "/task <text> — delegate a general task\n"
+                "/delegate <agent_id> <text> — delegate to a configured agent\n"
                 "/code <text> — delegate a coding task to Aider\n"
                 "/opencode <text> — delegate a coding task to OpenCode\n"
                 "/openclaw <text> — delegate a general task to OpenClaw\n"
@@ -371,6 +372,18 @@ class MausBotTelegramHandler:
                     reply = f"Model request failed: {exc}"
         elif command == "/task":
             reply = self._dispatch(owner_id, argument, ["general"])
+        elif command == "/delegate":
+            parts = argument.split(maxsplit=1)
+            if len(parts) != 2:
+                reply = "Usage: /delegate <agent_id> <task>"
+            else:
+                target_id, task_text = parts
+                target = next((row for row in self.registry.list_agents(owner_id=owner_id) if row.get("id") == target_id), None)
+                if target is None:
+                    reply = "That agent is not registered for your account."
+                else:
+                    capabilities = target.get("capabilities") or ["general"]
+                    reply = self._dispatch(owner_id, task_text, capabilities, requested_agent=target_id)
         elif command == "/code":
             reply = self._dispatch(owner_id, argument, ["coding"], requested_agent="aider")
         elif command == "/opencode":
