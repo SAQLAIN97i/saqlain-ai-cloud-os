@@ -233,6 +233,7 @@ class MausBotTelegramHandler:
 
     def _run_media_background(self, owner_id: str, chat_id: int, message: dict[str, Any]) -> None:
         try:
+            self._send_telegram_message(chat_id, "Media received. Analysis is starting.")
             result = self._analyze_telegram_media(owner_id, message)
             self._send_telegram_message(chat_id, result)
         except Exception:
@@ -313,7 +314,7 @@ class MausBotTelegramHandler:
                     name="mausbot-telegram-media", daemon=True,
                 )
                 thread.start()
-                return self._reply(chat_id, "Media received. Analysis is running; I will send the result in a follow-up message.")
+                return None
             return self._reply(chat_id, self._analyze_telegram_media(owner_id, message))
         text = message.get("text")
         if not isinstance(text, str) or not text.strip():
