@@ -7,6 +7,7 @@ from pathlib import Path
 from wsgiref.util import setup_testing_defaults
 
 from src.deployment.workspace_api import build_application
+from src.video.assets import MediaAssetStore
 
 
 def request(app, method, path, token, payload=None):
@@ -67,6 +68,29 @@ class WorkspaceApiFactoryTests(unittest.TestCase):
             self.assertEqual(other["profiles"], [])
             status, denied = request(app, "GET", "/video/voices/profiles", "X" * 48)
             self.assertTrue(status.startswith("401"))
+
+    def test_factory_injects_local_perception_but_keeps_models_opt_in(self):
+        with tempfile.TemporaryDirectory() as temp:
+            token = "c" * 48
+            app = build_application({
+                "SAQLAIN_DATA_DIR": temp,
+                "SAQLAIN_API_TOKEN": token,
+                "SAQLAIN_ACTOR_ID": "owner:saqlain",
+                "SAQLAIN_VISION_ENABLED": "0",
+                "SAQLAIN_ASR_ENABLED": "0",
+                "SAQLAIN_OMNI_ENABLED": "0",
+            })
+            assets = MediaAssetStore(Path(temp) / "media-assets")
+            asset = assets.save_base64(
+                "owner:saqlain", "photo.png", "image/png",
+                base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\nimage").decode(),
+            )
+            status, result = request(
+                app, "POST", f"/media/assets/{asset['id']}/analyze", token, {},
+            )
+            self.assertTrue(status.startswith("503"))
+            self.assertEqual(result["error"], "local_model_unavailable")
+            self.assertIn("No configured provider", result["detail"])
 
     def test_factory_rejects_relative_data_and_store_paths(self):
         with self.assertRaises(ValueError):
