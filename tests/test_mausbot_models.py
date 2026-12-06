@@ -104,7 +104,6 @@ class MausBotModelRoutingTests(unittest.TestCase):
             def complete(self, messages, **kwargs):
                 return {"text": "routed response", "model": "fake"}
 
-        registry = MausBotRegistry("/tmp/mausbot-model-routing-test.json")
         import tempfile
         from pathlib import Path
         with tempfile.TemporaryDirectory() as tmp:
