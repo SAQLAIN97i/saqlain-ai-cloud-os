@@ -1,7 +1,9 @@
 """Explicit opt-in configuration for local open-model inference providers."""
 from __future__ import annotations
 
+import json
 import os
+from pathlib import Path
 from collections.abc import Callable, Mapping
 
 from src.multimodal.providers.openai_compatible import (
@@ -13,6 +15,8 @@ from src.multimodal.router import ProviderRegistration, ProviderRouter
 from src.multimodal.providers.tts import MossTTSProvider, MossTTSRendererAdapter
 from src.video.assets import MediaAssetStore
 from src.multimodal.voice_library import VoiceLibraryStore
+from src.multimodal.image_generation import ComfyUIImageProvider, StoryboardImageGenerator
+from src.video.projects import VideoProjectStore
 
 
 def _enabled(env: Mapping[str, str], key: str) -> bool:
@@ -121,3 +125,53 @@ def build_local_ffmpeg_renderer(
         assets, None, env, voice_profiles=voice_profiles
     )
     return FFmpegRenderer(ffmpeg_binary=ffmpeg_binary, speech_synthesizer=synthesizer)
+
+
+def build_local_comfy_image_provider(environ: Mapping[str, str] | None = None) -> ComfyUIImageProvider | None:
+    """Load a trusted ComfyUI API workflow only when image generation is enabled."""
+    env = os.environ if environ is None else environ
+    if not _enabled(env, "SAQLAIN_IMAGE_ENABLED"):
+        return None
+    workflow_path = Path(env.get("SAQLAIN_IMAGE_WORKFLOW_PATH", "")).expanduser()
+    if not workflow_path.is_absolute():
+        raise ValueError("SAQLAIN_IMAGE_WORKFLOW_PATH must be an absolute trusted path.")
+    try:
+        if not workflow_path.is_file() or workflow_path.stat().st_size > 2_000_000:
+            raise ValueError("ComfyUI workflow file is missing or exceeds 2 MB.")
+        workflow = json.loads(workflow_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("Unable to read the configured ComfyUI API workflow.") from exc
+    if not isinstance(workflow, dict):
+        raise ValueError("ComfyUI workflow file must contain an API-format JSON object.")
+    prompt_node = env.get("SAQLAIN_IMAGE_PROMPT_NODE_ID", "")
+    if not prompt_node:
+        raise ValueError("SAQLAIN_IMAGE_PROMPT_NODE_ID is required when image generation is enabled.")
+    return ComfyUIImageProvider(
+        workflow,
+        prompt_node_id=prompt_node,
+        model_id=env.get("SAQLAIN_IMAGE_MODEL_ID", "black-forest-labs/FLUX.1-schnell"),
+        base_url=env.get("SAQLAIN_IMAGE_BASE_URL", "http://127.0.0.1:8188"),
+        api_key=env.get("SAQLAIN_IMAGE_API_KEY") or None,
+        prompt_input=env.get("SAQLAIN_IMAGE_PROMPT_INPUT", "text"),
+        negative_prompt_node_id=env.get("SAQLAIN_IMAGE_NEGATIVE_NODE_ID") or None,
+        negative_prompt_input=env.get("SAQLAIN_IMAGE_NEGATIVE_INPUT", "text"),
+        size_node_id=env.get("SAQLAIN_IMAGE_SIZE_NODE_ID") or None,
+        width_input=env.get("SAQLAIN_IMAGE_WIDTH_INPUT", "width"),
+        height_input=env.get("SAQLAIN_IMAGE_HEIGHT_INPUT", "height"),
+        seed_node_id=env.get("SAQLAIN_IMAGE_SEED_NODE_ID") or None,
+        seed_input=env.get("SAQLAIN_IMAGE_SEED_INPUT", "seed"),
+        timeout_seconds=int(env.get("SAQLAIN_IMAGE_TIMEOUT_SECONDS", "900")),
+        poll_interval_seconds=float(env.get("SAQLAIN_IMAGE_POLL_SECONDS", "1")),
+    )
+
+
+def build_local_storyboard_image_generator(
+    projects: VideoProjectStore,
+    assets: MediaAssetStore,
+    environ: Mapping[str, str] | None = None,
+) -> StoryboardImageGenerator | None:
+    """Build the queued storyboard image generator when ComfyUI is explicitly enabled."""
+    provider = build_local_comfy_image_provider(environ)
+    if provider is None:
+        return None
+    return StoryboardImageGenerator(projects, assets, provider)
