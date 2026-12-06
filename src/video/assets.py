@@ -158,6 +158,103 @@ class MediaAssetStore:
                 raise
         return record
 
+    def save_stream(
+        self,
+        owner_id: str,
+        filename: str,
+        mime_type: str,
+        source,
+        *,
+        content_length: int | None = None,
+        max_bytes: int | None = None,
+        chunk_size: int = 1024 * 1024,
+    ) -> dict[str, Any]:
+        """Persist a streamed upload without buffering the complete media file.
+
+        There is no default application-level byte ceiling. A deployment may
+        supply max_bytes; reverse proxies, storage quotas and worker resources
+        should also be configured at the infrastructure layer.
+        """
+        owner = self._owner(owner_id)
+        name = self._name(filename)
+        if mime_type not in MEDIA_TYPES:
+            raise ValueError("Unsupported media type.")
+        if content_length is not None and (
+            not isinstance(content_length, int) or isinstance(content_length, bool) or content_length <= 0
+        ):
+            raise ValueError("Content length must be a positive integer.")
+        if max_bytes is not None and (
+            not isinstance(max_bytes, int) or isinstance(max_bytes, bool) or max_bytes <= 0
+        ):
+            raise ValueError("Maximum upload bytes must be a positive integer or None.")
+        if max_bytes is not None and content_length is not None and content_length > max_bytes:
+            raise ValueError("Media upload exceeds the configured deployment limit.")
+        if not isinstance(chunk_size, int) or isinstance(chunk_size, bool) or not 4096 <= chunk_size <= 8 * 1024 * 1024:
+            raise ValueError("Stream chunk size must be between 4 KiB and 8 MiB.")
+        if not callable(getattr(source, "read", None)):
+            raise ValueError("A readable binary stream is required.")
+
+        asset_id = str(uuid.uuid4())
+        extension = MEDIA_TYPES[mime_type]
+        path = self._asset_path(owner, asset_id, extension)
+        digest = hashlib.sha256()
+        size = 0
+        signature = bytearray()
+
+        with self._lock:
+            rows = self._read_index()
+            if sum(row.get("owner_id") == owner for row in rows) >= MAX_ASSETS_PER_OWNER:
+                raise ValueError("Media asset limit reached for this owner.")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fd, temp_name = tempfile.mkstemp(prefix=".asset-stream-", suffix=".tmp", dir=str(path.parent))
+            try:
+                with os.fdopen(fd, "wb") as handle:
+                    remaining = content_length
+                    while remaining is None or remaining > 0:
+                        request_size = chunk_size if remaining is None else min(chunk_size, remaining)
+                        chunk = source.read(request_size)
+                        if not chunk:
+                            if remaining not in (None, 0):
+                                raise ValueError("Media upload ended before the declared content length.")
+                            break
+                        if not isinstance(chunk, bytes):
+                            raise ValueError("Media upload stream must return bytes.")
+                        if max_bytes is not None and size + len(chunk) > max_bytes:
+                            raise ValueError("Media upload exceeds the configured deployment limit.")
+                        if len(signature) < 16:
+                            signature.extend(chunk[:16 - len(signature)])
+                        handle.write(chunk)
+                        digest.update(chunk)
+                        size += len(chunk)
+                        if remaining is not None:
+                            remaining -= len(chunk)
+                    if size == 0:
+                        raise ValueError("Media upload must not be empty.")
+                    self._validate_signature(mime_type, bytes(signature))
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                os.replace(temp_name, path)
+            except Exception:
+                try:
+                    os.unlink(temp_name)
+                except FileNotFoundError:
+                    pass
+                raise
+
+            record = {
+                "id": asset_id, "owner_id": owner, "filename": name,
+                "mime_type": mime_type, "size_bytes": size,
+                "sha256": digest.hexdigest(),
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }
+            rows.append(record)
+            try:
+                self._write_index(rows)
+            except Exception:
+                path.unlink(missing_ok=True)
+                raise
+        return record
+
     def list_assets(self, owner_id: str, limit: int = 100) -> list[dict[str, Any]]:
         owner = self._owner(owner_id)
         if not isinstance(limit, int) or not 1 <= limit <= 200:
