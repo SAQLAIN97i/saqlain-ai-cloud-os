@@ -50,16 +50,18 @@ class MediaAssetStore:
             self.root.mkdir(parents=True, exist_ok=True)
             lock_fd = os.open(self.root / ".index.lock", os.O_CREAT | os.O_RDWR, 0o600)
             fcntl_module = None
+            lock_acquired = False
             try:
                 try:
                     import fcntl as fcntl_module
                     fcntl_module.flock(lock_fd, fcntl_module.LOCK_EX)
+                    lock_acquired = True
                 except ImportError:
                     # Thread safety remains available on platforms without POSIX flock.
                     fcntl_module = None
                 yield
             finally:
-                if fcntl_module is not None:
+                if fcntl_module is not None and lock_acquired:
                     fcntl_module.flock(lock_fd, fcntl_module.LOCK_UN)
                 os.close(lock_fd)
 
