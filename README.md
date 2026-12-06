@@ -40,11 +40,12 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Standalone worker process entrypoint with trusted factory injection, SIGINT/SIGTERM graceful-stop handling and fail-fast startup validation; real adapters remain deployment-provided.
 - Authenticated worker health and queue summary API with redacted recent-job metadata.
 - Persistent specialist-agent registry and approval-request lifecycle stores.
-- Responsive web workspace with server-backed task CRUD integration and a polling cloud-runtime monitor panel (secure backend session/proxy still required).
+- Responsive web workspace with server-backed task CRUD integration, polling cloud-runtime monitor, MOSS Voice Library and Multimodal Studio for private photo/audio/video analysis (secure backend session/proxy still required).
+- Reference authenticated WSGI workspace API factory with persistent shared data roots and single- or multi-actor bearer-token mapping; deployment and secure reverse proxy remain host responsibilities.
 - Controlled browser controller and MCP tools for HTTPS navigation, bounded page reading, selector-based click/fill, and fail-closed behavior until a trusted browser runtime is injected.
 - Coding workspace foundation with bounded source inspection, path/symlink restrictions and review-only unified-diff proposals; no file writes or code execution.
 - Owner-scoped video storyboard store and MCP tools with scene narration, visual prompts, aspect ratios, duration totals and opaque asset references; authenticated REST CRUD and dashboard scene editor with per-scene Voicebox voice assignment.
-- Private media asset manager with owner isolation, opaque IDs, small base64 uploads plus authenticated raw streaming uploads for large files, MIME/signature checks, SHA-256 integrity verification and storyboard ownership validation; no public asset URLs or CDN. See [streaming media upload docs](docs/MEDIA_UPLOADS.md).
+- Private media asset manager with owner isolation, opaque IDs, base64 upload/read, MIME/signature checks, SHA-256 integrity verification and storyboard ownership validation; no public asset URLs or CDN.
 - Bounded video render orchestration contract connected to owner-scoped SQLite render jobs, private MP4/WebM output storage, SHA-256 verification and MCP enqueue/output-metadata tools; authenticated storyboard CRUD, per-scene voice editor, guarded render enqueue, job monitoring and private export downloads; a trusted renderer remains injectable and no rendering runtime is bundled.
 - Provider-neutral multimodal perception contracts and capability-aware routing for owner-scoped image, audio/transcription and uploaded-video analysis; remote media sharing is disabled unless explicitly allowed.
 - Local OpenAI-compatible vision, Qwen3-Omni multimodal, Qwen3-ASR and MOSS-TTS adapters for separately hosted open-weight models; MOSS-TTS has an owner-aware shared storyboard-renderer adapter with persistent voice-library lookup and FFmpeg speech-speed processing.
@@ -73,6 +74,8 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Add a reference persistent video worker factory with shared Voice Library and adapter-filtered queue claims
 - [x] Add opt-in local ComfyUI image generation and queued storyboard scene-image attachment (ComfyUI/FLUX deployment remains host-managed)
 - [x] Connect the dashboard Voice Library UI to the persistent MOSS voice library API
+- [x] Connect the dashboard Multimodal Studio to private local image/audio/video analysis APIs
+- [x] Add the authenticated workspace API deployment factory and shared persistent storage paths
 - [ ] Deploy the local MOSS-TTS service and connect the configured voice library to a live storyboard render worker
 - [ ] Benchmark and pin Qwen3-Omni, Molmo2, Qwen3-ASR and MOSS-TTS per capability after hardware/license/quality validation
 - [ ] Install and validate a pinned Hermes Agent runtime
@@ -90,6 +93,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Add bounded video render orchestration contract and fake-renderer tests (real Remotion/FFmpeg adapter and deployment pending)
 - [x] Connect video render jobs to SQLite queue and private owner-scoped output storage (real Remotion/FFmpeg adapter pending)
 - [x] Expose owner-scoped video render queue and output metadata through MCP (worker/runtime registration pending)
+- [ ] Deploy the workspace API and dedicated video worker on a private persistent host behind an authenticated HTTPS proxy
 - [ ] Connect Telegram bot to a deployed backend
 - [ ] Evaluate Telegram Serverless deployment compatibility
 
