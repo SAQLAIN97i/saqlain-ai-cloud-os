@@ -87,7 +87,7 @@ The optional `FFmpegVideoExtractor` is enabled only with
 installed. It uses argument arrays (never a shell), a bounded subprocess
 timeout, private temporary files and configurable sampling controls:
 
-- Up to 12 evenly spaced JPEG keyframes by default, scaled to 640 pixels wide
+- Up to 12 evenly spaced JPEG keyframes by default (configurable up to 31 to fit the Omni adapter's 32-part limit including audio), scaled to 640 pixels wide
   and bounded to 1 MB each.
 - A total extracted-media budget of 12 MB by default (configurable up to 14 MB)
   to stay below the local Omni request-body ceiling after base64 encoding.
