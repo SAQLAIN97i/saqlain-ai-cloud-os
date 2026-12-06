@@ -46,6 +46,17 @@ other_agents_enabled="$(awk -F= '
   END { if (found) print "yes"; else print "no" }
 ' .env)"
 
+if [[ "$other_agents_enabled" == "yes" ]] && { [[ "$hermes_enabled" == "yes" ]] || [[ "$openclaw_enabled" == "yes" ]]; }; then
+  docker compose --profile agent-worker stop agent-worker >/dev/null 2>&1 || true
+  echo "Unsupported agent flags are enabled. This Codespaces image includes Hermes and OpenClaw only; disable OpenCode, Aider, OpenHands and MCP_AGENT until their runtimes are installed."
+  exit 1
+fi
+if [[ "$local_model_enabled" != "yes" ]] && { [[ "$hermes_enabled" == "yes" ]] || [[ "$openclaw_enabled" == "yes" ]]; }; then
+  docker compose --profile agent-worker stop agent-worker >/dev/null 2>&1 || true
+  echo "Hermes/OpenClaw is enabled but SAQLAIN_LOCAL_MODEL_ENABLED is off. Enable the local model or disable both agents."
+  exit 1
+fi
+
 if [[ "$local_model_enabled" == "yes" ]]; then
   echo "Starting the local Qwen3-4B model. First launch downloads about 2.5 GB."
   docker compose --profile local-model up -d llama
@@ -75,16 +86,6 @@ fi
 docker compose up -d --build api
 
 if [[ "$hermes_enabled" == "yes" || "$openclaw_enabled" == "yes" ]]; then
-  if [[ "$other_agents_enabled" == "yes" ]]; then
-    docker compose --profile agent-worker stop agent-worker >/dev/null 2>&1 || true
-    echo "Unsupported agent flags are enabled. This Codespaces image includes Hermes and OpenClaw only; disable OpenCode, Aider, OpenHands and MCP_AGENT until their runtimes are installed."
-    exit 1
-  fi
-  if [[ "$local_model_enabled" != "yes" ]]; then
-    docker compose --profile agent-worker stop agent-worker >/dev/null 2>&1 || true
-    echo "Hermes/OpenClaw is enabled but SAQLAIN_LOCAL_MODEL_ENABLED is off. Enable the local model or disable both agents."
-    exit 1
-  fi
   docker compose --profile agent-worker --profile local-model up -d --build agent-worker
   echo "MausBot Core, local Qwen3-4B and configured agent worker services are running together."
 else
