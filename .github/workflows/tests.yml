@@ -31,3 +31,26 @@ jobs:
       - name: Validate Caddy reverse-proxy configuration
         run: |
           docker run --rm -e DOMAIN=example.com -e ACME_EMAIL=admin@example.com -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Smoke-test API and Telegram containers
+        run: |
+          cp .env.example .env
+          sed -i 's/replace_with_numeric_user_id/123456789/g' .env
+          if ! docker compose up -d api telegram; then
+            docker compose logs
+            exit 1
+          fi
+          for attempt in $(seq 1 30); do
+            api_status=$(docker compose exec -T api python -c 'import urllib.request; print(urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=3).status)' 2>/dev/null || true)
+            telegram_status=$(docker compose exec -T telegram python -c 'import urllib.request; print(urllib.request.urlopen("http://127.0.0.1:8001/ready", timeout=3).status)' 2>/dev/null || true)
+            if [ "$api_status" = "200" ] && [ "$telegram_status" = "200" ]; then
+              echo "API and Telegram are ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "API status: $api_status; Telegram readiness status: $telegram_status"
+          docker compose logs
+          exit 1
+      - name: Stop smoke-test containers
+        if: always()
+        run: docker compose down --volumes --remove-orphans
