@@ -49,7 +49,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Provider-neutral multimodal perception contracts and capability-aware routing for owner-scoped image, audio/transcription and uploaded-video analysis; remote media sharing is disabled unless explicitly allowed.
 - Local OpenAI-compatible vision, Qwen3-Omni multimodal, Qwen3-ASR and MOSS-TTS adapters for separately hosted open-weight models; MOSS-TTS has an owner-aware shared storyboard-renderer adapter with persistent voice-library lookup and FFmpeg speech-speed processing.
 - Hermes MCP tools for listing configured models and analysing owned image, audio and uploaded-video assets; local model services remain opt-in.
-- Persistent owner-scoped voice library with reference-audio cloning profiles, Hermes tools to create/list/delete voices, and storyboard update support to assign a voice profile per scene. No model weights or inference server are bundled.
+- Persistent owner-scoped voice library with reference-audio cloning profiles, Hermes tools to create/list/delete voices, storyboard voice assignment, and dashboard upload/list/delete controls. No model weights or inference server are bundled.
 - Automated unit tests through GitHub Actions.
 
 ## Planned milestones
@@ -70,7 +70,8 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Add persistent multi-voice library and Hermes MCP tools for voice creation, listing, deletion and storyboard voice assignment
 - [ ] Deploy and validate the selected local inference servers on a private GPU worker
 - [x] Add a reference persistent video worker factory with shared Voice Library and adapter-filtered queue claims
-- [ ] Connect the dashboard Voice Library UI to the persistent MOSS voice library and deployed storyboard render worker
+- [x] Connect the dashboard Voice Library UI to the persistent MOSS voice library API
+- [ ] Deploy the local MOSS-TTS service and connect the configured voice library to a live storyboard render worker
 - [ ] Benchmark and pin Qwen3-Omni, Molmo2, Qwen3-ASR and MOSS-TTS per capability after hardware/license/quality validation
 - [ ] Install and validate a pinned Hermes Agent runtime
 - [ ] Verify the MCP workspace adapter against a live Hermes process
