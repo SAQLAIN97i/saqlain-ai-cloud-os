@@ -23,13 +23,15 @@ from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.memory.store import MemoryStore
 from src.files.store import WorkspaceFileStore
 from src.browser.controller import BrowserController, BrowserPolicy
+from src.coding.workspace import CodingWorkspace
 from src.tasks.store import TaskStore, VALID_STATUSES
 
 server = MCPServer("saqlain-workspace")
 _browser: BrowserController | None = None
+_coding_workspace: CodingWorkspace | None = None
 
 
-def configure_browser_adapter(adapter) -> None:
+def configure_coding_workspace(root: str) -> None:\n    """Configure a trusted, existing project directory for read-only coding tools."""\n    global _coding_workspace\n    _coding_workspace = CodingWorkspace(root)\n\n\ndef configure_browser_adapter(adapter) -> None:
     """Inject a trusted browser runtime from the hosting process."""
     global _browser
     domains = tuple(item.strip().lower() for item in os.environ.get("BROWSER_ALLOWED_DOMAINS", "").split(",") if item.strip())
@@ -265,6 +267,26 @@ def browser_fill(selector: str, value: str) -> str:
     if _browser is None:
         return json.dumps({"error": "browser_runtime_unavailable"})
     result = _browser.fill(selector, value)
+    return json.dumps(result, ensure_ascii=False)
+
+
+@server.tool(title="Inspect project source file",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def inspect_project_file(path: str) -> str:
+    """Read one allowed source/config/document file under the configured coding workspace."""
+    if _coding_workspace is None:
+        return json.dumps({"error": "coding_workspace_unavailable"})
+    result = _coding_workspace.inspect_file(path)
+    return json.dumps(result, ensure_ascii=False)
+
+
+@server.tool(title="Propose project file edit",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def propose_project_edit(path: str, new_content: str) -> str:
+    """Generate a bounded unified diff for human review; never writes the file."""
+    if _coding_workspace is None:
+        return json.dumps({"error": "coding_workspace_unavailable"})
+    result = _coding_workspace.propose_edit(path, new_content)
     return json.dumps(result, ensure_ascii=False)
 
 
