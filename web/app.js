@@ -54,7 +54,7 @@ function createTask(event) {
   const description = document.querySelector("#task-description").value.trim();
   if (!title) return;
   const now = new Date().toISOString();
-  const task = {id: crypto.randomUUID(), title, description, status:"queued", created_at:now, updated_at:now};
+  const task = {id: (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : ("task-" + Date.now() + "-" + Math.random().toString(16).slice(2)), title, description, status:"queued", created_at:now, updated_at:now};
   const all = tasks(); all.push(task); write(STORAGE_KEY, all);
   record('Created task "' + title + '"');
   document.querySelector("#task-dialog").close();
