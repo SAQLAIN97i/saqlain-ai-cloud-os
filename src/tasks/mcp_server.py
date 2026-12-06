@@ -337,6 +337,16 @@ def propose_project_edit(path: str, new_content: str) -> str:
 
 
 
+def _voice_profiles_owned(owner_id: str, scenes: list) -> bool:
+    for scene in scenes:
+        if not isinstance(scene, dict):
+            continue
+        profile_id = scene.get("voice_profile")
+        if profile_id and profile_id != "default" and _voice_library().get(owner_id, profile_id) is None:
+            return False
+    return True
+
+
 @server.tool(title="Create voice profile",
              annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False))
 def create_voice_profile(
@@ -392,8 +402,11 @@ def update_video_project(project_id: str, title: str, aspect_ratio: str, scenes_
         scenes = json.loads(scenes_json)
     except (TypeError, json.JSONDecodeError):
         return json.dumps({"error": "invalid_scenes_json"})
+    owner_id = _actor_id()
+    if not isinstance(scenes, list) or not _voice_profiles_owned(owner_id, scenes):
+        return json.dumps({"error": "voice_profile_not_found_or_not_owned"})
     try:
-        project = _video_projects().update(_actor_id(), project_id, title, aspect_ratio, scenes)
+        project = _video_projects().update(owner_id, project_id, title, aspect_ratio, scenes)
     except ValueError as exc:
         return json.dumps({"error": "invalid_video_project", "detail": str(exc)})
     except (OSError, RuntimeError):
@@ -416,12 +429,15 @@ def create_video_project(title: str, aspect_ratio: str, scenes_json: str) -> str
     if not isinstance(scenes, list):
         return json.dumps({"error": "invalid_scenes_json"})
     owned_assets = {row["id"] for row in _media_assets().list_assets(_actor_id(), limit=200)}
+    owner_id = _actor_id()
     for scene in scenes:
         if isinstance(scene, dict):
             references = scene.get("asset_ids", [])
             if not isinstance(references, list) or any(asset_id not in owned_assets for asset_id in references):
                 return json.dumps({"error": "media_asset_not_found_or_not_owned"})
-    record = _video_projects().create(_actor_id(), title, aspect_ratio, scenes)
+    if not _voice_profiles_owned(owner_id, scenes):
+        return json.dumps({"error": "voice_profile_not_found_or_not_owned"})
+    record = _video_projects().create(owner_id, title, aspect_ratio, scenes)
     return json.dumps({"project": record}, ensure_ascii=False)
 
 
