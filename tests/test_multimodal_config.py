@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from src.multimodal.config import build_local_ffmpeg_renderer, build_local_provider_router, build_local_tts_provider, build_local_tts_renderer_adapter
+from src.multimodal.config import build_local_comfy_image_provider, build_local_ffmpeg_renderer, build_local_provider_router, build_local_tts_provider, build_local_tts_renderer_adapter
 from src.multimodal.providers.tts import MossTTSRendererAdapter
 from src.video.assets import MediaAssetStore
 
