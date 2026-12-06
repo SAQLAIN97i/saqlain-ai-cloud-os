@@ -28,3 +28,24 @@ jobs:
           docker compose config --quiet
       - name: Build deployment image
         run: docker build --tag saqlain-ai-cloud-os:ci .
+      - name: Smoke-test API and Telegram containers
+        run: |
+          cp .env.example .env
+          sed -i 's/replace_with_numeric_user_id/123456789/g' .env
+          if ! docker compose up -d api telegram; then
+            docker compose logs
+            exit 1
+          fi
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:8000/health >/dev/null \\
+              && curl --fail --silent http://127.0.0.1:8001/ready >/dev/null; then
+              echo "API and Telegram are ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs
+          exit 1
+      - name: Stop smoke-test containers
+        if: always()
+        run: docker compose down --volumes --remove-orphans
