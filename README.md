@@ -56,7 +56,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [ ] Verify the MCP workspace adapter against a live Hermes process
 - [x] Add foundational agent registry and approval records (execution/auth integration still pending)
 - [x] Add authenticated single-actor approval API and gated agent assignment (production identity/dispatch still pending)
-- [x] Enforce actor ownership for task API operations (approval, agent-registry and job/monitoring isolation pending)
+- [x] Enforce actor ownership for task and approval HTTP API operations (agent-registry, job/monitoring and internal MCP tenant isolation pending)
 - [ ] Add persistent memory and file storage
 - [ ] Add browser and coding tools
 - [ ] Add video workflow integration
