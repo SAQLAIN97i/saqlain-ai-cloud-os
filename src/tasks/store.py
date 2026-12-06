@@ -75,6 +75,7 @@ class TaskStore:
                 "title": title,
                 "description": description,
                 "status": "queued",
+                "assigned_agent_id": None,
                 "created_at": _now(),
                 "updated_at": _now(),
             }
@@ -94,6 +95,19 @@ class TaskStore:
             for task in tasks:
                 if task.get("id") == task_id:
                     task["status"] = status
+                    task["updated_at"] = _now()
+                    self._write_all(tasks)
+                    return task
+            return None
+
+    def assign_agent(self, task_id: str, agent_id: str) -> Optional[Dict[str, Any]]:
+        if not isinstance(agent_id, str) or not agent_id.strip() or len(agent_id) > 64:
+            raise ValueError("A valid agent ID is required.")
+        with self._lock:
+            tasks = self._read_all()
+            for task in tasks:
+                if task.get("id") == task_id:
+                    task["assigned_agent_id"] = agent_id.strip()
                     task["updated_at"] = _now()
                     self._write_all(tasks)
                     return task
