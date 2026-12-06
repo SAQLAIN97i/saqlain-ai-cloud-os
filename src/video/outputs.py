@@ -77,7 +77,7 @@ class RenderOutputStore:
             raise ValueError("Rendered bytes do not match the declared media type.")
         if not isinstance(project_id, str) or not project_id.strip() or len(project_id) > 128:
             raise ValueError("A valid project ID is required.")
-        if not isinstance(filename, str) or not filename.strip() or len(filename) > 120 or "/" in filename or "\\\\" in filename:
+        if not isinstance(filename, str) or not filename.strip() or len(filename) > 120 or "/" in filename or "\\" in filename:
             raise ValueError("Invalid output filename.")
         output_id = str(uuid.uuid4())
         path = self._path(owner, output_id, extension)
