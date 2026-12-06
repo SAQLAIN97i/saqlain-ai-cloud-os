@@ -18,7 +18,7 @@ docker compose build api
 docker compose up -d api telegram
 ```
 
-The API is bound to host loopback port 8000 and Telegram to loopback port 8001. The optional `public` Compose profile includes Caddy with automatic HTTPS. Set `DOMAIN` and `ACME_EMAIL` in `.env`, point DNS A/AAAA records to the host, and start the stack with `docker compose --profile public up -d api telegram caddy`. Caddy routes the workspace API to the API service and preserves Telegram's `/telegram/webhook` path while proxying it to the Telegram service. It also maps `/telegram/health` and `/telegram/ready` to the Telegram health endpoints. Configure Telegram's webhook URL as `https://$DOMAIN/telegram/webhook` with the exact `TELEGRAM_WEBHOOK_SECRET` value as the secret-token header. Do not publish the API or Telegram containers directly to the public internet; only Caddy should expose ports 80/443.
+The API is bound to host loopback port 8000 and Telegram to loopback port 8001. The optional `public` Compose profile includes Caddy with automatic HTTPS. Set `DOMAIN` and `ACME_EMAIL` in `.env`, point DNS A/AAAA records to the host, and start the stack with `docker compose --profile public up -d api telegram caddy`. Caddy routes the workspace API to the API service and preserves Telegram's `/telegram/webhook` path while proxying it to the Telegram service. It also maps `/telegram/health` and `/telegram/ready` to the Telegram health endpoints. Register and verify the webhook with `docker compose exec telegram python -m src.telegram.register_webhook`; it calls Telegram's setWebhook/getWebhookInfo methods using DOMAIN and TELEGRAM_WEBHOOK_SECRET from .env. The public URL is `https://$DOMAIN/telegram/webhook`. Do not publish the API or Telegram containers directly to the public internet; only Caddy should expose ports 80/443.
 
 Check:
 
@@ -58,4 +58,4 @@ FFmpeg/FFprobe are included in the base image for bounded media sampling. A full
 
 ## Known limitations
 
-This template does not provision a VPS, DNS, TLS certificates, Telegram bot, API secrets, model weights, GPU drivers, agent CLIs, isolated per-agent sandboxes, browser runtime or production video renderer. It does not make the application publicly reachable by itself. Complete the production acceptance gates in [MausBot production readiness](MAUSBOT_PRODUCTION_READINESS.md) before enabling real agent execution.
+This template does not provision a VPS, DNS/domain, Telegram bot or API secrets, model weights, GPU drivers, agent CLIs, isolated per-agent sandboxes, browser runtime or production video renderer. Caddy can obtain TLS certificates automatically after DNS and DOMAIN/ACME_EMAIL are configured. It does not make the application publicly reachable by itself. Complete the production acceptance gates in [MausBot production readiness](MAUSBOT_PRODUCTION_READINESS.md) before enabling real agent execution.

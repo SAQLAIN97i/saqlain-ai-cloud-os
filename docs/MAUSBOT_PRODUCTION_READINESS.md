@@ -73,7 +73,7 @@ Do not put the API, all agents, model servers and arbitrary code execution into 
 - Create a bot and store the token as a runtime secret.
 - Set the numeric user allowlist and map Telegram identities to server-defined actor IDs.
 - Enable the MausBot handler only after API authentication and private-chat restrictions are verified.
-- Register the webhook over HTTPS with a random webhook secret.
+- Register and verify the webhook over HTTPS with `docker compose exec telegram python -m src.telegram.register_webhook`; it uses the configured bot token, domain and random webhook secret.
 - Test text, photo, audio and video using non-sensitive samples; verify size limits, owner isolation and local-only inference.
 - Verify that the webhook acknowledges promptly and long-running jobs return a later result.
 
@@ -106,7 +106,7 @@ Keep a small local model for fast routing/classification and a stronger local mo
 
 ## 6. Security and operations checklist
 
-- [ ] HTTPS ingress and webhook secret validation.
+- [ ] HTTPS ingress, configured bot credentials and successful setWebhook/getWebhookInfo registration.
 - [ ] Strong actor-scoped API credentials; no caller-controlled owner IDs.
 - [ ] Separate worker process and data root per tenant.
 - [ ] Isolated unprivileged containers for code/browser agents.
