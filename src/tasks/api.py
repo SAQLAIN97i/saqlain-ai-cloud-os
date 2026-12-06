@@ -78,7 +78,7 @@ def create_app(
         if method == "POST" and path == "/tasks":
             payload, error = read_payload(environ)
             if error:
-                return respond(start_response, *error, {"ok": False, "error": error[1]})
+                return respond(start_response, error[0], {"ok": False, "error": error[1]})
             try:
                 task = store.create_task(payload.get("title"), payload.get("description", ""))
             except ValueError as exc:
