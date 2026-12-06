@@ -6,23 +6,28 @@ This is a self-hosted deployment template, not a hosted service. GitHub stores t
 
 - Install Docker Engine and the Docker Compose plugin.
 - Clone this repository and create a private `.env` file from `.env.example`. Never commit `.env`.
-- Create `workspaces/` and restrict access to the host operator. Ensure the directories mounted into the containers are writable by UID/GID 10001 (for example, `sudo chown -R 10001:10001 workspaces`).
 - Configure a strong `SAQLAIN_API_TOKEN` plus `SAQLAIN_ACTOR_ID` (or use `SAQLAIN_API_CREDENTIALS_JSON` for multi-actor API authentication), Telegram bot token, webhook secret, numeric allowlist and exact `TELEGRAM_ACTOR_MAP_JSON` mapping. Replace every placeholder in the example file; placeholder values are not valid production credentials.
 - Keep API and Telegram storage paths on the same named Docker volume. The Telegram handler and workspace API must share the same owner-scoped task, approval, queue, media and MausBot plan stores.
 - Configure only local model endpoints reachable from the containers. Do not expose model, MCP, worker or agent ports publicly.
 
 ## 2. Build and start the control plane
 
+Copy the example environment, then replace every placeholder before starting:
+
 ```sh
+cp .env.example .env
+chmod 600 .env
+# Set DOMAIN, ACME_EMAIL, API token/actor, Telegram credentials and allowlist.
 docker compose up -d --build api telegram caddy
 ```
 
 Caddy terminates HTTPS on ports 80/443 and routes normal workspace requests to the API service. It strips the external `/telegram` prefix and forwards `/telegram/webhook` to the Telegram WSGI `/webhook` route. Configure DNS for DOMAIN and register `https://DOMAIN/telegram/webhook` with Telegram's `setWebhook` method, using the exact `TELEGRAM_WEBHOOK_SECRET` as the secret-token header. Do not publish the API or Telegram containers directly to the public internet.
 
-Check:
+Check through the HTTPS domain:
 
-- `http://127.0.0.1:8000/health` for API health.
-- `http://127.0.0.1:8001/health` and `/ready` for Telegram process/configuration health.
+- `https://DOMAIN/health` for API health.
+- `https://DOMAIN/telegram/health` for Telegram process health.
+- `https://DOMAIN/telegram/ready` for Telegram configuration readiness.
 
 The Telegram process is deliberately one Gunicorn worker with threads: background media analysis is process-local and is not durable across a crash. Use a persistent host and monitor its logs. For durable media jobs, move the background media pipeline to the shared SQLite queue before relying on it for production workloads.
 
@@ -30,7 +35,7 @@ The Telegram process is deliberately one Gunicorn worker with threads: backgroun
 
 The base image intentionally does not install Hermes, OpenCode, Aider, OpenClaw or OpenHands. Their adapters are present, but each runtime and its dependencies must be installed and pinned in a reviewed derived image or trusted host. Do not mount the Docker socket into an agent container. Run code/browser agents in separate unprivileged sandboxes with only the intended workspace mounted.
 
-Build your reviewed image and set `SAQLAIN_WORKER_IMAGE` to it. Configure one or more agent enable flags and required workspace/model/runtime variables in `.env`. Then start:
+Configure one or more agent enable flags and required workspace/model/runtime variables in `.env`. The default image contains the adapter code but not the agent binaries. For custom runtimes, build a reviewed derivative image and update the agent-worker image/build configuration in compose.yaml. Then start:
 
 ```sh
 docker compose --profile agent-worker up -d --build agent-worker
@@ -52,7 +57,7 @@ FFmpeg/FFprobe are included in the base image for bounded media sampling. A full
 - Monitor container restart counts, logs, disk usage, queue age, failed jobs and expired leases.
 - Test restoring the entire data volume before accepting important user data.
 - Keep Docker images, Python dependencies, model revisions and agent CLIs pinned and scanned.
-- The container runs as an unprivileged user, drops Linux capabilities, disallows privilege escalation and uses a read-only root filesystem. Persistent application data and workspace mounts remain writable by design.
+- API, Telegram and worker containers run as an unprivileged user, drop Linux capabilities, disallow privilege escalation and use a read-only root filesystem with a temporary /tmp. Persistent application data and the agent workspace volume remain writable by design.
 - The worker marks an approved MausBot plan as running before adapter execution. If a process crashes after claim, the plan is not automatically replayed; inspect the task/job/plan state and perform operator recovery deliberately to avoid duplicate side effects.
 
 ## Known limitations
