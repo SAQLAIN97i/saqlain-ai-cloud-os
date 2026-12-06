@@ -46,7 +46,9 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Owner-scoped video storyboard store and MCP tools with scene narration, visual prompts, aspect ratios, duration totals and opaque asset references; authenticated REST CRUD and dashboard scene editor with per-scene Voicebox voice assignment.
 - Private media asset manager with owner isolation, opaque IDs, base64 upload/read, MIME/signature checks, SHA-256 integrity verification and storyboard ownership validation; no public asset URLs or CDN.
 - Bounded video render orchestration contract connected to owner-scoped SQLite render jobs, private MP4/WebM output storage, SHA-256 verification and MCP enqueue/output-metadata tools; authenticated storyboard CRUD, per-scene voice editor, guarded render enqueue, job monitoring and private export downloads; a trusted renderer remains injectable and no rendering runtime is bundled.
-- Provider-neutral multimodal perception contracts and capability-aware routing for owner-scoped image, audio/transcription and uploaded-video analysis; video decoding and model inference remain explicit host-injected adapters, with remote media sharing disabled unless explicitly allowed.\n- Automated unit tests through GitHub Actions.
+- Provider-neutral multimodal perception contracts and capability-aware routing for owner-scoped image, audio/transcription and uploaded-video analysis; video decoding and model inference remain explicit host-injected adapters, with remote media sharing disabled unless explicitly allowed.
+- Local OpenAI-compatible vision and ASR adapters for separately hosted open-weight models; no model weights or inference server are bundled.
+- Automated unit tests through GitHub Actions.
 
 ## Planned milestones
 
@@ -60,7 +62,10 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Expose authenticated worker health and queue monitoring endpoints
 - [x] Add dashboard runtime monitor UI for worker state, queue totals and recent jobs (backend session/proxy pending)
 - [x] Connect dashboard task loading, creation and status updates to the authenticated task API (session/proxy deployment and multi-user authorization pending)
-- [x] Add provider-neutral multimodal perception contracts, capability routing and image/audio/video orchestration (real model and FFmpeg adapters pending)\n- [ ] Benchmark and pin the best currently maintained open models per modality after license, quality and hardware validation\n- [ ] Install and validate a pinned Hermes Agent runtime
+- [x] Add provider-neutral multimodal perception contracts, capability routing and image/audio/video orchestration (video/omni model adapter pending)
+- [x] Add local OpenAI-compatible vision and speech-to-text adapters (inference server and model weights must be deployed separately)
+- [ ] Benchmark and pin Qwen3-Omni, Molmo2, Qwen3-ASR and MOSS-TTS per capability after hardware/license/quality validation
+- [ ] Install and validate a pinned Hermes Agent runtime
 - [ ] Verify the MCP workspace adapter against a live Hermes process
 - [x] Add foundational agent registry and approval records (execution/auth integration still pending)
 - [x] Add authenticated single-actor approval API and gated agent assignment (production identity/dispatch still pending)
