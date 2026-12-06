@@ -5,7 +5,6 @@ as a command, filter expression, or filesystem path.
 """
 from __future__ import annotations
 
-import hashlib
 import os
 import shutil
 import subprocess
@@ -48,9 +47,11 @@ class FFmpegRenderer:
         scenes = project.get("scenes")
         if not isinstance(scenes, list) or not scenes:
             raise ValueError("The storyboard contains no scenes.")
-        with tempfile.TemporaryDirectory(prefix="saqlain-render-") as directory:
+        output_fd, output_name = tempfile.mkstemp(prefix="saqlain-render-", suffix=".mp4")
+        os.close(output_fd)
+        output_path = Path(output_name)
+        with tempfile.TemporaryDirectory(prefix="saqlain-render-assets-") as directory:
             root = Path(directory)
-            output_path = root / "render.mp4"
             args = [binary, "-hide_banner", "-loglevel", "error", "-y"]
             durations = []
             for index, scene in enumerate(scenes):
@@ -117,5 +118,4 @@ class FFmpegRenderer:
                 "output_bytes": output_path.stat().st_size,
                 "mime_type": "video/mp4",
                 "filename": f"{project.get('title', 'video')}.mp4",
-                "_temporary_directory": directory,
             }
