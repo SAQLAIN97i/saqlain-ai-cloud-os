@@ -54,7 +54,7 @@ class TaskMcpServerTests(unittest.TestCase):
             "inspect_project_file", "propose_project_edit",
             "create_video_project", "list_video_projects", "get_video_project",
             "upload_media_asset", "list_media_assets", "read_media_asset", "delete_media_asset",
-            "upload_media_asset", "list_media_assets", "read_media_asset", "delete_media_asset",
+            "queue_video_render", "list_render_outputs",
         })
 
     def test_task_lifecycle_tools(self):
@@ -214,6 +214,33 @@ class TaskMcpServerTests(unittest.TestCase):
         self.assertEqual(project["owner_id"], "test:user")
         self.assertEqual(listed["projects"][0]["id"], project["id"])
         self.assertEqual(fetched["project"]["id"], project["id"])
+
+
+    def test_render_queue_and_output_listing_are_owner_scoped(self):
+        root = Path(self.temp_dir.name)
+        from src.video.projects import VideoProjectStore
+        store = VideoProjectStore(root / "video-projects.json")
+        project = store.create("test:user", "Queued clip", "9:16", [
+            {"narration": "Hello", "duration_seconds": 3}
+        ])
+
+        async def scenario():
+            async with Client(server) as client:
+                queued = await client.call_tool("queue_video_render", {
+                    "project_id": project["id"], "budget_json": '{"preset":"draft"}'
+                })
+                listed = await client.call_tool("list_render_outputs", {})
+                invalid = await client.call_tool("queue_video_render", {
+                    "project_id": project["id"], "budget_json": '{"fps":120}'
+                })
+                return (json.loads(queued.content[0].text),
+                        json.loads(listed.content[0].text),
+                        json.loads(invalid.content[0].text))
+        queued, listed, invalid = self.run_async(scenario())
+        self.assertEqual(queued["job"]["status"], "queued")
+        self.assertEqual(queued["job"]["owner_id"], "test:user")
+        self.assertEqual(listed, {"outputs": []})
+        self.assertIn("error", invalid)
 
     def test_coding_tools_fail_closed_without_workspace(self):
         async def scenario():
