@@ -6,8 +6,8 @@ This is a self-hosted deployment template, not a hosted service. GitHub stores t
 
 - Install Docker Engine and the Docker Compose plugin.
 - Clone this repository and create a private `.env` file from `.env.example`. Never commit `.env`.
-- Create `workspaces/` and restrict access to the host operator.
-- Configure a strong `SAQLAIN_API_CREDENTIALS_JSON` (or the documented single-actor API token), Telegram bot token, webhook secret, numeric allowlist and exact `TELEGRAM_ACTOR_MAP_JSON` mapping.
+- Create `workspaces/` and restrict access to the host operator. Ensure the directories mounted into the containers are writable by UID/GID 10001 (for example, `sudo chown -R 10001:10001 workspaces`).
+- Configure a strong `SAQLAIN_API_TOKEN` plus `SAQLAIN_ACTOR_ID` (or use `SAQLAIN_API_CREDENTIALS_JSON` for multi-actor API authentication), Telegram bot token, webhook secret, numeric allowlist and exact `TELEGRAM_ACTOR_MAP_JSON` mapping. Replace every placeholder in the example file; placeholder values are not valid production credentials.
 - Keep API and Telegram storage paths on the same named Docker volume. The Telegram handler and workspace API must share the same owner-scoped task, approval, queue, media and MausBot plan stores.
 - Configure only local model endpoints reachable from the containers. Do not expose model, MCP, worker or agent ports publicly.
 
