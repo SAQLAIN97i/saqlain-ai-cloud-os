@@ -229,3 +229,19 @@ app = create_app(
 The browser editor requires the secure same-origin authenticated session/proxy
 already required by the workspace API. This is storyboard persistence, not a
 deployed application or a live Voicebox connection.
+
+## Authenticated render enqueue
+
+The workspace API also accepts `POST /video/projects/{project_id}/render`.
+It checks project ownership, requires the actor's `video-renderer` registry
+entry to be `configured` or `online`, validates the bounded render budget,
+and enqueues through the existing SQLite queue. The dashboard saves the current
+storyboard before requesting a draft 720×1280, 24 fps job. The response exposes
+only job ID, state, agent ID and creation time; the private job payload is not
+returned.
+
+A queued job is not a rendered video. The host still needs a running worker
+with `QueuedVideoRenderAdapter`, a trusted FFmpeg renderer, private asset and
+output stores, FFmpeg codecs, and periodic lease heartbeats. If the renderer
+agent is not configured, the API returns `409 video_renderer_not_ready`
+instead of accepting work that cannot be processed.
