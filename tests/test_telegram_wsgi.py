@@ -62,6 +62,18 @@ class TelegramWSGITests(unittest.TestCase):
         self.assertTrue(body["replied"])
         self.assertEqual(http_open.call_count, 1)
 
+    def test_custom_mausbot_update_handler_is_injected(self):
+        http_open = Mock(return_value=FakeResponse())
+        handler = Mock(return_value={"chat_id": 456, "text": "MausBot is ready"})
+        app = create_app(self.config, http_open=http_open, update_handler=handler)
+        response, body = self.request(
+            app, headers={"X-Telegram-Bot-Api-Secret-Token": "secret"}
+        )
+        self.assertEqual(response["status"], "200 OK")
+        handler.assert_called_once()
+        sent = json.loads(http_open.call_args.args[0].data.decode())
+        self.assertEqual(sent["text"], "MausBot is ready")
+
     def test_missing_or_wrong_secret_is_rejected(self):
         app = create_app(self.config, http_open=Mock())
         response, body = self.request(app)
