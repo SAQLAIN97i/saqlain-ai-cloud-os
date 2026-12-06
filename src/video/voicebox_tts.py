@@ -48,13 +48,19 @@ class VoiceboxTTS:
         except (wave.Error, EOFError, ValueError) as exc:
             raise ValueError("Voicebox must return a valid, non-empty WAV audio response.") from exc
 
-    def synthesize(self, text: str) -> dict[str, Any]:
+    def synthesize(self, text: str, *, voice: str | None = None, speed: float = 1.0) -> dict[str, Any]:
         if not isinstance(text, str) or not text.strip() or len(text) > 4000:
             raise ValueError("Narration text must contain 1–4000 characters.")
+        selected_voice = self.voice if voice is None else voice
+        if not isinstance(selected_voice, str) or not selected_voice.strip() or len(selected_voice) > 100:
+            raise ValueError("A valid Voicebox voice profile is required.")
+        if not isinstance(speed, (int, float)) or isinstance(speed, bool) or not 0.25 <= speed <= 4.0:
+            raise ValueError("Speech speed must be between 0.25 and 4.0.")
         payload = json.dumps({
             "model": self.model,
-            "voice": self.voice,
+            "voice": selected_voice.strip(),
             "input": text,
+            "speed": float(speed),
             "response_format": "wav",
         }).encode("utf-8")
         request = urllib.request.Request(
