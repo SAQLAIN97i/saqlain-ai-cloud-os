@@ -16,6 +16,7 @@ from src.multimodal.providers.openai_compatible import (
     _validate_api_key,
 )
 from src.video.assets import MediaAssetStore
+from src.multimodal.voice_library import VoiceLibraryStore
 
 
 _MAX_TTS_RESPONSE_BYTES = 100_000_000
@@ -149,9 +150,9 @@ class MossTTSProvider:
 class MossTTSRendererAdapter:
     """Adapt MOSS-TTS to the existing FFmpegRenderer narration interface.
 
-    Named scene voice profiles are deployment-mapped to private reference audio
-    asset IDs and transcripts. Non-default speech-speed changes are rejected
-    until render-time audio tempo processing is configured.
+    Named scene voice profiles resolve through the owner's persistent voice
+    library. Non-default speech-speed changes are rejected until render-time
+    audio tempo processing is configured.
     """
 
     handles_speed = False
@@ -169,6 +170,7 @@ class MossTTSRendererAdapter:
 
     def __init__(self, provider: MossTTSProvider, owner_id: str, *,
                  voice_profiles: dict[str, dict] | None = None,
+                 voice_library: VoiceLibraryStore | None = None,
                  default_language: str | None = None):
         if not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 120:
             raise ValueError("A valid renderer owner is required.")
@@ -179,6 +181,7 @@ class MossTTSRendererAdapter:
         self.provider = provider
         self.owner_id = owner_id
         self.voice_profiles = voice_profiles or {}
+        self.voice_library = voice_library
         self.default_language = default_language
 
     def synthesize(self, text: str, *, voice: str | None = None, speed: float = 1.0,
@@ -187,9 +190,10 @@ class MossTTSRendererAdapter:
             raise ValueError("MOSS-TTS scene speed changes require the render-time tempo adapter; use 1.0 for now.")
         profile = {}
         if voice and voice != "default":
-            profile = self.voice_profiles.get(voice)
+            stored = self.voice_library.get(self.owner_id, voice) if self.voice_library is not None else None
+            profile = stored if stored is not None else self.voice_profiles.get(voice)
             if not isinstance(profile, dict):
-                raise LookupError("The selected scene voice profile is not mapped to a MOSS reference voice.")
+                raise LookupError("The selected scene voice profile does not exist for this owner.")
         selected_language = profile.get("language") or language or self.default_language
         if selected_language:
             selected_language = self._LANGUAGE_NAMES.get(selected_language.lower().split("-", 1)[0], selected_language)
