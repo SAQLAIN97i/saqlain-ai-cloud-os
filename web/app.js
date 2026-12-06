@@ -211,3 +211,56 @@ loadTasks();
 refreshMonitoring();
 window.setInterval(refreshMonitoring, MONITOR_INTERVAL_MS);
 window.setInterval(() => { if (taskApiReady) loadTasks(); }, 15000);
+
+
+async function loadSavedVoices() {
+  const status = document.querySelector("#voice-status");
+  const target = document.querySelector("#saved-voices");
+  status.textContent = "Loading saved profiles…";
+  try {
+    const response = await apiRequest("/video/voices/profiles");
+    const profiles = Array.isArray(response.profiles) ? response.profiles : [];
+    target.innerHTML = profiles.length ? profiles.map((voice, index) =>
+      '<button class="voice-option" type="button" data-voice-kind="profile" data-voice-index="' + index + '">' +
+      '<b>' + escapeHTML(voice.name) + '</b><small>' + escapeHTML([voice.language, voice.voice_type].filter(Boolean).join(" · ") || "Saved profile") + '</small></button>'
+    ).join("") : '<p>No saved profiles found in Voicebox.</p>';
+    target.querySelectorAll("[data-voice-index]").forEach(button => button.addEventListener("click", () => showSelectedVoice(profiles[Number(button.dataset.voiceIndex)])));
+    status.textContent = profiles.length + " saved profile(s) loaded.";
+  } catch {
+    target.innerHTML = "<p>Could not load profiles. Check the Voicebox connection.</p>";
+    status.textContent = "Voicebox unavailable or not configured.";
+  }
+}
+async function loadPresetVoices() {
+  const status = document.querySelector("#voice-status");
+  const target = document.querySelector("#preset-voices");
+  const engine = document.querySelector("#voice-engine").value;
+  status.textContent = "Loading " + engine + " presets…";
+  try {
+    const response = await apiRequest("/video/voices/presets/" + encodeURIComponent(engine));
+    const voices = Array.isArray(response.voices) ? response.voices : [];
+    target.innerHTML = voices.length ? voices.map((voice, index) =>
+      '<button class="voice-option" type="button" data-voice-index="' + index + '">' +
+      '<b>' + escapeHTML(voice.name) + '</b><small>' + escapeHTML([voice.gender, voice.language].filter(Boolean).join(" · ") || engine) + '</small></button>'
+    ).join("") : "<p>No preset voices are listed for this engine.</p>";
+    target.querySelectorAll("[data-voice-index]").forEach(button => button.addEventListener("click", () => showSelectedVoice(voices[Number(button.dataset.voiceIndex)])));
+    status.textContent = voices.length + " preset voice(s) loaded.";
+  } catch {
+    target.innerHTML = "<p>Could not load presets. Check the Voicebox connection.</p>";
+    status.textContent = "Voicebox unavailable or not configured.";
+  }
+}
+function showSelectedVoice(voice) {
+  const target = document.querySelector("#selected-voice");
+  const details = [
+    ["Name", voice.name], ["Selection value", voice.selection_value],
+    ["Language", voice.language], ["Type", voice.voice_type || voice.source],
+    ["Engine", voice.engine || voice.preset_engine || voice.default_engine],
+    ["Profile ID", voice.id]
+  ].filter(([, value]) => value);
+  target.innerHTML = "<b>Selected voice</b>" + details.map(([label, value]) =>
+    '<div><span>' + escapeHTML(label) + '</span><strong>' + escapeHTML(value) + '</strong></div>'
+  ).join("");
+}
+document.querySelector("#refresh-voices")?.addEventListener("click", loadSavedVoices);
+document.querySelector("#load-presets")?.addEventListener("click", loadPresetVoices);
