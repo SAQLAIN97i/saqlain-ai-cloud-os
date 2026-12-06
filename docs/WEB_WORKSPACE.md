@@ -72,10 +72,16 @@ export SAQLAIN_DATA_DIR=/var/lib/saqlain-ai-cloud-os
 export SAQLAIN_API_TOKEN='<long-random-secret>'
 export SAQLAIN_ACTOR_ID='owner:saqlain'
 export SAQLAIN_WORKER_FACTORY=src.deployment.video_worker:build_supervisor
-gunicorn src.deployment.workspace_api:application --bind 127.0.0.1:8080
+gunicorn --workers 1 src.deployment.workspace_api:application --bind 127.0.0.1:8080
 ```
 
-This is a reference factory, not a deployed API service. Provision the data directory for the service account and keep the WSGI app on a private interface behind the authenticated proxy; do not bind the bearer-authenticated app directly to a public interface.
+Run the dedicated worker as a separate service using the same environment and data root:
+
+```sh
+python -m src.jobs.runner
+```
+
+Use one WSGI process while the task metadata store remains JSON-backed; the SQLite job queue is transactional, but the JSON task store does not provide cross-process write locking. This is a reference factory, not a deployed API service. Provision the data directory for the service account and keep the WSGI app on a private interface behind the authenticated proxy; do not bind the bearer-authenticated app directly to a public interface.
 
 ## Multimodal Studio
 
