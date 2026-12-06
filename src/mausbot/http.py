@@ -103,6 +103,9 @@ class MausBotHTTPAPI:
 
         try:
             if path == "/mausbot/agents":
+                state = payload.get("state", "planned")
+                if state not in {"planned", "configured"}:
+                    raise ValueError("Agents may only be registered as planned or configured; live health is worker-owned.")
                 row = self.registry.register_agent(
                     payload.get("id"), payload.get("name"), payload.get("adapter"),
                     payload.get("protocol"), payload.get("capabilities"),
@@ -123,6 +126,8 @@ class MausBotHTTPAPI:
                 )
                 return self._respond(start_response, "201 Created", {"ok": True, "model": row})
             if path == "/mausbot/plan":
+                if "allow_remote" in payload and not isinstance(payload["allow_remote"], bool):
+                    raise ValueError("allow_remote must be a boolean consent flag.")
                 plan = self.coordinator.plan(
                     payload.get("task"), payload.get("required_capabilities"),
                     owner_id=owner_id, requested_agent=payload.get("requested_agent"),
