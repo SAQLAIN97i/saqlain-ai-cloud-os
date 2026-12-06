@@ -64,7 +64,7 @@ class TaskApiTests(unittest.TestCase):
 
 
     def test_storyboard_api_rejects_media_asset_ids_from_other_owners(self):
-        raw = b"\\x89PNG\\r\\n\\x1a\\nimage"
+        raw = b"\x89PNG\r\n\x1a\nimage"
         owned = self.media_assets.save_base64(
             "human:saqlain", "owned.png", "image/png", base64.b64encode(raw).decode(),
         )
@@ -111,11 +111,11 @@ class TaskApiTests(unittest.TestCase):
     def test_media_asset_listing_returns_safe_owner_scoped_metadata(self):
         asset = self.media_assets.save_base64(
             "human:saqlain", "photo.png", "image/png",
-            base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\nimage").decode(),
+            base64.b64encode(b"\x89PNG\r\n\x1a\nimage").decode(),
         )
         self.media_assets.save_base64(
             "user:other", "private.png", "image/png",
-            base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\nprivate").decode(),
+            base64.b64encode(b"\x89PNG\r\n\x1a\nprivate").decode(),
         )
         response, body = self.request("GET", "/media/assets")
         self.assertTrue(response["status"].startswith("200"))
@@ -125,7 +125,7 @@ class TaskApiTests(unittest.TestCase):
         self.assertNotIn("content_base64", body["assets"][0])
 
     def test_raw_streaming_media_upload_accepts_large_video_and_is_owner_scoped(self):
-        raw = b"\\x00\\x00\\x00\\x18ftypisom" + b"v" * 5_100_000
+        raw = b"\x00\x00\x00\x18ftypisom" + b"v" * 5_100_000
         environ = {}
         setup_testing_defaults(environ)
         environ.update({
@@ -146,7 +146,7 @@ class TaskApiTests(unittest.TestCase):
         self.assertIsNone(self.media_assets.read_bytes("user:other", result["asset"]["id"]))
 
     def test_raw_streaming_media_upload_requires_auth_and_can_use_configured_limit(self):
-        raw = b"\\x89PNG\\r\\n\\x1a\\n" + b"x" * 128
+        raw = b"\x89PNG\r\n\x1a\n" + b"x" * 128
         denied = {}
         environ = {}
         setup_testing_defaults(environ)
@@ -172,7 +172,7 @@ class TaskApiTests(unittest.TestCase):
         self.assertEqual(json.loads(response.decode())["error"], "media_upload_too_large")
 
     def test_raw_streaming_media_upload_rejects_truncated_body(self):
-        raw = b"\\x89PNG\\r\\n\\x1a\\n" + b"x" * 64
+        raw = b"\x89PNG\r\n\x1a\n" + b"x" * 64
         environ = {}
         setup_testing_defaults(environ)
         environ.update({
