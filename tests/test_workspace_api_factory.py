@@ -44,6 +44,9 @@ class WorkspaceApiFactoryTests(unittest.TestCase):
             status, listed = request(app, "GET", "/video/voices/profiles", token)
             self.assertTrue(status.startswith("200"))
             self.assertEqual(listed["profiles"][0]["id"], profile_id)
+            status, providers = request(app, "GET", "/multimodal/providers", token)
+            self.assertTrue(status.startswith("200"))
+            self.assertEqual(providers["providers"], [])
 
     def test_multiple_actor_tokens_are_mapped_to_distinct_private_owners(self):
         with tempfile.TemporaryDirectory() as temp:
