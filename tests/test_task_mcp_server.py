@@ -10,6 +10,7 @@ from mcp import Client
 
 from src.agents.registry import AgentRegistry
 from src.tasks.store import TaskStore
+from src.tasks import mcp_server
 from src.tasks.mcp_server import server
 
 
