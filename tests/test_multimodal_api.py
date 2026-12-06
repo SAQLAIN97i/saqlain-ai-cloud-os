@@ -102,7 +102,7 @@ class MultimodalApiTests(unittest.TestCase):
         audio_id = self.upload("sound.wav", "audio/wav", b"RIFF0000WAVEaudio")
         status, response = self.request("POST", "/multimodal/analyze", {
             "kind": "audio", "asset_id": audio_id, "transcribe": False,
-            "prompt": "Describe background sounds",
+            "prompt": "",
         })
         self.assertTrue(status.startswith("200"))
         self.assertEqual(self.provider.requests[-1].required_capabilities, {Capability.AUDIO_UNDERSTANDING})
