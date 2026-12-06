@@ -1,7 +1,8 @@
 import tempfile
 import unittest
 from pathlib import Path
-from src.multimodal.config import build_local_provider_router, build_local_tts_provider
+from src.multimodal.config import build_local_provider_router, build_local_tts_provider, build_local_tts_renderer_adapter
+from src.multimodal.providers.tts import MossTTSRendererAdapter
 from src.video.assets import MediaAssetStore
 
 class LocalProviderConfigTests(unittest.TestCase):
@@ -46,6 +47,18 @@ class LocalProviderConfigTests(unittest.TestCase):
             provider = build_local_tts_provider(assets, {"SAQLAIN_TTS_ENABLED": "1"})
             self.assertEqual(provider.provider_id, "local-moss-tts")
             self.assertEqual(provider.model_id, "OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5")
+
+
+    def test_renderer_factory_binds_owner_and_hindi_language(self):
+        with tempfile.TemporaryDirectory() as temp:
+            assets = MediaAssetStore(Path(temp) / "assets")
+            adapter = build_local_tts_renderer_adapter(
+                assets, "owner:a",
+                {"SAQLAIN_TTS_ENABLED": "1", "SAQLAIN_TTS_DEFAULT_LANGUAGE": "Hindi"},
+            )
+            self.assertIsInstance(adapter, MossTTSRendererAdapter)
+            self.assertEqual(adapter.owner_id, "owner:a")
+            self.assertEqual(adapter.default_language, "Hindi")
 
     def test_invalid_enable_flag_rejected(self):
         with self.assertRaises(ValueError):
