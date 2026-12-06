@@ -53,6 +53,36 @@ class TaskApiTests(unittest.TestCase):
         result = b"".join(self.app(environ, start_response))
         return captured, json.loads(result.decode())
 
+
+    def test_voicebox_voice_discovery_endpoints_are_authenticated_and_injected(self):
+        class FakeVoicebox:
+            def list_profiles(self):
+                return [{"id": "p1", "name": "Narrator", "selection_value": "Narrator"}]
+            def list_preset_voices(self, engine):
+                return [{"id": "v1", "name": "Preset", "selection_value": "v1", "engine": engine}]
+
+        app = create_app(self.store, "secret", voicebox_client=FakeVoicebox())
+        def call(path, token="secret"):
+            environ = {}
+            setup_testing_defaults(environ)
+            environ.update({"REQUEST_METHOD": "GET", "PATH_INFO": path,
+                            "HTTP_AUTHORIZATION": "Bearer " + token if token else "",
+                            "CONTENT_LENGTH": "0", "wsgi.input": io.BytesIO(b"")})
+            captured = {}
+            raw = b"".join(app(environ, lambda status, headers: captured.update(status=status)))
+            return captured["status"], json.loads(raw.decode())
+
+        status, profiles = call("/video/voices/profiles")
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual(profiles["profiles"][0]["name"], "Narrator")
+        status, presets = call("/video/voices/presets/kokoro")
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual(presets["voices"][0]["engine"], "kokoro")
+        status, denied = call("/video/voices/profiles", token="")
+        self.assertTrue(status.startswith("401"))
+        status, unavailable = call("/video/voices/profiles")
+        self.assertTrue(status.startswith("503") is False)  # injected client is available in this app
+
     def test_health_requires_auth(self):
         response, body = self.request(token="")
         self.assertTrue(response["status"].startswith("401"))
