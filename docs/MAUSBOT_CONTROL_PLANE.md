@@ -86,12 +86,12 @@ Do not assume an agent supports MCP, ACP or A2A without checking its upstream do
 The repository now includes a loopback-only OpenCode HTTP adapter and a queue-worker bridge:
 - It creates a session at the configured trusted project directory, submits a prompt through OpenCode's session API, waits for completion, then reads assistant text.
 - The server URL and workspace directory are deployment configuration only. A job payload cannot override the endpoint, project directory, selected agent or selected model.
-- HTTP redirects and environment proxies are disabled; response size and request timeout are bounded.
+- HTTP redirects and environment proxies are disabled; response size and request timeout are bounded. Optional OpenCode HTTP Basic auth uses the fixed upstream username `opencode` and reads the password only from the worker secret environment.
 - The dedicated worker uses the existing SQLite lease queue and renews the lease while OpenCode is working.
 - Every OpenCode queue job requires a one-time, owner-bound approval with action `execute_task` and exact summary `Execute task <task-id> with agent opencode`. The worker atomically consumes that approval before contacting OpenCode. Reuse, wrong-owner and mismatched-task approvals fail closed.
 - OpenCode is not started by this application. The host must install it, start `opencode serve` bound to loopback, and restrict its project/workspace permissions.
 
-Official upstream API reference: https://opencode.ai/docs/build/api. The session wait route is currently documented as experimental, so the adapter isolates that call and should be revalidated when OpenCode changes its API.
+Official upstream references: [OpenCode API](https://opencode.ai/docs/build/api) and [OpenCode server authentication](https://opencode.ai/docs/cli/web). The session wait route is currently documented as experimental, so the adapter isolates that call and should be revalidated when OpenCode changes its API.
 
 ### Dedicated worker setup
 
