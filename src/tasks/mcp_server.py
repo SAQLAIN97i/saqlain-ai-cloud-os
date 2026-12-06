@@ -392,9 +392,14 @@ def list_voice_profiles() -> str:
 @server.tool(title="Delete voice profile",
              annotations=ToolAnnotations(destructive_hint=True, idempotent_hint=True, open_world_hint=False))
 def delete_voice_profile(profile_id: str) -> str:
-    """Delete one of the current actor's voice profile records; its source audio asset is retained."""
+    """Delete a voice profile only when no owned storyboard scene still references it."""
+    owner_id = _actor_id()
     try:
-        deleted = _voice_library().delete(_actor_id(), profile_id)
+        projects = _video_projects().list_projects(owner_id)
+        if any(scene.get("voice_profile") == profile_id
+               for project in projects for scene in project.get("scenes", [])):
+            return json.dumps({"error": "voice_profile_in_use_by_video_project"})
+        deleted = _voice_library().delete(owner_id, profile_id)
     except (OSError, RuntimeError, ValueError):
         return json.dumps({"error": "voice_library_unavailable"})
     return json.dumps({"deleted": deleted})
