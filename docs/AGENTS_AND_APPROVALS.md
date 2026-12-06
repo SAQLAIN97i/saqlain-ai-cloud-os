@@ -40,3 +40,19 @@ An approved record is an authorization decision record, not proof that an operat
 - Approval decisions do not execute actions.
 - No HTTPS service is deployed by this repository.
 - Production deployment must use persistent private storage and an auditable identity mapping.
+
+
+## Task dispatch boundary (prototype)
+
+`src.tasks.dispatcher.TaskDispatcher` adds a narrow hand-off boundary. Before calling an injected adapter it verifies that the task exists, is queued, has an assigned agent, the agent is registered and marked `configured` or `online`, and an adapter has been explicitly supplied for that agent ID.
+
+The dispatcher changes the task to `running` before invoking the adapter. If the adapter raises or returns an invalid result, the task is marked `failed`. The adapter receives a copy of the task record.
+
+This is not yet a production queue or execution service:
+
+- No real agent adapters are included or registered by default.
+- No shell, browser, coding model, video renderer or network calls are performed by this module.
+- The dispatcher is a synchronous in-process prototype; it has no durable job queue, worker lease, retry policy, idempotency key or crash recovery.
+- A process crash after marking a task running can leave it stuck; production dispatch needs leases and recovery.
+- Concurrent dispatch attempts need an atomic claim/compare-and-set operation before multi-worker deployment.
+- Adapter credentials and per-agent permissions must be managed by the host runtime, never stored in task records.
