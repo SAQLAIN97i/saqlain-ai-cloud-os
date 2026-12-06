@@ -22,9 +22,18 @@ from src.approvals.store import ApprovalStore
 from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.memory.store import MemoryStore
 from src.files.store import WorkspaceFileStore
+from src.browser.controller import BrowserController, BrowserPolicy
 from src.tasks.store import TaskStore, VALID_STATUSES
 
 server = MCPServer("saqlain-workspace")
+_browser: BrowserController | None = None
+
+
+def configure_browser_adapter(adapter) -> None:
+    """Inject a trusted browser runtime from the hosting process."""
+    global _browser
+    domains = tuple(item.strip().lower() for item in os.environ.get("BROWSER_ALLOWED_DOMAINS", "").split(",") if item.strip())
+    _browser = BrowserController(adapter, BrowserPolicy(allowed_domains=domains))
 
 
 def _actor_id() -> str:
@@ -217,6 +226,46 @@ def delete_workspace_file(file_id: str) -> str:
     """Delete one file only when it belongs to this server-configured actor."""
     deleted = _files().delete(_actor_id(), file_id)
     return json.dumps({"deleted": deleted})
+
+
+@server.tool(title="Navigate browser",
+             annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=True))
+def browser_navigate(url: str) -> str:
+    """Navigate the injected browser to a public HTTPS URL."""
+    if _browser is None:
+        return json.dumps({"error": "browser_runtime_unavailable"})
+    result = _browser.navigate(url)
+    return json.dumps(result, ensure_ascii=False)
+
+
+@server.tool(title="Read browser page",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=True))
+def browser_read_page(max_chars: int = 20000) -> str:
+    """Read bounded visible page text from the current browser tab."""
+    if _browser is None:
+        return json.dumps({"error": "browser_runtime_unavailable"})
+    result = _browser.read_page(max_chars)
+    return json.dumps(result, ensure_ascii=False)
+
+
+@server.tool(title="Click browser element",
+             annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=True))
+def browser_click(selector: str) -> str:
+    """Click a page element using a CSS selector; navigation is revalidated."""
+    if _browser is None:
+        return json.dumps({"error": "browser_runtime_unavailable"})
+    result = _browser.click(selector)
+    return json.dumps(result, ensure_ascii=False)
+
+
+@server.tool(title="Fill browser field",
+             annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=True, open_world_hint=True))
+def browser_fill(selector: str, value: str) -> str:
+    """Fill a page field; submission is a separate action and is not exposed."""
+    if _browser is None:
+        return json.dumps({"error": "browser_runtime_unavailable"})
+    result = _browser.fill(selector, value)
+    return json.dumps(result, ensure_ascii=False)
 
 
 if __name__ == "__main__":
