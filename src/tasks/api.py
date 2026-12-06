@@ -13,6 +13,7 @@ from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.jobs.supervisor import WorkerSupervisor
 from src.auth.identity import TokenAuthenticator
 from src.video.outputs import RenderOutputStore
+from src.video.projects import VideoProjectStore
 from .store import TaskStore
 
 MAX_BODY_BYTES = 16_384
@@ -31,6 +32,7 @@ def create_app(
     token_authenticator: TokenAuthenticator | None = None,
     render_output_store: RenderOutputStore | None = None,
     voicebox_client=None,
+    video_project_store: VideoProjectStore | None = None,
 ) -> Callable:
     """Build a bearer-authenticated WSGI app.
 
@@ -118,6 +120,58 @@ def create_app(
                     handle.close()
 
             return stream_file()
+
+
+        if method == "GET" and path == "/video/projects":
+            if video_project_store is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "video_projects_unavailable"})
+            try:
+                return respond(start_response, "200 OK", {"ok": True, "projects": video_project_store.list_projects(actor_id)})
+            except (OSError, RuntimeError, ValueError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "video_projects_unavailable"})
+
+        if method == "POST" and path == "/video/projects":
+            if video_project_store is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "video_projects_unavailable"})
+            payload, error = read_payload(environ)
+            if error:
+                return respond(start_response, error[0], {"ok": False, "error": error[1]})
+            try:
+                project = video_project_store.create(actor_id, payload.get("title"), payload.get("aspect_ratio"), payload.get("scenes"))
+            except ValueError as exc:
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
+            except (OSError, RuntimeError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "video_projects_unavailable"})
+            return respond(start_response, "201 Created", {"ok": True, "project": project})
+
+        video_project_match = re.fullmatch(r"/video/projects/([0-9a-f-]{36})", path)
+        if video_project_match and method in {"GET", "PUT"}:
+            if video_project_store is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "video_projects_unavailable"})
+            project_id = video_project_match.group(1)
+            if not TASK_ID_RE.fullmatch(project_id):
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            if method == "GET":
+                try:
+                    project = video_project_store.get(actor_id, project_id)
+                except (OSError, RuntimeError, ValueError):
+                    return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "video_projects_unavailable"})
+                if project is None:
+                    return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+                return respond(start_response, "200 OK", {"ok": True, "project": project})
+            payload, error = read_payload(environ)
+            if error:
+                return respond(start_response, error[0], {"ok": False, "error": error[1]})
+            try:
+                project = video_project_store.update(actor_id, project_id, payload.get("title"),
+                                                      payload.get("aspect_ratio"), payload.get("scenes"))
+            except ValueError as exc:
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
+            except (OSError, RuntimeError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "video_projects_unavailable"})
+            if project is None:
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            return respond(start_response, "200 OK", {"ok": True, "project": project})
 
         if method == "GET" and path == "/video/voices/profiles":
             if voicebox_client is None:
