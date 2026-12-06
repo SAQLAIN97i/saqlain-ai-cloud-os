@@ -1,5 +1,8 @@
+import tempfile
 import unittest
-from src.multimodal.config import build_local_provider_router
+from pathlib import Path
+from src.multimodal.config import build_local_provider_router, build_local_tts_provider
+from src.video.assets import MediaAssetStore
 
 class LocalProviderConfigTests(unittest.TestCase):
     def test_all_providers_disabled_by_default(self):
@@ -34,6 +37,15 @@ class LocalProviderConfigTests(unittest.TestCase):
                 "SAQLAIN_OMNI_ENABLED": "1",
                 "SAQLAIN_OMNI_BASE_URL": "https://hosted.example/v1",
             })
+
+
+    def test_moss_tts_factory_is_opt_in(self):
+        with tempfile.TemporaryDirectory() as temp:
+            assets = MediaAssetStore(Path(temp) / "assets")
+            self.assertIsNone(build_local_tts_provider(assets, {}))
+            provider = build_local_tts_provider(assets, {"SAQLAIN_TTS_ENABLED": "1"})
+            self.assertEqual(provider.provider_id, "local-moss-tts")
+            self.assertEqual(provider.model_id, "OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5")
 
     def test_invalid_enable_flag_rejected(self):
         with self.assertRaises(ValueError):
