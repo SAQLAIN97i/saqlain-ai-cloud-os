@@ -77,7 +77,8 @@ def build_supervisor() -> WorkerSupervisor:
     adapter = OpenCodeHTTPAdapter(
         base_url, workspace,
         agent=os.environ.get("MAUSBOT_OPENCODE_AGENT") or None,
-        model=model, timeout_seconds=timeout,
+        model=model, password=os.environ.get("MAUSBOT_OPENCODE_PASSWORD") or None,
+        timeout_seconds=timeout,
     )
     job_adapter = OpenCodeQueueAdapter(adapter, approvals, lease_seconds=lease_seconds)
 
