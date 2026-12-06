@@ -89,9 +89,12 @@ class FFmpegRendererTests(unittest.TestCase):
             fake = root / "fake-ffmpeg"
             fake.write_text(
                 "#!/usr/bin/env python3\n"
-                "import pathlib, sys\n"
+                "import pathlib, sys, shutil\n"
                 f"pathlib.Path({str(args_file)!r}).write_text(' '.join(sys.argv[1:]))\n"
-                "pathlib.Path(sys.argv[-1]).write_bytes(bytes([0,0,0,24]) + b'ftypisom' + b'fake')\n",
+                "if '-filter:a' in sys.argv:\n"
+                "    shutil.copyfile(sys.argv[sys.argv.index('-i')+1], sys.argv[-1])\n"
+                "else:\n"
+                "    pathlib.Path(sys.argv[-1]).write_bytes(bytes([0,0,0,24]) + b'ftypisom' + b'fake')\n",
                 encoding="utf-8",
             )
             fake.chmod(0o755)
@@ -165,7 +168,7 @@ class FFmpegRendererTests(unittest.TestCase):
                     {"title": "Hindi", "scenes": [{
                         "narration": "Namaste dosto", "duration_seconds": 1.0,
                         "asset_ids": [], "voice_profile": "asha", "language": "hi-IN",
-                        "speech_speed": 1.0, "delivery_style": "Warm documentary narration",
+                        "speech_speed": 1.25, "delivery_style": "Warm documentary narration",
                     }]},
                     lambda _: b"", {"width": 720, "height": 1280, "fps": 24}, lambda: True,
                 )
@@ -173,6 +176,7 @@ class FFmpegRendererTests(unittest.TestCase):
             self.assertEqual(payload["language"], "Hindi")
             self.assertEqual(payload["instructions"], "Warm documentary narration")
             self.assertEqual(payload["ref_text"], "Namaste, how are you?")
+            self.assertIn("atempo=1.25", args_file.read_text())
             Path(result["output_path"]).unlink()
 
     def test_narration_requires_voicebox_and_respects_duration_budget(self):
