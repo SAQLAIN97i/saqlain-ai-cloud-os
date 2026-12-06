@@ -151,3 +151,31 @@ class VideoProjectStore:
         with self._lock:
             return next((row for row in self._read(self.path)
                          if row.get("owner_id") == owner and row.get("id") == project_id), None)
+
+    def update(self, owner_id: str, project_id: str, title: str,
+               aspect_ratio: str, scenes: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """Replace a storyboard owned by the actor after validating every scene."""
+        owner = self._owner(owner_id)
+        if not isinstance(project_id, str) or not re.fullmatch(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", project_id
+        ):
+            return None
+        normalized = self._validate(title, aspect_ratio, scenes)
+        with self._lock:
+            rows = self._read(self.path)
+            for index, row in enumerate(rows):
+                if row.get("owner_id") == owner and row.get("id") == project_id:
+                    updated = {
+                        **row,
+                        "title": title.strip(),
+                        "aspect_ratio": aspect_ratio,
+                        "scenes": normalized,
+                        "total_duration_seconds": round(sum(scene["duration_seconds"] for scene in normalized), 2),
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    }
+                    if len(json.dumps(updated, ensure_ascii=False).encode("utf-8")) > MAX_PROJECT_BYTES:
+                        raise ValueError("Video project exceeds the storage size limit.")
+                    rows[index] = updated
+                    self._write(rows)
+                    return updated
+        return None
