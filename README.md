@@ -26,7 +26,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Telegram webhook request validation.
 - Environment-based Telegram configuration.
 - JSON-backed task metadata store.
-- Authenticated, dependency-free WSGI task API.
+- Authenticated, dependency-free WSGI workspace API with human approval decisions and gated task-to-agent assignment.
 - MCP task tools compatible with Hermes' documented MCP client.
 - MCP read access to the agent registry and safe creation/listing of human-approval requests (approval decisions are intentionally excluded).
 - Persistent specialist-agent registry and approval-request lifecycle stores.
@@ -39,7 +39,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [ ] Install and validate a pinned Hermes Agent runtime
 - [ ] Verify the MCP workspace adapter against a live Hermes process
 - [x] Add foundational agent registry and approval records (execution/auth integration still pending)
-- [ ] Add authenticated human approval API and agent assignment
+- [x] Add authenticated single-actor approval API and gated agent assignment (production identity/dispatch still pending)
 - [ ] Add persistent memory and file storage
 - [ ] Add browser and coding tools
 - [ ] Add video workflow integration
