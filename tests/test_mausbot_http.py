@@ -5,6 +5,11 @@ import unittest
 from pathlib import Path
 
 from src.auth.identity import Actor, TokenAuthenticator
+from src.agents.registry import AgentRegistry
+from src.approvals.store import ApprovalStore
+from src.jobs.sqlite_queue import SQLiteJobQueue
+from src.tasks.store import TaskStore
+from src.tasks.api import create_app
 from src.mausbot.control import MausBotCoordinator, MausBotRegistry
 from src.mausbot.http import MausBotHTTPAPI
 
@@ -13,6 +18,10 @@ class MausBotHTTPAPITests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.registry = MausBotRegistry(Path(self.temp.name) / "registry.json")
+        self.task_store = TaskStore(Path(self.temp.name) / "tasks.json")
+        self.agent_registry = AgentRegistry(Path(self.temp.name) / "agents.json")
+        self.queue = SQLiteJobQueue(Path(self.temp.name) / "jobs.sqlite3")
+        self.approvals = ApprovalStore(Path(self.temp.name) / "approvals.json")
         self.auth = TokenAuthenticator({
             "alice-token-0123456789abcdef0123456789": Actor("user:alice", "admin"),
             "bob-token-0123456789abcdef0123456789": Actor("user:bob", "user"),
@@ -21,6 +30,8 @@ class MausBotHTTPAPITests(unittest.TestCase):
             lambda env, start: self._respond(start, "200 OK", {"delegated": True}),
             self.registry, MausBotCoordinator(self.registry),
             "unused-token", "user:default", self.auth,
+            task_store=self.task_store, agent_registry=self.agent_registry,
+            job_queue=self.queue, approval_store=self.approvals,
         )
 
     def tearDown(self):
@@ -88,6 +99,79 @@ class MausBotHTTPAPITests(unittest.TestCase):
         self.assertEqual(result["plan"]["model"]["id"], "qwen-local")
         self.assertTrue(result["plan"]["approval_required"])
         self.assertIn("Plan only", result["note"])
+
+    def test_dispatch_creates_owner_scoped_task_and_pending_approval(self):
+        self.registry.register_agent(
+            "hermes", "Hermes Agent", "hermes", "cli_adapter", ["general", "coding"],
+            owner_id="user:alice", state="configured", requires_approval=True,
+        )
+        self.agent_registry.register(
+            "hermes", "Hermes Agent", "General local agent", "hermes-cli",
+            owner_id="user:alice",
+        )
+        self.agent_registry.update_state("hermes", "configured", owner_id="user:alice")
+        status, result = self.request("POST", "/mausbot/dispatch", payload={
+            "title": "Research project",
+            "task": "Research this project and summarize its architecture",
+            "required_capabilities": ["general"],
+            "risk": "write",
+        })
+        self.assertEqual(status, "202 Accepted")
+        task_id = result["task"]["id"]
+        approval_id = result["approval"]["id"]
+        stored = self.task_store.get_task(task_id, owner_id="user:alice")
+        self.assertEqual(stored["assigned_agent_id"], "hermes")
+        approval = self.approvals.get(approval_id, owner_id="user:alice")
+        self.assertEqual(approval["status"], "pending")
+        self.assertEqual(approval["action"], "execute_task")
+        self.assertEqual(approval["summary"], f"Execute task {task_id} with agent hermes")
+        self.assertEqual(result["plan"]["agent"]["id"], "hermes")
+        self.assertIn("human must approve", result["next_step"])
+
+        # The same authenticated workspace app handles human approval and enqueue.
+        workspace_app = create_app(
+            self.task_store, "unused-token", approval_store=self.approvals,
+            agent_registry=self.agent_registry, authenticated_actor="user:alice",
+            job_queue=self.queue, token_authenticator=self.auth,
+        )
+        self.app.app = workspace_app
+        decision_status, decision = self.request(
+            "POST", f"/approvals/{approval_id}/decision", payload={"decision": "approved"},
+        )
+        self.assertEqual(decision_status, "200 OK")
+        self.assertEqual(decision["approval"]["status"], "approved")
+        enqueue_status, enqueued = self.request(
+            "POST", f"/tasks/{task_id}/enqueue", payload={"approval_id": approval_id},
+        )
+        self.assertEqual(enqueue_status, "202 Accepted")
+        self.assertEqual(enqueued["job"]["payload"]["approval_id"], approval_id)
+
+    def test_dispatch_refuses_unconfigured_worker(self):
+        self.registry.register_agent(
+            "opencode", "OpenCode", "opencode", "http_server_adapter", ["coding"],
+            owner_id="user:alice", state="configured", requires_approval=True,
+        )
+        status, result = self.request("POST", "/mausbot/dispatch", payload={
+            "task": "Review code", "required_capabilities": ["coding"],
+        })
+        self.assertEqual(status, "409 Conflict")
+        self.assertEqual(result["error"], "agent_worker_not_ready")
+
+    def test_dispatch_refuses_unimplemented_agent_adapters(self):
+        self.registry.register_agent(
+            "openhands", "OpenHands", "openhands", "http", ["coding"],
+            owner_id="user:alice", state="configured", requires_approval=True,
+        )
+        self.agent_registry.register(
+            "openhands", "OpenHands", "Coding agent", "http",
+            owner_id="user:alice",
+        )
+        self.agent_registry.update_state("openhands", "configured", owner_id="user:alice")
+        status, result = self.request("POST", "/mausbot/dispatch", payload={
+            "task": "Implement a feature", "required_capabilities": ["coding"],
+        })
+        self.assertEqual(status, "501 Not Implemented")
+        self.assertEqual(result["error"], "agent_dispatch_adapter_not_enabled")
 
     def test_chat_endpoint_routes_to_registered_local_model(self):
         class FakeModel:

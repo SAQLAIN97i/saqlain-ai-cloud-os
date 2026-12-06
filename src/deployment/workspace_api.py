@@ -114,6 +114,7 @@ def build_application(environ: Mapping[str, str] | None = None) -> Callable:
     return MausBotHTTPAPI(
         workspace_app, mausbot_registry, mausbot_coordinator,
         api_token, default_actor, token_authenticator=authenticator,
+        task_store=tasks, agent_registry=agents, job_queue=queue, approval_store=approvals,
     )
 
 
