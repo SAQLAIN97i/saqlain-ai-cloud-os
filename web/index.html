@@ -83,6 +83,30 @@
           </div>
           <div class="selected-voice" id="selected-voice" aria-live="polite">Select a voice to view its details.</div>
         </section>
+        <section class="section" id="storyboard-studio">
+          <div class="section-heading"><div><h2>Storyboard studio</h2><p>Create projects and assign a different discovered voice to every scene.</p></div><button class="secondary-btn" id="refresh-projects">↻ Projects</button></div>
+          <div class="storyboard-layout">
+            <div class="storyboard-projects"><h3>Your projects</h3><div id="project-list"><p>Loading projects…</p></div></div>
+            <div class="scene-editor">
+              <div class="scene-editor-head"><b id="editor-mode">New storyboard</b><span id="editor-scene-count">One scene draft</span></div>
+              <label for="project-title">Project title</label><input id="project-title" maxlength="160" placeholder="My animated short">
+              <label for="project-ratio">Aspect ratio</label><select id="project-ratio"><option>9:16</option><option>16:9</option><option>1:1</option><option>4:5</option></select>
+              <div class="scene-fields">
+                <label for="scene-narration">Scene narration</label><textarea id="scene-narration" rows="3" maxlength="4000" placeholder="Write the spoken line…"></textarea>
+                <label for="scene-visual">Visual prompt</label><textarea id="scene-visual" rows="3" maxlength="4000" placeholder="Describe what appears in this scene…"></textarea>
+                <div class="scene-settings">
+                  <div><label for="scene-duration">Duration (seconds)</label><input id="scene-duration" type="number" min="0.5" max="120" step="0.5" value="5"></div>
+                  <div><label for="scene-language">Language</label><input id="scene-language" maxlength="35" value="hi-IN"></div>
+                </div>
+                <label for="scene-voice">Voice profile name</label><input id="scene-voice" maxlength="100" placeholder="Choose from Voice Library or type a profile name">
+                <label for="scene-speed">Speaking speed <output id="scene-speed-value">1.0×</output></label><input id="scene-speed" type="range" min="0.25" max="4" step="0.05" value="1">
+                <label for="scene-delivery">Delivery style</label><input id="scene-delivery" maxlength="200" placeholder="Warm, excited storyteller">
+              </div>
+              <div class="scene-actions"><button class="secondary-btn" id="add-scene">＋ Add scene</button><button class="primary-btn" id="save-storyboard">Save storyboard</button></div>
+              <p id="storyboard-status" role="status">Projects are saved by the authenticated workspace backend.</p>
+            </div>
+          </div>
+        </section>
         <section class="section" id="activity">
           <div class="section-heading"><div><h2>Recent activity</h2><p>Latest changes in this browser workspace.</p></div></div>
           <div class="activity-list" id="activity-list"><p class="activity-empty">No activity yet. Creating or updating tasks will appear here.</p></div>
