@@ -148,7 +148,7 @@ class FFmpegRendererTests(unittest.TestCase):
                                            base64.b64encode(audio).decode())
             provider = MossTTSProvider(assets)
             adapter = MossTTSRendererAdapter(
-                provider, "owner:a",
+                provider, None,
                 voice_profiles={"asha": {
                     "reference_asset_id": reference["id"],
                     "reference_transcript": "Namaste, how are you?",
@@ -170,8 +170,8 @@ class FFmpegRendererTests(unittest.TestCase):
             renderer = FFmpegRenderer(str(fake), heartbeat_interval=0.01, speech_synthesizer=adapter)
             with patch("src.multimodal.providers.tts._open_local", return_value=FakeResponse()) as mocked:
                 result = renderer.render(
-                    {"title": "Hindi", "scenes": [{
-                        "narration": "Namaste dosto", "duration_seconds": 1.0,
+                    {"title": "Hindi", "owner_id": "owner:a", "scenes": [{
+                        "narration": "Namaste dosto", "duration_seconds": 0.1,
                         "asset_ids": [], "voice_profile": "asha", "language": "hi-IN",
                         "speech_speed": 1.25, "delivery_style": "Warm documentary narration",
                     }]},
@@ -182,6 +182,7 @@ class FFmpegRendererTests(unittest.TestCase):
             self.assertEqual(payload["instructions"], "Warm documentary narration")
             self.assertEqual(payload["ref_text"], "Namaste, how are you?")
             self.assertIn("atempo=1.25", args_file.read_text())
+            self.assertAlmostEqual(result["duration_seconds"], 0.45, places=2)
             Path(result["output_path"]).unlink()
 
     def test_narration_requires_voicebox_and_respects_duration_budget(self):
