@@ -21,7 +21,7 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         script = (ROOT / ".devcontainer" / "start.sh").read_text()
         self.assertIn("docker compose up -d --build api", script)
         self.assertIn("docker compose --profile agent-worker up -d --build agent-worker", script)
-        self.assertIn("MAUSBOT_HERMES_ENABLED", script)
+        self.assertIn("OPENCODE|HERMES|AIDER|OPENCLAW|OPENHANDS|MCP_AGENT", script)
         self.assertIn("docker compose up -d telegram", script)
         self.assertIn("TELEGRAM_ALLOWED_USER_IDS", script)
 
