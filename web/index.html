@@ -77,6 +77,21 @@
             <button class="secondary-btn" id="load-presets">Load presets</button>
             <span id="voice-status" role="status">Voicebox is not connected.</span>
           </div>
+          <div class="voice-create-panel">
+            <h3>Create a private MOSS voice</h3>
+            <div class="voice-create-grid">
+              <label for="voice-profile-name">Profile name<input id="voice-profile-name" maxlength="80" placeholder="Hindi Narrator"></label>
+              <label for="voice-reference-file">Reference audio<input id="voice-reference-file" type="file" accept=".wav,.mp3,.ogg,.m4a,audio/wav,audio/mpeg,audio/ogg,audio/mp4"></label>
+              <label for="voice-profile-language">Language<input id="voice-profile-language" maxlength="35" value="hi-IN" placeholder="hi-IN"></label>
+              <label class="voice-wide" for="voice-reference-transcript">Exact transcript of the reference audio<textarea id="voice-reference-transcript" maxlength="8000" rows="2" placeholder="Type exactly what is spoken in the reference sample."></textarea></label>
+              <label class="voice-wide" for="voice-profile-instructions">Voice style instructions<textarea id="voice-profile-instructions" maxlength="1000" rows="2" placeholder="Warm, clear documentary narration"></textarea></label>
+            </div>
+            <div class="voice-create-actions">
+              <button class="primary-btn" id="create-voice-profile" type="button">＋ Save voice profile</button>
+              <button class="secondary-btn" id="delete-voice-profile" type="button" hidden>Delete selected profile</button>
+              <span id="voice-create-status" role="status">Reference audio is stored privately and used only by the configured local TTS worker.</span>
+            </div>
+          </div>
           <div class="voice-columns">
             <div class="voice-list-panel"><h3>Saved profiles</h3><div id="saved-voices" class="voice-list"><p>Connect Voicebox to load profiles.</p></div></div>
             <div class="voice-list-panel"><h3>Preset voices</h3><div id="preset-voices" class="voice-list"><p>Choose an engine and load its voices.</p></div></div>
