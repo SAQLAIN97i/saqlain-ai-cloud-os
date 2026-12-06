@@ -28,7 +28,8 @@ from src.video.assets import MediaAssetStore
 from src.video.outputs import RenderOutputStore
 from src.video.projects import VideoProjectStore
 from src.mausbot.control import MausBotCoordinator, MausBotRegistry, SQLitePlanStore
-from src.mausbot.http import MausBotHTTPAPI\nfrom src.deployment.local_model import register_local_chat_model
+from src.mausbot.http import MausBotHTTPAPI
+from src.deployment.local_model import register_local_chat_model
 
 
 def _root(env: Mapping[str, str]) -> Path:
@@ -95,6 +96,7 @@ def build_application(environ: Mapping[str, str] | None = None) -> Callable:
     perception = PerceptionService(assets, build_local_provider_router(env), build_local_video_extractor(env))
     outputs = RenderOutputStore(_data_path(env, "RENDER_OUTPUTS_ROOT", "render-outputs", root))
     mausbot_registry = MausBotRegistry(_data_path(env, "MAUSBOT_REGISTRY_PATH", "mausbot-registry.json", root))
+    register_local_chat_model(mausbot_registry, default_actor, env)
     mausbot_plans = SQLitePlanStore(_data_path(env, "MAUSBOT_PLAN_STORE_PATH", "mausbot-plans.sqlite3", root))
     mausbot_coordinator = MausBotCoordinator(mausbot_registry, plan_store=mausbot_plans)
 
