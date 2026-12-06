@@ -49,3 +49,26 @@ Supported statuses: `queued`, `running`, `waiting_approval`, `completed`, `faile
 - The endpoint requires `media_asset_store` to be injected into `create_app(...)`. The owner comes from bearer-token authentication, never from request data.
 - There is no default application-level byte ceiling for the streaming route. Set `MEDIA_ASSET_MAX_BYTES` to a positive integer to configure one; `0` means no application-level cap. WSGI server, reverse proxy, filesystem quota and worker limits still apply.
 - The older MCP base64 upload tool remains capped at 5 MB and is intended for small media. See [MEDIA_UPLOADS.md](MEDIA_UPLOADS.md) for the request contract and security details.
+
+
+## Multimodal media analysis
+
+The authenticated workspace API can analyze a private media asset when a
+`PerceptionService` is injected (the persistent workspace factory injects an
+opt-in local provider router):
+
+- `POST /media/assets/{asset_id}/analyze` — analyze an owned image, audio or video asset.
+- JSON body may contain `prompt` (up to 4,000 characters) and `mode`.
+- `mode` is `auto` by default. For audio, use `transcribe` (default) or
+  `understand` for sound-event perception. Image/video use `auto`.
+- The response includes `provider_id`, `model_id`, `analysis`, optional
+  `transcript` and warnings.
+- The asset ID is resolved against the authenticated actor's MediaAssetStore.
+  The API does not accept arbitrary URLs or caller-supplied filesystem paths.
+- All local providers are disabled by default. Enable the relevant
+  `SAQLAIN_VISION_ENABLED`, `SAQLAIN_ASR_ENABLED` or
+  `SAQLAIN_OMNI_ENABLED` setting and deploy the matching loopback model server.
+  Without a compatible provider, the endpoint returns `503 local_model_unavailable`.
+- Video analysis currently sends native video to a compatible Omni model unless
+  a trusted VideoExtractor is injected. Model request-size/context limits still
+  apply; large/long video file-based sampling is a future integration.
