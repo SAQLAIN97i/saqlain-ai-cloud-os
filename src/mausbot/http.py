@@ -192,14 +192,17 @@ class MausBotHTTPAPI:
             if path == "/mausbot/chat":
                 if "allow_remote" in payload and not isinstance(payload["allow_remote"], bool):
                     raise ValueError("allow_remote must be a boolean consent flag.")
-                result = self.coordinator.complete_with_model(
-                    payload.get("messages"), payload.get("required_capabilities", ["general"]),
-                    owner_id=owner_id, requested_model=payload.get("requested_model"),
-                    allow_remote=payload.get("allow_remote", False),
-                    data_classification=payload.get("data_classification", "internal"),
-                    temperature=payload.get("temperature", 0.2),
-                    max_tokens=payload.get("max_tokens", 2048),
-                )
+                try:
+                    result = self.coordinator.complete_with_model(
+                        payload.get("messages"), payload.get("required_capabilities", ["general"]),
+                        owner_id=owner_id, requested_model=payload.get("requested_model"),
+                        allow_remote=payload.get("allow_remote", False),
+                        data_classification=payload.get("data_classification", "internal"),
+                        temperature=payload.get("temperature", 0.2),
+                        max_tokens=payload.get("max_tokens", 2048),
+                    )
+                except RuntimeError as exc:
+                    return self._respond(start_response, "502 Bad Gateway", {"ok": False, "error": "model_provider_unavailable", "detail": str(exc)})
                 return self._respond(start_response, "200 OK", {"ok": True, "result": result})
             if path == "/mausbot/plan":
                 if "allow_remote" in payload and not isinstance(payload["allow_remote"], bool):
@@ -222,7 +225,7 @@ class MausBotHTTPAPI:
         except PermissionError as exc:
             return self._respond(start_response, "403 Forbidden", {"ok": False, "error": "model_data_policy_denied", "detail": str(exc)})
         except RuntimeError as exc:
-            return self._respond(start_response, "502 Bad Gateway", {"ok": False, "error": "model_provider_unavailable", "detail": str(exc)})
+            return self._respond(start_response, "503 Service Unavailable", {"ok": False, "error": "dependency_unavailable", "detail": str(exc)})
         except (TypeError, ValueError) as exc:
             return self._respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_request", "detail": str(exc)})
 
