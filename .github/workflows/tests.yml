@@ -20,6 +20,10 @@ jobs:
         run: python -m pip install -r requirements-mcp.txt
       - name: Check dashboard JavaScript syntax
         run: node --check web/app.js
+      - name: Validate Codespaces configuration and scripts
+        run: |
+          python -m json.tool .devcontainer/devcontainer.json >/dev/null
+          bash -n .devcontainer/setup.sh .devcontainer/start.sh
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Validate Docker Compose configuration
