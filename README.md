@@ -5,12 +5,12 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 ## Project direction
 
 - **Product-level controller:** MausBot (deterministic capability router, authenticated planning and approval-first dispatch APIs, local model chat, and approval-gated OpenCode/Hermes/Aider/OpenClaw/OpenHands adapters implemented; other agents pending)
-- **Execution runtime:** Hermes Agent (local CLI adapter and approval-gated worker implemented; live host installation and validation required)
+- **Execution runtimes:** Hermes, OpenCode, Aider, OpenHands and OpenClaw (approval-gated adapters implemented; live host installation and validation required)
 - **Specialist agents:** coding, research, browser, file and video workflows
 - **Shared services:** task coordination, memory, files and tool adapters
 - **User interface:** custom responsive web workspace
 - **Remote control:** Telegram bot
-- **Deployment topology:** Telegram/serverless webhook control plane plus a separate persistent worker; GPU model inference must run on a compatible private compute host
+- **Deployment topology:** Telegram webhook control plane plus separate persistent agent workers; Telegram background media analysis needs a persistent WSGI process. GPU model inference must run on compatible private compute.
 
 ## Architecture decisions
 
@@ -30,6 +30,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 ## Implemented
 
 - Telegram update handler with user allowlisting.
+- Optional Telegram-to-MausBot text commands and private photo/audio/video analysis through local multimodal models.
 - Telegram webhook request validation.
 - Environment-based Telegram configuration.
 - JSON-backed task metadata store.
