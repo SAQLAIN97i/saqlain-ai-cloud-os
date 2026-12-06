@@ -296,7 +296,10 @@ class SQLitePlanStore:
     """Durable owner-scoped plans with atomic single-use execution claims."""
     def __init__(self, path: str | Path):
         self.path = str(path)
-        if self.path != ":memory:":
+        self._uri = self.path == ":memory:"
+        self._dsn = f"file:mausbot-plans-{uuid.uuid4().hex}?mode=memory&cache=shared" if self._uri else self.path
+        self._anchor = sqlite3.connect(self._dsn, uri=True) if self._uri else None
+        if not self._uri:
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS mausbot_plans (
@@ -305,10 +308,10 @@ class SQLitePlanStore:
                 created_at TEXT NOT NULL, updated_at TEXT NOT NULL, error TEXT)""")
             db.execute("CREATE INDEX IF NOT EXISTS mausbot_plans_owner_idx ON mausbot_plans(owner_id, created_at)")
     def _connect(self):
-        db = sqlite3.connect(self.path, timeout=10)
+        db = sqlite3.connect(self._dsn, timeout=10, uri=self._uri)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA busy_timeout=10000")
-        if self.path != ":memory:":
+        if not self._uri:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("PRAGMA synchronous=FULL")
         return db
