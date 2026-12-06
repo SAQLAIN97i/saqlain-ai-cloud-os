@@ -41,9 +41,12 @@ class VoiceLibraryMCPTests(unittest.TestCase):
         self.assertEqual(profile["owner_id"], "owner:a")
         listed = json.loads(mcp_server.list_voice_profiles())
         self.assertEqual(listed["profiles"][0]["id"], profile["id"])
+        blocked = json.loads(mcp_server.delete_media_asset(self.audio["id"]))
+        self.assertEqual(blocked["error"], "media_asset_in_use_by_voice_profile")
         deleted = json.loads(mcp_server.delete_voice_profile(profile["id"]))
         self.assertTrue(deleted["deleted"])
         self.assertIsNotNone(self.assets.read_bytes("owner:a", self.audio["id"]))
+        self.assertTrue(json.loads(mcp_server.delete_media_asset(self.audio["id"]))["deleted"])
 
     def test_voice_profiles_are_scoped_to_actor(self):
         profile = json.loads(mcp_server.create_voice_profile(
