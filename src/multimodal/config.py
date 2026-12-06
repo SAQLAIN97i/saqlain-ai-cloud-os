@@ -16,6 +16,7 @@ from src.multimodal.providers.tts import MossTTSProvider, MossTTSRendererAdapter
 from src.video.assets import MediaAssetStore
 from src.multimodal.voice_library import VoiceLibraryStore
 from src.multimodal.image_generation import ComfyUIImageProvider, StoryboardImageGenerator
+from src.multimodal.video_extractor import FFmpegVideoExtractor
 from src.video.projects import VideoProjectStore
 
 
@@ -70,6 +71,21 @@ def build_local_provider_router(environ: Mapping[str, str] | None = None) -> Pro
             priority=5,
         ))
     return ProviderRouter(registrations)
+
+
+def build_local_video_extractor(environ: Mapping[str, str] | None = None) -> FFmpegVideoExtractor | None:
+    """Enable file-based FFmpeg sampling only on a trusted worker host."""
+    env = os.environ if environ is None else environ
+    if not _enabled(env, "SAQLAIN_VIDEO_EXTRACTOR_ENABLED"):
+        return None
+    return FFmpegVideoExtractor(
+        ffmpeg_binary=env.get("SAQLAIN_FFMPEG_BINARY", "ffmpeg"),
+        ffprobe_binary=env.get("SAQLAIN_FFPROBE_BINARY", "ffprobe"),
+        max_frames=int(env.get("SAQLAIN_VIDEO_MAX_FRAMES", "12")),
+        frame_width=int(env.get("SAQLAIN_VIDEO_FRAME_WIDTH", "640")),
+        audio_sample_seconds=int(env.get("SAQLAIN_VIDEO_AUDIO_SAMPLE_SECONDS", "30")),
+        timeout_seconds=int(env.get("SAQLAIN_VIDEO_EXTRACTION_TIMEOUT_SECONDS", "300")),
+    )
 
 
 def build_local_tts_provider(assets: MediaAssetStore, environ: Mapping[str, str] | None = None) -> MossTTSProvider | None:
