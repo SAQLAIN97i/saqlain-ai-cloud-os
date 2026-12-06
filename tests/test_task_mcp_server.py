@@ -48,6 +48,7 @@ class TaskMcpServerTests(unittest.TestCase):
             "list_workspace_jobs", "save_workspace_memory", "search_workspace_memory",
             "list_workspace_memories", "delete_workspace_memory", "save_workspace_file",
             "list_workspace_files", "read_workspace_file", "delete_workspace_file",
+            "browser_navigate", "browser_read_page", "browser_click", "browser_fill",
         })
 
     def test_task_lifecycle_tools(self):
@@ -175,6 +176,13 @@ class TaskMcpServerTests(unittest.TestCase):
         self.assertEqual(read["content"], "# Private plan")
         self.assertTrue(deleted["deleted"])
         self.assertEqual(missing["error"], "file_not_found")
+
+    def test_browser_tools_fail_closed_without_runtime(self):
+        async def scenario():
+            async with Client(server) as client:
+                result = await client.call_tool("browser_read_page", {})
+                return json.loads(result.content[0].text)
+        self.assertEqual(self.run_async(scenario()), {"error": "browser_runtime_unavailable"})
 
     def test_rejects_invalid_status_without_mutating_task(self):
         async def scenario():
