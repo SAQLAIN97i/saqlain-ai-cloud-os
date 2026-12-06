@@ -54,7 +54,7 @@ def build_local_provider_router(environ: Mapping[str, str] | None = None) -> Pro
     if _enabled(env, "SAQLAIN_VISION_ENABLED"):
         registrations.append(ProviderRegistration(
             OpenAICompatibleVisionProvider(
-                env.get("SAQLAIN_VISION_MODEL_ID", "Molmo2-8B"),
+                env.get("SAQLAIN_VISION_MODEL_ID", "Qwen/Qwen3-VL-8B-Instruct"),
                 base_url=env.get("SAQLAIN_VISION_BASE_URL", "http://127.0.0.1:8000/v1"),
                 api_key=env.get("SAQLAIN_VISION_API_KEY", "EMPTY"),
                 timeout_seconds=int(env.get("SAQLAIN_VISION_TIMEOUT_SECONDS", "120")),
