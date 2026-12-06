@@ -25,3 +25,24 @@ must heartbeat during long work, and must return output bytes and a supported
 MIME type. This repository does not install Remotion or FFmpeg, launch a
 renderer, expose a render endpoint, or provide a cloud runtime. CI uses a fake
 renderer only; it does not validate real video output.
+
+## Authenticated output downloads
+
+The WSGI workspace API can expose completed outputs when constructed with a
+private `RenderOutputStore` as `render_output_store`. An authenticated
+`GET /video/outputs/{output_id}/download` streams MP4/WebM in 256 KiB chunks
+with a content length and attachment filename. The actor comes only from the
+API bearer-token authenticator; output IDs are opaque and requests for another
+owner's output return the same 404 response as a missing output.
+
+Before sending response headers, the store verifies file size and SHA-256 in
+bounded 256 KiB reads, then rewinds the file for streaming. This avoids holding
+the entire video in memory and detects corrupted stored files before the
+download begins, at the cost of reading the file once for verification and
+again for delivery. The response is private/no-store and sets
+`X-Content-Type-Options: nosniff`. The storage directory must remain private;
+do not expose it through static hosting or a public file server.
+
+This is an implemented API capability, not a deployed download service. A
+secure authenticated WSGI deployment and persistent private storage are still
+required.
