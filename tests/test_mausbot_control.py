@@ -80,9 +80,12 @@ class MausBotControlTests(unittest.TestCase):
         self.assertEqual(coordinator.execute(plan, {"prompt": "change"} )["status"], "waiting_approval")
 
     def test_injected_adapter_executes_only_after_approval(self):
-        coordinator = MausBotCoordinator(self.registry, {"opencode": EchoAdapter()})
+        coordinator = MausBotCoordinator(
+            self.registry, {"opencode": EchoAdapter()},
+            approval_verifier=lambda plan: True,
+        )
         plan = coordinator.plan("Edit code", ["coding"], owner_id="alice", risk="write")
-        result = coordinator.execute(plan, {"prompt": "hello"}, approval_granted=True)
+        result = coordinator.execute(plan, {"prompt": "hello"})
         self.assertEqual(result["status"], "completed")
         self.assertEqual(result["result"]["echo"], "hello")
         self.assertEqual(result["result"]["owner_id"], "alice")
@@ -90,14 +93,17 @@ class MausBotControlTests(unittest.TestCase):
     def test_missing_adapter_fails_closed(self):
         coordinator = MausBotCoordinator(self.registry)
         plan = coordinator.plan("Edit code", ["coding"], owner_id="alice")
-        result = coordinator.execute(plan, {"prompt": "hello"}, approval_granted=True)
+        result = coordinator.execute(plan, {"prompt": "hello"})
         self.assertEqual(result["status"], "adapter_unavailable")
 
     def test_agent_health_and_enabled_state_gate_execution(self):
-        coordinator = MausBotCoordinator(self.registry, {"opencode": EchoAdapter()})
+        coordinator = MausBotCoordinator(
+            self.registry, {"opencode": EchoAdapter()},
+            approval_verifier=lambda plan: True,
+        )
         plan = coordinator.plan("Edit code", ["coding"], owner_id="alice")
         self.registry.update_agent_state("opencode", "offline", owner_id="alice")
-        self.assertEqual(coordinator.execute(plan, {}, approval_granted=True)["status"], "agent_unavailable")
+        self.assertEqual(coordinator.execute(plan, {})["status"], "agent_unavailable")
 
     def test_registry_persists_and_is_owner_scoped(self):
         self.registry.register_model("alice-model", "local", "test", ["general"], owner_id="alice")
