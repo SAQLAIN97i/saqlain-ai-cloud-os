@@ -18,12 +18,12 @@ docker compose build api
 docker compose up -d api telegram
 ```
 
-The API is bound to host loopback port 8000 and Telegram to loopback port 8001. Put a trusted HTTPS reverse proxy in front of them. Route the authenticated workspace API to the API service; route Telegram's `/telegram/webhook` to the Telegram service. Configure Telegram's webhook URL with the exact `TELEGRAM_WEBHOOK_SECRET` value as the secret-token header. Do not publish either service directly to the public internet.
+The API is bound to host loopback port 8000 and Telegram to loopback port 8001. The optional `public` Compose profile includes Caddy with automatic HTTPS. Set `DOMAIN` and `ACME_EMAIL` in `.env`, point DNS A/AAAA records to the host, and start the stack with `docker compose --profile public up -d api telegram caddy`. Caddy routes the workspace API to the API service and preserves Telegram's `/telegram/webhook` path while proxying it to the Telegram service. It also maps `/telegram/health` and `/telegram/ready` to the Telegram health endpoints. Configure Telegram's webhook URL as `https://$DOMAIN/telegram/webhook` with the exact `TELEGRAM_WEBHOOK_SECRET` value as the secret-token header. Do not publish the API or Telegram containers directly to the public internet; only Caddy should expose ports 80/443.
 
 Check:
 
-- `http://127.0.0.1:8000/health` for API health.
-- `http://127.0.0.1:8001/health` and `/ready` for Telegram process/configuration health.
+- `https://$DOMAIN/health` for API health.
+- `https://$DOMAIN/telegram/health` and `https://$DOMAIN/telegram/ready` for Telegram process/configuration health.
 
 The Telegram process is deliberately one Gunicorn worker with threads: background media analysis is process-local and is not durable across a crash. Use a persistent host and monitor its logs. For durable media jobs, move the background media pipeline to the shared SQLite queue before relying on it for production workloads.
 
