@@ -70,7 +70,7 @@ def build_supervisor() -> WorkerSupervisor:
         agents,
         adapters,
         worker_id,
-        lease_seconds=int(os.environ.get("SAQLAIN_WORKER_LEASE_SECONDS", "300")),
+        lease_seconds=int(os.environ.get("SAQLAIN_WORKER_LEASE_SECONDS", "3600")),
         tasks=tasks,
     )
     return WorkerSupervisor(
