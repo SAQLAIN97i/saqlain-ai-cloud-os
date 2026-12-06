@@ -20,6 +20,8 @@ async function apiRequest(path, options = {}) {
 }
 function setWorkspaceConnection(connected, message) {
   taskApiReady = connected;
+  document.querySelectorAll("#task-form input, #task-form textarea, #task-form button.primary-btn").forEach(node => { node.disabled = !connected; });
+  document.querySelectorAll("#task-list select[data-task-id]").forEach(node => { node.disabled = !connected; });
   const badge = document.querySelector(".mode-pill");
   if (badge) badge.textContent = connected ? "CLOUD WORKSPACE" : "API UNAVAILABLE";
   const label = document.querySelector(".connection b");
@@ -207,3 +209,4 @@ render();
 loadTasks();
 refreshMonitoring();
 window.setInterval(refreshMonitoring, MONITOR_INTERVAL_MS);
+window.setInterval(() => { if (taskApiReady) loadTasks(); }, 15000);
