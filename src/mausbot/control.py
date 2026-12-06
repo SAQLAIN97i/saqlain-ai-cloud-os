@@ -10,6 +10,7 @@ import copy
 import json
 import os
 import re
+import sqlite3
 import tempfile
 import threading
 import uuid
@@ -291,6 +292,75 @@ class MausBotRouter:
         return min(candidates, key=lambda row: (row["priority"], row["id"]))
 
 
+class SQLitePlanStore:
+    """Durable owner-scoped plans with atomic single-use execution claims."""
+    def __init__(self, path: str | Path):
+        self.path = str(path)
+        self._uri = self.path == ":memory:"
+        self._dsn = f"file:mausbot-plans-{uuid.uuid4().hex}?mode=memory&cache=shared" if self._uri else self.path
+        self._anchor = sqlite3.connect(self._dsn, uri=True) if self._uri else None
+        if not self._uri:
+            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS mausbot_plans (
+                plan_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, plan_json TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('planned','running','completed','failed')),
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL, error TEXT)""")
+            db.execute("CREATE INDEX IF NOT EXISTS mausbot_plans_owner_idx ON mausbot_plans(owner_id, created_at)")
+    def _connect(self):
+        db = sqlite3.connect(self._dsn, timeout=10, uri=self._uri)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA busy_timeout=10000")
+        if not self._uri:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=FULL")
+        return db
+    @staticmethod
+    def _serialize(plan):
+        try:
+            return json.dumps(plan, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Plan must contain only JSON-compatible values.") from exc
+    def issue(self, plan):
+        if not isinstance(plan, dict) or not isinstance(plan.get("plan_id"), str):
+            raise ValueError("A valid plan envelope is required.")
+        owner_id = _required_text(plan.get("owner_id"), "owner_id", 120)
+        now = _now()
+        with self._connect() as db:
+            db.execute("INSERT INTO mausbot_plans(plan_id,owner_id,plan_json,status,created_at,updated_at) VALUES(?,?,?,'planned',?,?)",
+                       (plan["plan_id"], owner_id, self._serialize(plan), now, now))
+    def get(self, plan_id, owner_id):
+        with self._connect() as db:
+            row = db.execute("SELECT plan_json,status FROM mausbot_plans WHERE plan_id=? AND owner_id=?",
+                             (plan_id, owner_id)).fetchone()
+        if row is None:
+            return None
+        plan = json.loads(row["plan_json"])
+        plan["store_status"] = row["status"]
+        return plan
+    def claim(self, plan):
+        if not isinstance(plan, dict):
+            return False
+        plan_id, owner_id = plan.get("plan_id"), plan.get("owner_id")
+        if not isinstance(plan_id, str) or not isinstance(owner_id, str):
+            return False
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            changed = db.execute("UPDATE mausbot_plans SET status='running',updated_at=? WHERE plan_id=? AND owner_id=? AND plan_json=? AND status='planned'",
+                                 (_now(), plan_id, owner_id, self._serialize(plan))).rowcount
+            db.commit()
+        return changed == 1
+    def finish(self, plan_id, owner_id, success, error=None):
+        if not isinstance(success, bool):
+            raise ValueError("success must be boolean.")
+        if error is not None and (not isinstance(error, str) or len(error) > 1000):
+            raise ValueError("error must be at most 1000 characters.")
+        with self._connect() as db:
+            changed = db.execute("UPDATE mausbot_plans SET status=?,error=?,updated_at=? WHERE plan_id=? AND owner_id=? AND status='running'",
+                                 ("completed" if success else "failed", error, _now(), plan_id, owner_id)).rowcount
+        return changed == 1
+
+
 class MausBotCoordinator:
     """Plan and execute work through deployment-injected trusted adapters."""
 
@@ -299,6 +369,7 @@ class MausBotCoordinator:
         adapters: dict[str, AgentAdapter] | None = None,
         approval_verifier: Callable[[dict[str, Any]], bool] | None = None,
         model_adapters: dict[str, Any] | None = None,
+        plan_store: SQLitePlanStore | None = None,
     ):
         if adapters is not None and not isinstance(adapters, dict):
             raise ValueError("adapters must be a dictionary.")
@@ -311,7 +382,9 @@ class MausBotCoordinator:
         self.adapters = dict(adapters or {})
         self.approval_verifier = approval_verifier
         self.model_adapters = dict(model_adapters or {})
-        self._issued_plans: dict[str, dict[str, Any]] = {}
+        if plan_store is not None and not isinstance(plan_store, SQLitePlanStore):
+            raise ValueError("plan_store must be a SQLitePlanStore.")
+        self.plan_store = plan_store or SQLitePlanStore(":memory:")
 
     def plan(
         self, task: str, required_capabilities: list[str], *,
@@ -357,7 +430,7 @@ class MausBotCoordinator:
             "created_at": _now(),
             "execution_status": "planned",
         }
-        self._issued_plans[plan["plan_id"]] = copy.deepcopy(plan)
+        self.plan_store.issue(plan)
         return plan
 
     def complete_with_model(
@@ -403,9 +476,13 @@ class MausBotCoordinator:
         if not isinstance(plan, dict) or not isinstance(payload, dict):
             raise ValueError("plan and payload must be objects.")
         plan_id = plan.get("plan_id")
-        issued = self._issued_plans.get(plan_id) if isinstance(plan_id, str) else None
-        if issued is None or plan != issued:
-            raise ValueError("Plan was not issued by this coordinator or has been modified.")
+        owner_id = plan.get("owner_id")
+        stored = self.plan_store.get(plan_id, owner_id) if isinstance(plan_id, str) and isinstance(owner_id, str) else None
+        if stored is None:
+            raise ValueError("Plan was not issued by this coordinator or does not belong to this owner.")
+        stored.pop("store_status", None)
+        if plan != stored:
+            raise ValueError("Plan was modified after it was issued.")
         if plan.get("execution_status") != "planned":
             raise ValueError("Only a newly planned task can be executed.")
         if plan.get("approval_required"):
@@ -423,9 +500,15 @@ class MausBotCoordinator:
             "agent_id": agent_id, "model": plan.get("model"),
             "data_classification": plan.get("data_classification"),
         }
-        # Consume the plan before crossing the adapter boundary to prevent replay.
-        self._issued_plans.pop(plan_id, None)
-        result = adapter.execute(dict(payload), context)
-        if not isinstance(result, dict):
-            raise TypeError("Agent adapters must return a dictionary.")
+        # Claim atomically before crossing the adapter boundary.
+        if not self.plan_store.claim(plan):
+            raise ValueError("Plan is already running, completed, failed, or was replayed.")
+        try:
+            result = adapter.execute(dict(payload), context)
+            if not isinstance(result, dict):
+                raise TypeError("Agent adapters must return a dictionary.")
+        except Exception as exc:
+            self.plan_store.finish(plan_id, owner_id, False, str(exc)[:1000])
+            raise
+        self.plan_store.finish(plan_id, owner_id, True)
         return {"status": "completed", "plan_id": plan["plan_id"], "agent_id": agent_id, "result": result}

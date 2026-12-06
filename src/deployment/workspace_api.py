@@ -27,7 +27,7 @@ from src.tasks.store import TaskStore
 from src.video.assets import MediaAssetStore
 from src.video.outputs import RenderOutputStore
 from src.video.projects import VideoProjectStore
-from src.mausbot.control import MausBotCoordinator, MausBotRegistry
+from src.mausbot.control import MausBotCoordinator, MausBotRegistry, SQLitePlanStore
 from src.mausbot.http import MausBotHTTPAPI
 
 
@@ -95,7 +95,8 @@ def build_application(environ: Mapping[str, str] | None = None) -> Callable:
     perception = PerceptionService(assets, build_local_provider_router(env))
     outputs = RenderOutputStore(_data_path(env, "RENDER_OUTPUTS_ROOT", "render-outputs", root))
     mausbot_registry = MausBotRegistry(_data_path(env, "MAUSBOT_REGISTRY_PATH", "mausbot-registry.json", root))
-    mausbot_coordinator = MausBotCoordinator(mausbot_registry)
+    mausbot_plans = SQLitePlanStore(_data_path(env, "MAUSBOT_PLAN_STORE_PATH", "mausbot-plans.sqlite3", root))
+    mausbot_coordinator = MausBotCoordinator(mausbot_registry, plan_store=mausbot_plans)
 
     workspace_app = create_app(
         tasks,
