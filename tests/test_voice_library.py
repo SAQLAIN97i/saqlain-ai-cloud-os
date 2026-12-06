@@ -42,7 +42,7 @@ class VoiceLibraryStoreTests(unittest.TestCase):
     def test_rejects_non_audio_or_other_owners_reference_assets(self):
         text_asset = self.assets.save_base64(
             "owner:a", "image.png", "image/png",
-            base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\nimage").decode(),
+            base64.b64encode(b"\x89PNG\r\n\x1a\nimage").decode(),
         )
         with self.assertRaises(ValueError):
             self.library.create("owner:a", "Bad", text_asset["id"], "transcript")
