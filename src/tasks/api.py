@@ -1,22 +1,36 @@
-"""Authenticated WSGI API for task metadata; no task execution is performed."""
+"""Authenticated WSGI API for workspace metadata; it never executes tasks."""
 from __future__ import annotations
 
 import hmac
 import json
 import re
-from typing import Callable, Iterable
-from wsgiref.util import setup_testing_defaults
+from typing import Callable
 
+from src.agents.registry import AgentRegistry
+from src.approvals.store import ApprovalStore
 from .store import TaskStore
 
 MAX_BODY_BYTES = 16_384
 TASK_ID_RE = re.compile(r"^[0-9a-f-]{36}$")
+APPROVAL_ID_RE = TASK_ID_RE
 
 
-def create_app(store: TaskStore, api_token: str) -> Callable:
-    """Return a dependency-free WSGI application protected by a bearer token."""
-    if not api_token:
+def create_app(
+    store: TaskStore,
+    api_token: str,
+    approval_store: ApprovalStore | None = None,
+    agent_registry: AgentRegistry | None = None,
+    authenticated_actor: str = "api-user",
+) -> Callable:
+    """Build a bearer-authenticated WSGI app.
+
+    The bearer credential maps to a server-configured actor. The actor is never
+    accepted from request JSON, preventing clients from self-asserting identity.
+    """
+    if not isinstance(api_token, str) or not api_token:
         raise ValueError("An API token is required.")
+    if not isinstance(authenticated_actor, str) or not authenticated_actor.strip():
+        raise ValueError("An authenticated actor identifier is required.")
 
     def respond(start_response, status: str, payload: dict):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -27,16 +41,33 @@ def create_app(store: TaskStore, api_token: str) -> Callable:
         ])
         return [body]
 
+    def read_payload(environ):
+        try:
+            length = int(environ.get("CONTENT_LENGTH") or "0")
+        except ValueError:
+            return None, ("400 Bad Request", "invalid_content_length")
+        if length < 0:
+            return None, ("400 Bad Request", "invalid_content_length")
+        if length > MAX_BODY_BYTES:
+            return None, ("413 Payload Too Large", "body_too_large")
+        try:
+            raw = environ["wsgi.input"].read(length)
+            payload = json.loads(raw.decode("utf-8"))
+        except (KeyError, UnicodeDecodeError, json.JSONDecodeError):
+            return None, ("400 Bad Request", "invalid_json")
+        if not isinstance(payload, dict):
+            return None, ("400 Bad Request", "invalid_payload")
+        return payload, None
+
     def app(environ, start_response):
         method = environ.get("REQUEST_METHOD", "GET").upper()
         path = environ.get("PATH_INFO", "/")
         supplied = environ.get("HTTP_AUTHORIZATION", "")
-        expected = "Bearer " + api_token
-        if not hmac.compare_digest(supplied, expected):
+        if not hmac.compare_digest(supplied, "Bearer " + api_token):
             return respond(start_response, "401 Unauthorized", {"ok": False, "error": "unauthorized"})
 
         if method == "GET" and path == "/health":
-            return respond(start_response, "200 OK", {"ok": True, "service": "tasks"})
+            return respond(start_response, "200 OK", {"ok": True, "service": "workspace"})
 
         if method == "GET" and path == "/tasks":
             try:
@@ -45,19 +76,9 @@ def create_app(store: TaskStore, api_token: str) -> Callable:
                 return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "task_store_unavailable"})
 
         if method == "POST" and path == "/tasks":
-            try:
-                length = int(environ.get("CONTENT_LENGTH") or "0")
-            except ValueError:
-                return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_content_length"})
-            if length < 0 or length > MAX_BODY_BYTES:
-                return respond(start_response, "413 Payload Too Large", {"ok": False, "error": "body_too_large"})
-            try:
-                raw = environ["wsgi.input"].read(length)
-                payload = json.loads(raw.decode("utf-8"))
-            except (KeyError, UnicodeDecodeError, json.JSONDecodeError):
-                return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_json"})
-            if not isinstance(payload, dict):
-                return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_payload"})
+            payload, error = read_payload(environ)
+            if error:
+                return respond(start_response, *error, {"ok": False, "error": error[1]})
             try:
                 task = store.create_task(payload.get("title"), payload.get("description", ""))
             except ValueError as exc:
@@ -65,6 +86,60 @@ def create_app(store: TaskStore, api_token: str) -> Callable:
             except RuntimeError:
                 return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "task_store_unavailable"})
             return respond(start_response, "201 Created", {"ok": True, "task": task})
+
+        if method == "GET" and path == "/approvals/pending":
+            if approval_store is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "approval_store_unavailable"})
+            try:
+                return respond(start_response, "200 OK", {"ok": True, "approvals": approval_store.list_pending()})
+            except RuntimeError:
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "approval_store_unavailable"})
+
+        decision_match = re.fullmatch(r"/approvals/([^/]+)/decision", path)
+        if method == "POST" and decision_match:
+            approval_id = decision_match.group(1)
+            if not APPROVAL_ID_RE.fullmatch(approval_id):
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            if approval_store is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "approval_store_unavailable"})
+            payload, error = read_payload(environ)
+            if error:
+                return respond(start_response, error[0], {"ok": False, "error": error[1]})
+            try:
+                record = approval_store.decide(approval_id, payload.get("decision"), authenticated_actor.strip())
+            except ValueError as exc:
+                return respond(start_response, "409 Conflict", {"ok": False, "error": str(exc)})
+            except RuntimeError:
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "approval_store_unavailable"})
+            if record is None:
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            return respond(start_response, "200 OK", {"ok": True, "approval": record})
+
+        assignment_match = re.fullmatch(r"/tasks/([^/]+)/assignment", path)
+        if method == "PATCH" and assignment_match:
+            task_id = assignment_match.group(1)
+            if not TASK_ID_RE.fullmatch(task_id):
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            if agent_registry is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "agent_registry_unavailable"})
+            payload, error = read_payload(environ)
+            if error:
+                return respond(start_response, error[0], {"ok": False, "error": error[1]})
+            agent_id = payload.get("agent_id")
+            try:
+                agent = next((row for row in agent_registry.list_agents() if row.get("id") == agent_id), None)
+                if agent is None:
+                    return respond(start_response, "404 Not Found", {"ok": False, "error": "agent_not_found"})
+                if agent.get("state") not in {"configured", "online"}:
+                    return respond(start_response, "409 Conflict", {"ok": False, "error": "agent_not_ready"})
+                task = store.assign_agent(task_id, agent_id)
+            except ValueError as exc:
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
+            except RuntimeError:
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "workspace_store_unavailable"})
+            if task is None:
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            return respond(start_response, "200 OK", {"ok": True, "task": task})
 
         match = re.fullmatch(r"/tasks/([^/]+)(?:/status)?", path)
         if match:
@@ -81,15 +156,9 @@ def create_app(store: TaskStore, api_token: str) -> Callable:
                 return respond(start_response, "200 OK", {"ok": True, "task": task})
 
             if method == "PATCH" and path.endswith("/status"):
-                try:
-                    length = int(environ.get("CONTENT_LENGTH") or "0")
-                    if length < 0 or length > MAX_BODY_BYTES:
-                        return respond(start_response, "413 Payload Too Large", {"ok": False, "error": "body_too_large"})
-                    payload = json.loads(environ["wsgi.input"].read(length).decode("utf-8"))
-                except (ValueError, KeyError, UnicodeDecodeError, json.JSONDecodeError):
-                    return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_json"})
-                if not isinstance(payload, dict):
-                    return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_payload"})
+                payload, error = read_payload(environ)
+                if error:
+                    return respond(start_response, error[0], {"ok": False, "error": error[1]})
                 try:
                     task = store.update_status(task_id, payload.get("status"))
                 except ValueError as exc:
