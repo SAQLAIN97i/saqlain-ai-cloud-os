@@ -67,7 +67,16 @@ if os.environ.get("MAUSBOT_CODESPACES_FRESH_ENV") == "1":
         "MAUSBOT_HERMES_PROVIDER": "custom",
         "MAUSBOT_HERMES_BASE_URL": "http://llama:8080/v1",
         "MAUSBOT_HERMES_API_KEY": "EMPTY",
+        "MAUSBOT_HERMES_TIMEOUT_SECONDS": "3600",
         "MAUSBOT_OPENCLAW_ENABLED": "1",
+        "MAUSBOT_OPENCLAW_TIMEOUT_SECONDS": "3600",
+        "MAUSBOT_OPENCODE_ENABLED": "1",
+        "MAUSBOT_OPENCODE_BASE_URL": "http://127.0.0.1:4096",
+        "MAUSBOT_OPENCODE_WORKSPACE_DIR": "/workspaces/default",
+        "MAUSBOT_OPENCODE_AGENT": "build",
+        "MAUSBOT_OPENCODE_MODEL_JSON": '{"providerID":"llamacpp","modelID":"Qwen/Qwen3-4B-GGUF:Q4_K_M"}',
+        "MAUSBOT_OPENCODE_LOCAL_PROVIDER_IDS": "ollama,lmstudio,vllm,llamacpp",
+        "MAUSBOT_OPENCODE_TIMEOUT_SECONDS": "3600",
         "MAUSBOT_OPENCLAW_BASE_URL": "http://127.0.0.1:18789/v1",
         "MAUSBOT_OPENCLAW_AGENT_ID": "main",
         "MAUSBOT_OPENCLAW_MODEL": "openclaw/default",
@@ -79,6 +88,10 @@ if os.environ.get("MAUSBOT_CODESPACES_FRESH_ENV") == "1":
 openclaw_token = values.get("MAUSBOT_OPENCLAW_API_TOKEN", "")
 if not openclaw_token or openclaw_token.startswith("replace_with_"):
     set_value("MAUSBOT_OPENCLAW_API_TOKEN", secrets.token_urlsafe(32))
+
+opencode_password = values.get("MAUSBOT_OPENCODE_PASSWORD", "")
+if not opencode_password or opencode_password.startswith("replace_with_"):
+    set_value("MAUSBOT_OPENCODE_PASSWORD", secrets.token_urlsafe(32))
 
 path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 path.chmod(0o600)
