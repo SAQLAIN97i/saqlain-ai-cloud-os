@@ -1,0 +1,113 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from src.agents.registry import AgentRegistry
+from src.approvals.store import ApprovalStore
+from src.jobs.sqlite_queue import SQLiteJobQueue
+from src.mausbot.control import MausBotCoordinator, MausBotRegistry
+from src.tasks.store import TaskStore
+from src.telegram.mausbot_handler import MausBotTelegramHandler
+
+
+class FakeModel:
+    def complete(self, messages, **kwargs):
+        return {"text": "Local model reply", "model": "fake-local"}
+
+
+class MausBotTelegramHandlerTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        root = Path(self.temp.name)
+        self.registry = MausBotRegistry(root / "mausbot.json")
+        self.tasks = TaskStore(root / "tasks.json")
+        self.agents = AgentRegistry(root / "agents.json")
+        self.queue = SQLiteJobQueue(root / "jobs.sqlite3")
+        self.approvals = ApprovalStore(root / "approvals.json")
+        self.coordinator = MausBotCoordinator(
+            self.registry, model_adapters={"qwen-local": FakeModel()},
+        )
+        self.registry.register_agent(
+            "hermes", "Hermes Agent", "hermes", "cli_adapter",
+            ["general", "coding", "tools"], owner_id="user:alice",
+            state="configured", requires_approval=True,
+        )
+        self.registry.register_agent(
+            "aider", "Aider", "aider", "cli_adapter",
+            ["coding", "code_review"], owner_id="user:alice",
+            state="configured", requires_approval=True,
+        )
+        self.registry.register_model(
+            "qwen-local", "vllm", "Qwen/Qwen3-8B", ["general"],
+            owner_id="user:alice", endpoint="http://127.0.0.1:8000/v1",
+        )
+        self.agents.register("hermes", "Hermes", "Agent", "hermes-cli", owner_id="user:alice")
+        self.agents.update_state("hermes", "configured", owner_id="user:alice")
+        self.agents.register("aider", "Aider", "Coding agent", "aider-cli", owner_id="user:alice")
+        self.agents.update_state("aider", "configured", owner_id="user:alice")
+        self.handler = MausBotTelegramHandler(
+            self.coordinator, self.registry, self.tasks, self.agents,
+            self.queue, self.approvals, {12345: "user:alice"},
+        )
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def update(self, text, user_id=12345):
+        return {"message": {
+            "from": {"id": user_id}, "chat": {"id": 999},
+            "text": text,
+        }}
+
+    def test_help_and_allowlist(self):
+        reply = self.handler.handle_update(self.update("/help"))
+        self.assertEqual(reply["chat_id"], 999)
+        self.assertIn("/approve", reply["text"])
+        self.assertIsNone(self.handler.handle_update(self.update("/help", user_id=555)))
+
+    def test_local_chat_uses_registered_model(self):
+        reply = self.handler.handle_update(self.update("/chat Hello"))
+        self.assertEqual(reply["text"], "Local model reply")
+
+    def test_task_requires_approval_then_enqueues(self):
+        created = self.handler.handle_update(self.update("/task Research this project"))
+        self.assertIn("Task created:", created["text"])
+        task_id = created["text"].split("Task created: ", 1)[1].splitlines()[0]
+        approval_id = created["text"].split("Approval required: ", 1)[1].splitlines()[0]
+        pending = self.approvals.get(approval_id, owner_id="user:alice")
+        self.assertEqual(pending["status"], "pending")
+        self.assertEqual(pending["summary"], f"Execute task {task_id} with agent hermes")
+
+        approved = self.handler.handle_update(self.update(f"/approve {approval_id}"))
+        self.assertIn("Approved:", approved["text"])
+        queued = self.handler.handle_update(self.update(f"/enqueue {task_id} {approval_id}"))
+        self.assertIn("Queued task", queued["text"])
+        jobs = self.queue.list_jobs(owner_id="user:alice")
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0]["payload"]["approval_id"], approval_id)
+
+        duplicate = self.handler.handle_update(self.update(f"/enqueue {task_id} {approval_id}"))
+        self.assertIn("already queued or running", duplicate["text"])
+
+    def test_code_dispatch_selects_aider_and_requires_approval(self):
+        reply = self.handler.handle_update(self.update("/code Refactor this module"))
+        self.assertIn("Agent: aider", reply["text"])
+        self.assertIn("Approval required:", reply["text"])
+
+    def test_approval_cannot_be_used_for_another_task(self):
+        created = self.handler.handle_update(self.update("/task Research this project"))
+        task_id = created["text"].split("Task created: ", 1)[1].splitlines()[0]
+        approval_id = created["text"].split("Approval required: ", 1)[1].splitlines()[0]
+        self.handler.handle_update(self.update(f"/approve {approval_id}"))
+        reply = self.handler.handle_update(self.update(f"/enqueue other-task {approval_id}"))
+        self.assertIn("Approval does not match", reply["text"])
+
+    def test_owner_scoped_status(self):
+        created = self.handler.handle_update(self.update("/task Research this project"))
+        task_id = created["text"].split("Task created: ", 1)[1].splitlines()[0]
+        self.assertIn(task_id, self.handler.handle_update(self.update(f"/status {task_id}"))["text"])
+        self.assertIsNone(self.handler.handle_update(self.update(f"/status {task_id}", user_id=555)))
+
+
+if __name__ == "__main__":
+    unittest.main()
