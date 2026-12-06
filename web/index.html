@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10131d">
+  <title>Saqlain AI Cloud OS</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" aria-label="Saqlain AI Cloud OS home">
+        <span class="brand-mark">S</span><span><strong>SAQLAIN</strong><small>AI CLOUD OS</small></span>
+      </a>
+      <div class="workspace-label">WORKSPACE</div>
+      <nav class="nav">
+        <a class="nav-item active" href="#overview"><span>◫</span> Overview</a>
+        <a class="nav-item" href="#tasks"><span>☷</span> Tasks <b id="nav-task-count">0</b></a>
+        <a class="nav-item" href="#agents"><span>◇</span> Agents</a>
+        <a class="nav-item" href="#activity"><span>◷</span> Activity</a>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="connection"><i></i><span><b>Demo workspace</b><small>Local browser storage</small></span></div>
+        <p>Cloud execution is not connected.</p>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="mobile-menu" id="menu-toggle" aria-label="Toggle navigation">☰</button>
+        <div class="breadcrumb">Workspace <span>/</span> Overview</div>
+        <div class="top-actions"><span class="mode-pill">DEMO MODE</span><div class="avatar">S</div></div>
+      </header>
+      <section class="content" id="overview">
+        <div class="welcome-row">
+          <div><p class="eyebrow">PERSONAL AI WORKSPACE</p><h1>Command center</h1><p class="subheading">Plan work, organize tasks and prepare your AI agents.</p></div>
+          <button class="primary-btn" id="new-task-top">＋ New task</button>
+        </div>
+        <div class="notice"><span>ⓘ</span><div><b>Running in demo mode</b><p>Your tasks are saved in this browser. Connect a secure backend later to enable shared cloud storage and agent execution.</p></div></div>
+        <div class="stats-grid">
+          <article class="stat-card"><div class="stat-head">TOTAL TASKS <span>▤</span></div><strong id="total-count">0</strong><small>All workspace tasks</small></article>
+          <article class="stat-card"><div class="stat-head">IN PROGRESS <span>◌</span></div><strong id="running-count">0</strong><small>Currently active</small></article>
+          <article class="stat-card"><div class="stat-head">COMPLETED <span>✓</span></div><strong id="completed-count">0</strong><small>Finished tasks</small></article>
+          <article class="stat-card"><div class="stat-head">AVAILABLE AGENTS <span>◇</span></div><strong>0 <em>/ 4</em></strong><small>Integrations not connected</small></article>
+        </div>
+        <section class="section" id="tasks">
+          <div class="section-heading"><div><h2>Tasks</h2><p>Keep track of the work you want your AI workspace to handle.</p></div><button class="secondary-btn" id="new-task">＋ Create task</button></div>
+          <div class="task-toolbar"><div class="tabs" role="group" aria-label="Filter tasks"><button class="tab active" data-filter="all">All</button><button class="tab" data-filter="queued">Queued</button><button class="tab" data-filter="running">In progress</button><button class="tab" data-filter="completed">Completed</button></div><span id="task-summary">0 tasks</span></div>
+          <div class="task-list" id="task-list"><div class="empty-state"><span>☷</span><b>No tasks yet</b><p>Create your first task to start organizing your workspace.</p><button class="primary-btn" id="empty-create">Create your first task</button></div></div>
+        </section>
+        <section class="section" id="agents">
+          <div class="section-heading"><div><h2>Agent workspace</h2><p>Specialist integrations planned for the next milestones.</p></div><span class="muted-label">NOT CONNECTED</span></div>
+          <div class="agent-grid">
+            <article class="agent-card"><div class="agent-icon purple">✧</div><div><b>Hermes</b><small>Primary orchestrator</small></div><span class="status-dot"></span><p>Coordinate requests and delegate work across specialist agents.</p><small class="agent-state">Planned integration</small></article>
+            <article class="agent-card"><div class="agent-icon blue">⌘</div><div><b>Coding agent</b><small>Software development</small></div><span class="status-dot"></span><p>Inspect repositories, write code and help validate changes.</p><small class="agent-state">Planned integration</small></article>
+            <article class="agent-card"><div class="agent-icon green">◎</div><div><b>Research agent</b><small>Web research</small></div><span class="status-dot"></span><p>Gather sources, compare information and prepare research notes.</p><small class="agent-state">Planned integration</small></article>
+            <article class="agent-card"><div class="agent-icon orange">▶</div><div><b>Video agent</b><small>Video production</small></div><span class="status-dot"></span><p>Prepare scripts and future rendering workflows.</p><small class="agent-state">Planned integration</small></article>
+          </div>
+        </section>
+        <section class="section" id="activity">
+          <div class="section-heading"><div><h2>Recent activity</h2><p>Latest changes in this browser workspace.</p></div></div>
+          <div class="activity-list" id="activity-list"><p class="activity-empty">No activity yet. Creating or updating tasks will appear here.</p></div>
+        </section>
+        <footer>Saqlain AI Cloud OS <span>·</span> Early workspace preview</footer>
+      </section>
+    </main>
+  </div>
+  <dialog id="task-dialog">
+    <form method="dialog" id="task-form">
+      <div class="dialog-head"><div><p class="eyebrow">WORKSPACE TASK</p><h2>Create a task</h2></div><button class="icon-btn" value="cancel" aria-label="Close">×</button></div>
+      <label for="task-title">Task title</label><input id="task-title" name="title" maxlength="160" placeholder="e.g. Research AI agent frameworks" required>
+      <label for="task-description">Description <span>Optional</span></label><textarea id="task-description" name="description" maxlength="4000" rows="4" placeholder="Add details or expected outcome..."></textarea>
+      <div class="dialog-actions"><button class="secondary-btn" value="cancel">Cancel</button><button class="primary-btn" id="save-task" value="default">Create task</button></div>
+    </form>
+  </dialog>
+  <script src="./app.js" defer></script>
+</body>
+</html>
