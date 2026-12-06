@@ -18,7 +18,7 @@ Provide one owner-scoped interface for understanding images, audio and uploaded 
   - **Hindi natural speech generation:** MOSS-TTS-v1.5 explicitly lists Hindi among 31 languages and the project states Apache-2.0 for its model family. Evaluate pronunciation, prosody, voice consistency and long-form stability with native-speaker listening tests. The MOSS-TTS project documents an OpenAI-compatible `/v1/audio/speech` endpoint on supported SGLang serving paths; the existing Voicebox-style TTS client can be adapted only after verifying the selected server's exact request/response compatibility.
   - **Additional small omni candidate:** MiniCPM-o 2.6 is documented as an 8B end-to-end image/video/audio model, but upstream documentation lists approximately 8 GB RAM for its CPU GGUF and substantially more GPU memory for other variants. Keep it as a comparison candidate, not a claim that a newer 4.5 release is verified.
   - Verify the exact model-card license, tokenizer/processor terms, datasets, code dependencies and serving support before pinning weights. Open-weight is not automatically equivalent to fully open-source.
-- Official references: [Qwen3-Omni](https://github.com/QwenLM/Qwen3-Omni), [Molmo2](https://github.com/allenai/molmo2), [Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR), [MOSS-TTS](https://github.com/OpenMOSS/MOSS-TTS), and [MiniCPM-o](https://github.com/wittech/MiniCPM-o).
+- Official references: [Qwen3-Omni](https://github.com/QwenLM/Qwen3-Omni), [Qwen3-VL](https://github.com/QwenLM/Qwen3-VL), [Molmo2](https://github.com/allenai/molmo2), [Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR), [MOSS-TTS](https://github.com/OpenMOSS/MOSS-TTS), and [MiniCPM-o](https://github.com/wittech/MiniCPM-o).
 
 ## Compute reality
 
