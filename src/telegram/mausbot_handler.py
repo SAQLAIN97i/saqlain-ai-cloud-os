@@ -271,8 +271,12 @@ class MausBotTelegramHandler:
         if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0 or not isinstance(chat_id, int) or isinstance(chat_id, bool) or chat_id <= 0:
             return None
         owner_id = self.owner_by_telegram_user.get(user_id)
+        if owner_id is None:
+            return None
+        if self._media_message(message) is not None:
+            return self._reply(chat_id, self._analyze_telegram_media(owner_id, message))
         text = message.get("text")
-        if owner_id is None or not isinstance(text, str) or not text.strip():
+        if not isinstance(text, str) or not text.strip():
             return None
 
         raw = text.strip()
