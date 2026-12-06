@@ -23,5 +23,9 @@ COPY --chown=app:app docs ./docs
 
 USER app
 EXPOSE 8080
-ENV PORT=8080
+ENV PORT=8080 \
+    WSGI_APP=src.deployment.workspace_api:application \
+    WEB_CONCURRENCY=1 \
+    WEB_THREADS=4 \
+    WEB_TIMEOUT=120
 CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:$PORT --workers $WEB_CONCURRENCY --threads $WEB_THREADS --timeout $WEB_TIMEOUT $WSGI_APP"]
