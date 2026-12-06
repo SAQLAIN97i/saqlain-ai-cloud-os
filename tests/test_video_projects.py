@@ -100,6 +100,23 @@ class VideoProjectStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.attach_scene_asset("user:alice", project["id"], 1, "../secret")
 
+
+    def test_update_accepts_unchanged_derived_scene_numbers_from_loaded_project(self):
+        project = self.store.create("user:alice", "Round trip", "9:16", self.scenes)
+        loaded_scenes = self.store.get("user:alice", project["id"])["scenes"]
+        updated = self.store.update(
+            "user:alice", project["id"], "Round trip saved", "9:16", loaded_scenes
+        )
+        self.assertEqual(updated["title"], "Round trip saved")
+        self.assertEqual([scene["scene_number"] for scene in updated["scenes"]], [1, 2])
+
+    def test_update_rejects_tampered_derived_scene_number(self):
+        project = self.store.create("user:alice", "Round trip", "9:16", self.scenes)
+        loaded_scenes = self.store.get("user:alice", project["id"])["scenes"]
+        loaded_scenes[0]["scene_number"] = 2
+        with self.assertRaises(ValueError):
+            self.store.update("user:alice", project["id"], "Tampered", "9:16", loaded_scenes)
+
     def test_invalid_store_is_not_overwritten(self):
         self.store.path.write_text("not json", encoding="utf-8")
         with self.assertRaises(RuntimeError):
