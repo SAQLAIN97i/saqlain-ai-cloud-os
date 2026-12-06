@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 
 _ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,95}$")
 _CAPABILITY = re.compile(r"^[a-z][a-z0-9_.:-]{0,63}$")
-_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "llama"}
 _AGENT_STATES = {"planned", "configured", "online", "offline", "error"}
 _DATA_POLICIES = {"local", "remote"}
 _CLASSIFICATIONS = {"public", "internal", "private"}
@@ -61,7 +61,7 @@ def _endpoint(value: str | None, data_policy: str) -> str | None:
     if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
         raise ValueError("endpoint must be an HTTP(S) URL without embedded credentials.")
     if data_policy == "local" and (parsed.scheme != "http" or parsed.hostname not in _LOCAL_HOSTS):
-        raise ValueError("Local endpoints must use HTTP loopback addresses.")
+        raise ValueError("Local endpoints must use HTTP loopback or trusted in-network service addresses.")
     if data_policy == "remote" and parsed.scheme != "https":
         raise ValueError("Remote endpoints must use HTTPS.")
     return value.rstrip("/")
