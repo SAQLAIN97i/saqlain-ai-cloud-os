@@ -60,9 +60,10 @@ class Worker:
         status = mapping.get(job.get("status"))
         if status is None:
             return
-        task = self.tasks.get_task(job.get("task_id", ""))
+        owner_id = job.get("owner_id", "system:legacy")
+        task = self.tasks.get_task(job.get("task_id", ""), owner_id=owner_id)
         if task is not None and task.get("status") != status:
-            self.tasks.update_status(task["id"], status)
+            self.tasks.update_status(task["id"], status, owner_id=owner_id)
 
     def run_once(self) -> dict[str, Any] | None:
         """Claim and process at most one job; return None when queue is empty."""
@@ -75,11 +76,12 @@ class Worker:
             "video-renderer", "storyboard-image-generator"
         }
         if self.tasks is not None and not is_builtin_media_job:
-            task = self.tasks.get_task(job["task_id"])
+            owner_id = job.get("owner_id", "system:legacy")
+            task = self.tasks.get_task(job["task_id"], owner_id=owner_id)
             if task is None:
                 finished = self.queue.finish(job["id"], self.worker_id, False, "task_not_found")
                 return {"job": finished or self.queue.get(job["id"]), "result": None}
-            self.tasks.update_status(task["id"], "running")
+            self.tasks.update_status(task["id"], "running", owner_id=owner_id)
 
         agent = next(
             (row for row in self.agents.list_agents(owner_id=job.get("owner_id", "system:legacy"))
