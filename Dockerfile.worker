@@ -27,11 +27,13 @@ RUN apt-get update \
        fonts-liberation fonts-noto-color-emoji \
     && npm install --global npm@12.2.3 \
     && npm install --global openclaw@2026.12.3 --allow-scripts=openclaw \
+    && npm install --global @opencode/cli@2.4.5 --allow-scripts=@opencode/cli \
     && openclaw --version \
+    && opencode --version \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 saqlain \
     && useradd --system --uid 10001 --gid saqlain --home-dir /app --no-create-home saqlain \
-    && mkdir -p /app/.hermes /app/.openclaw /var/lib/saqlain-ai-cloud-os /workspaces/default \
+    && mkdir -p /app/.hermes /app/.openclaw /app/.config/opencode /app/.local/share/opencode /var/lib/saqlain-ai-cloud-os /workspaces/default \
     && chown -R saqlain:saqlain /app /var/lib/saqlain-ai-cloud-os /workspaces
 
 WORKDIR /app
