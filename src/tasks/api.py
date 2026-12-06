@@ -16,11 +16,13 @@ from src.video.outputs import RenderOutputStore
 from src.video.projects import VideoProjectStore
 from src.video.assets import MediaAssetStore
 from src.multimodal.voice_library import VoiceLibraryStore
+from src.multimodal.pipeline import PerceptionService
 from src.video.render_queue import enqueue_video_render, RENDER_AGENT_ID
 from .store import TaskStore
 
 MAX_BODY_BYTES = 16_384
 MAX_VOICE_UPLOAD_BODY_BYTES = 7_000_000
+MAX_MEDIA_UPLOAD_BODY_BYTES = 7_000_000
 TASK_ID_RE = re.compile(r"^[0-9a-f-]{36}$")
 APPROVAL_ID_RE = TASK_ID_RE
 
@@ -39,6 +41,7 @@ def create_app(
     video_project_store: VideoProjectStore | None = None,
     media_asset_store: MediaAssetStore | None = None,
     voice_library_store: VoiceLibraryStore | None = None,
+    perception_service: PerceptionService | None = None,
 ) -> Callable:
     """Build a bearer-authenticated WSGI app.
 
@@ -332,6 +335,105 @@ def create_app(
                 deleted = voice_library_store.delete(actor_id, profile_id)
             except (OSError, RuntimeError, ValueError):
                 return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "voice_library_unavailable"})
+            return respond(start_response, "200 OK", {"ok": True, "deleted": deleted})
+
+
+        if method == "GET" and path == "/multimodal/providers":
+            if perception_service is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "perception_unavailable"})
+            providers = perception_service.router.available()
+            return respond(start_response, "200 OK", {
+                "ok": True,
+                "providers": [{**provider, "runtime_status": "configured_not_probed"} for provider in providers],
+            })
+
+        if method == "GET" and path == "/multimodal/assets":
+            if media_asset_store is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "media_assets_unavailable"})
+            try:
+                assets = media_asset_store.list_assets(actor_id)
+            except (OSError, RuntimeError, ValueError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "media_assets_unavailable"})
+            safe_assets = [{
+                "id": row["id"], "filename": row["filename"], "mime_type": row["mime_type"],
+                "size_bytes": row["size_bytes"], "created_at": row["created_at"],
+            } for row in assets]
+            return respond(start_response, "200 OK", {"ok": True, "assets": safe_assets})
+
+        if method == "POST" and path == "/multimodal/assets":
+            if media_asset_store is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "media_assets_unavailable"})
+            payload, error = read_payload(environ, max_bytes=MAX_MEDIA_UPLOAD_BODY_BYTES)
+            if error:
+                return respond(start_response, error[0], {"ok": False, "error": error[1]})
+            if not isinstance(payload.get("mime_type"), str):
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_media_mime_type"})
+            try:
+                asset = media_asset_store.save_base64(
+                    actor_id, payload.get("filename"), payload.get("mime_type"), payload.get("content_base64")
+                )
+            except ValueError as exc:
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
+            except (OSError, RuntimeError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "media_assets_unavailable"})
+            return respond(start_response, "201 Created", {"ok": True, "asset": {
+                "id": asset["id"], "filename": asset["filename"], "mime_type": asset["mime_type"],
+                "size_bytes": asset["size_bytes"], "created_at": asset["created_at"],
+            }})
+
+        if method == "POST" and path == "/multimodal/analyze":
+            if perception_service is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "perception_unavailable"})
+            payload, error = read_payload(environ)
+            if error:
+                return respond(start_response, error[0], {"ok": False, "error": error[1]})
+            kind = payload.get("kind")
+            asset_id = payload.get("asset_id")
+            prompt = payload.get("prompt", "")
+            if not isinstance(asset_id, str) or not isinstance(prompt, str):
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_perception_request"})
+            try:
+                if kind == "image":
+                    result = perception_service.analyze_image(actor_id, asset_id, prompt or "Describe this image.")
+                elif kind == "audio":
+                    transcribe = payload.get("transcribe", True)
+                    if not isinstance(transcribe, bool):
+                        return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_transcribe_flag"})
+                    result = perception_service.analyze_audio(
+                        actor_id, asset_id, prompt or "Transcribe the speech.", transcribe=transcribe
+                    )
+                elif kind == "video":
+                    result = perception_service.analyze_video(actor_id, asset_id, prompt or "Summarize this video.")
+                else:
+                    return respond(start_response, "400 Bad Request", {"ok": False, "error": "unsupported_media_kind"})
+            except LookupError:
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "media_asset_not_found_or_not_owned"})
+            except ValueError as exc:
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
+            except (OSError, RuntimeError, TypeError):
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "perception_provider_unavailable"})
+            return respond(start_response, "200 OK", {"ok": True, "result": {
+                "provider_id": result.provider_id, "model_id": result.model_id,
+                "analysis": result.text, "transcript": result.transcript,
+                "warnings": result.warnings,
+            }})
+
+        multimodal_asset_match = re.fullmatch(r"/multimodal/assets/([0-9a-f-]{36})", path)
+        if method == "DELETE" and multimodal_asset_match:
+            asset_id = multimodal_asset_match.group(1)
+            if media_asset_store is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "media_assets_unavailable"})
+            if voice_library_store is not None:
+                try:
+                    if any(profile.get("reference_asset_id") == asset_id
+                           for profile in voice_library_store.list_profiles(actor_id)):
+                        return respond(start_response, "409 Conflict", {"ok": False, "error": "media_asset_in_use_by_voice_profile"})
+                except (OSError, RuntimeError, ValueError):
+                    return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "voice_library_unavailable"})
+            try:
+                deleted = media_asset_store.delete(actor_id, asset_id)
+            except (OSError, RuntimeError, ValueError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "media_assets_unavailable"})
             return respond(start_response, "200 OK", {"ok": True, "deleted": deleted})
 
         preset_match = re.fullmatch(r"/video/voices/presets/([a-z0-9_]{1,50})", path)
