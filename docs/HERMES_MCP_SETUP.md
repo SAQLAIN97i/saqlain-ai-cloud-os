@@ -8,8 +8,11 @@ This repository contains a small MCP server exposing task metadata, agent regist
 - `create_workspace_task`, `update_workspace_task_status`: manage task metadata only.
 - `list_workspace_agents`: read registered agent metadata and recorded states.
 - `create_approval_request`, `list_pending_approval_requests`: create and inspect pending human-approval records.
+- `save_workspace_memory`, `search_workspace_memory`, `list_workspace_memories`, `delete_workspace_memory`: manage explicit persistent workspace notes scoped to the server-configured actor.
 
-The MCP server reads a server-configured tenant identity from `SAQLAIN_ACTOR_ID` (default: `system:legacy`). Every task, agent, approval and job tool is scoped to that identity; tools never accept a caller-supplied owner ID. Run a separate MCP process and separate environment configuration per tenant. The environment value is trusted deployment configuration, not user authentication. Do not share one process across untrusted users or allow users to alter its environment.\n\nThe MCP server deliberately does not expose an approval-decision tool. A model must not approve its own requested actions. A future authenticated human interface/API will handle decisions. These tools do not run shell commands, start agents, access arbitrary files, browse the web or render video.
+The MCP server reads a server-configured tenant identity from `SAQLAIN_ACTOR_ID` (default: `system:legacy`). Every task, agent, approval and job tool is scoped to that identity; tools never accept a caller-supplied owner ID. Run a separate MCP process and separate environment configuration per tenant. The environment value is trusted deployment configuration, not user authentication. Do not share one process across untrusted users or allow users to alter its environment.
+
+The MCP server deliberately does not expose an approval-decision tool. A model must not approve its own requested actions. A future authenticated human interface/API will handle decisions. These tools do not run shell commands, start agents, access arbitrary files, browse the web or render video.
 
 ## Requirements
 
@@ -24,7 +27,7 @@ The official SDK v2 uses MCPServer and supports stdio and Streamable HTTP transp
 
 From the repository root:
 
-    TASK_STORE_PATH=./data/tasks.json AGENT_REGISTRY_PATH=./data/agents.json APPROVAL_STORE_PATH=./data/approvals.json SAQLAIN_ACTOR_ID=user:saqlain python -m src.tasks.mcp_server
+    TASK_STORE_PATH=./data/tasks.json AGENT_REGISTRY_PATH=./data/agents.json APPROVAL_STORE_PATH=./data/approvals.json MEMORY_STORE_PATH=./data/memory.json SAQLAIN_ACTOR_ID=user:saqlain python -m src.tasks.mcp_server
 
 All three paths are optional; defaults are files under the repository's data directory. The process waits for MCP protocol messages on stdin/stdout. Do not type commands into its terminal after it starts. Logs must go to stderr, not stdout.
 
@@ -43,6 +46,7 @@ Add this under `mcp_servers` in `~/.hermes/config.yaml`. Replace the path with t
           AGENT_REGISTRY_PATH: "/absolute/path/to/saqlain-ai-cloud-os/data/agents.json"
           APPROVAL_STORE_PATH: "/absolute/path/to/saqlain-ai-cloud-os/data/approvals.json"
           SAQLAIN_ACTOR_ID: "user:saqlain"
+          MEMORY_STORE_PATH: "/absolute/path/to/saqlain-ai-cloud-os/data/memory.json"
           PYTHONPATH: "/absolute/path/to/saqlain-ai-cloud-os"
         enabled: true
         timeout: 30
@@ -64,12 +68,12 @@ Hermes `trust: untrusted` is intentional: write-capable MCP calls should require
 
 ## Verify in Hermes
 
-After installing the dependency and restarting Hermes, inspect its MCP tools/status and confirm all nine tools are registered. Test list operations, create a dummy task and approval request, then inspect them. Approval decisions must remain outside model-callable MCP tools; the authenticated REST API remains the human decision surface.
+After installing the dependency and restarting Hermes, inspect its MCP tools/status and confirm all thirteen tools are registered. Test list operations, create a dummy task and approval request, then inspect them. Approval decisions must remain outside model-callable MCP tools; the authenticated REST API remains the human decision surface.
 
 ## Data and runtime caveats
 
 - The MCP server and Hermes must run on the same machine for this stdio example. Each tenant must have a separately configured MCP process and separate storage paths if data-at-rest separation is required.
-- The JSON files must be on persistent storage if records must survive restarts.
+- The JSON files and SQLite database must be on persistent storage if records must survive restarts. Memory notes are explicit workspace records, not automatic conversation memory or semantic/vector retrieval; search currently uses bounded substring matching.
 - Agent states are records, not live health checks. Never label an agent online without an actual successful probe.
 - An approval record is not execution. Approval does not launch the action.
 - This is not a remote MCP endpoint and does not work by itself on Telegram Serverless.
