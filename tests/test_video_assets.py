@@ -9,7 +9,7 @@ from src.video.assets import MediaAssetStore
 
 
 def _save_concurrent_stream(root, filename):
-    raw = b"\\x89PNG\\r\\n\\x1a\\n" + filename.encode("ascii")
+    raw = b"\x89PNG\r\n\x1a\n" + filename.encode("ascii")
     MediaAssetStore(root).save_stream(
         "user:alice", filename + ".png", "image/png", io.BytesIO(raw),
         content_length=len(raw),
@@ -72,7 +72,7 @@ class MediaAssetStoreTests(unittest.TestCase):
             reopened.read_bytes("user:alice", record["id"])
 
     def test_stream_upload_exceeds_legacy_base64_limit_without_buffering_contract(self):
-        raw = b"\\x89PNG\\r\\n\\x1a\\n" + b"x" * 5_000_100
+        raw = b"\x89PNG\r\n\x1a\n" + b"x" * 5_000_100
         record = self.store.save_stream(
             "user:alice", "long-frame.png", "image/png", io.BytesIO(raw),
             content_length=len(raw),
@@ -83,7 +83,7 @@ class MediaAssetStoreTests(unittest.TestCase):
         self.assertEqual(stored, raw)
 
     def test_stream_upload_enforces_optional_limit_and_declared_length(self):
-        raw = b"\\x89PNG\\r\\n\\x1a\\n" + b"x" * 128
+        raw = b"\x89PNG\r\n\x1a\n" + b"x" * 128
         with self.assertRaisesRegex(ValueError, "configured deployment limit"):
             self.store.save_stream(
                 "user:alice", "large.png", "image/png", io.BytesIO(raw),
