@@ -319,28 +319,31 @@ class MediaAssetStore:
             if row is None:
                 return None
             target = None
+            created = False
             try:
                 extension = MEDIA_TYPES[row["mime_type"]]
                 source = self._asset_path(owner, row["id"], extension)
                 target = target_dir / (asset_id + extension)
                 digest = hashlib.sha256()
                 size = 0
-                with source.open("rb") as incoming, target.open("xb") as outgoing:
-                    while True:
-                        chunk = incoming.read(1024 * 1024)
-                        if not chunk:
-                            break
-                        outgoing.write(chunk)
-                        digest.update(chunk)
-                        size += len(chunk)
-                    outgoing.flush()
-                    os.fsync(outgoing.fileno())
+                with source.open("rb") as incoming:
+                    with target.open("xb") as outgoing:
+                        created = True
+                        while True:
+                            chunk = incoming.read(1024 * 1024)
+                            if not chunk:
+                                break
+                            outgoing.write(chunk)
+                            digest.update(chunk)
+                            size += len(chunk)
+                        outgoing.flush()
+                        os.fsync(outgoing.fileno())
                 if size != row.get("size_bytes") or digest.hexdigest() != row.get("sha256"):
                     target.unlink(missing_ok=True)
                     raise RuntimeError("Stored media asset integrity check failed.")
                 return dict(row), target
             except (OSError, KeyError, TypeError, ValueError) as exc:
-                if target is not None:
+                if created and target is not None:
                     target.unlink(missing_ok=True)
                 raise RuntimeError("Stored media asset is unavailable.") from exc
 
