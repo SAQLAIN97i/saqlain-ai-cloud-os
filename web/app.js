@@ -230,12 +230,12 @@ async function loadSavedVoices() {
     target.innerHTML = profiles.length ? profiles.map((voice, index) =>
       '<button class="voice-option" type="button" data-voice-kind="profile" data-voice-index="' + index + '">' +
       '<b>' + escapeHTML(voice.name) + '</b><small>' + escapeHTML([voice.language, voice.voice_type].filter(Boolean).join(" · ") || "Saved profile") + '</small></button>'
-    ).join("") : '<p>No saved profiles found in Voicebox.</p>';
+    ).join("") : '<p>No saved voice profiles found.</p>';
     target.querySelectorAll("[data-voice-index]").forEach(button => button.addEventListener("click", () => showSelectedVoice(profiles[Number(button.dataset.voiceIndex)])));
     status.textContent = profiles.length + " saved profile(s) loaded.";
   } catch {
-    target.innerHTML = "<p>Could not load profiles. Check the Voicebox connection.</p>";
-    status.textContent = "Voicebox unavailable or not configured.";
+    target.innerHTML = "<p>Could not load profiles. Check the workspace voice-library configuration.</p>";
+    status.textContent = "Voice library unavailable or not configured.";
   }
 }
 
@@ -288,6 +288,7 @@ async function createMossVoiceProfile() {
     document.querySelector("#voice-reference-transcript").value = "";
     status.textContent = "Saved private MOSS voice profile: " + response.profile.name;
     await loadSavedVoices();
+    showSelectedVoice(response.profile);
   } catch (error) {
     status.textContent = "Could not create voice profile: " + error.message;
   } finally {
