@@ -396,6 +396,7 @@ def create_app(
             prompt = payload.get("prompt", "")
             if not isinstance(asset_id, str) or not isinstance(prompt, str):
                 return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_perception_request"})
+            prompt = prompt.strip()
             try:
                 if kind == "image":
                     result = perception_service.analyze_image(actor_id, asset_id, prompt or "Describe this image.")
