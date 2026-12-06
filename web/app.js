@@ -67,6 +67,7 @@ function render() {
   }
   const feed = activity();
   document.querySelector("#activity-list").innerHTML = feed.length ? feed.map(a => '<div class="activity-item"><span>•</span><span>' + escapeHTML(a.message) + '</span><time>' + formatDate(a.at) + '</time></div>').join("") : '<p class="activity-empty">No activity yet. Creating or updating tasks will appear here.</p>';
+  document.querySelectorAll("#task-form input, #task-form textarea, #task-form button.primary-btn, #task-list select[data-task-id]").forEach(node => { node.disabled = !taskApiReady; });
 }
 function openDialog() {
   const dialog = document.querySelector("#task-dialog");
