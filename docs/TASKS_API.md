@@ -69,6 +69,10 @@ opt-in local provider router):
   `SAQLAIN_VISION_ENABLED`, `SAQLAIN_ASR_ENABLED` or
   `SAQLAIN_OMNI_ENABLED` setting and deploy the matching loopback model server.
   Without a compatible provider, the endpoint returns `503 local_model_unavailable`.
-- Video analysis currently sends native video to a compatible Omni model unless
-  a trusted VideoExtractor is injected. Model request-size/context limits still
-  apply; large/long video file-based sampling is a future integration.
+- Video analysis sends native video to a compatible Omni model by default. To
+  enable bounded-memory frame/audio sampling for large files, set
+  `SAQLAIN_VIDEO_EXTRACTOR_ENABLED=1` and install trusted FFmpeg/FFprobe on the
+  host. The sampler extracts up to 12 evenly spaced frames and the first 30
+  seconds of audio by default; warnings disclose partial audio coverage. The
+  original video is copied to private temporary storage in chunks and is not
+  loaded into RAM. Model request-size/context limits still apply.
