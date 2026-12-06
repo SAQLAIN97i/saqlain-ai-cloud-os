@@ -67,6 +67,7 @@ class SQLiteJobQueue:
             """)
             db.execute("CREATE INDEX IF NOT EXISTS jobs_claim_idx ON jobs(status, created_at)")
             db.execute("CREATE INDEX IF NOT EXISTS jobs_task_idx ON jobs(task_id)")
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS jobs_one_active_per_task ON jobs(task_id) WHERE status IN ('queued','running')")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=self.busy_timeout_ms / 1000)
@@ -95,12 +96,19 @@ class SQLiteJobQueue:
         now = _stamp(_now())
         job_id = str(uuid.uuid4())
         with self._connect() as db:
-            db.execute("""INSERT INTO jobs
-                (id,task_id,agent_id,payload_json,status,attempts,max_attempts,
-                 lease_owner,lease_expires_at,last_error,created_at,updated_at)
-                VALUES (?,?,?,?, 'queued',0,?,NULL,NULL,NULL,?,?)""",
-                (job_id, task_id.strip(), agent_id.strip(), payload_json, max_attempts, now, now))
-            row = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+            try:
+                db.execute("""INSERT INTO jobs
+                    (id,task_id,agent_id,payload_json,status,attempts,max_attempts,
+                     lease_owner,lease_expires_at,last_error,created_at,updated_at)
+                    VALUES (?,?,?,?, 'queued',0,?,NULL,NULL,NULL,?,?)""",
+                    (job_id, task_id.strip(), agent_id.strip(), payload_json, max_attempts, now, now))
+                row = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+            except sqlite3.IntegrityError:
+                row = db.execute("""SELECT * FROM jobs WHERE task_id=?
+                    AND status IN ('queued','running') ORDER BY created_at LIMIT 1""",
+                    (task_id.strip(),)).fetchone()
+                if row is None:
+                    raise
         return _record(row)
 
     def get(self, job_id: str) -> dict[str, Any] | None:
