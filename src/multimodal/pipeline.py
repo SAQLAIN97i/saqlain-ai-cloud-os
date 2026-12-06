@@ -4,6 +4,8 @@ Video decoding is injected as a trusted host adapter. This module never invokes
 shell commands, downloads URLs, or writes uploaded media to caller-selected paths.
 """
 from dataclasses import dataclass
+import tempfile
+from pathlib import Path
 from typing import Protocol
 from src.multimodal.models import Capability, MediaPart, PerceptionRequest, PerceptionResult
 from src.multimodal.router import ProviderRouter
@@ -26,6 +28,7 @@ class ExtractedVideo:
     frames: tuple[ExtractedFrame, ...]
     audio: bytes | None = None
     audio_mime_type: str = "audio/wav"
+    warnings: tuple[str, ...] = ()
 
 class VideoExtractor(Protocol):
     def extract(self, video_bytes: bytes, *, max_frames: int) -> ExtractedVideo:
@@ -50,7 +53,13 @@ class PerceptionService:
             raise ValueError("The selected asset is not an image.")
         request = PerceptionRequest(owner_id, prompt, frozenset({Capability.VISION}),
                                     (MediaPart(record["mime_type"], raw, label=record["filename"]),), "image")
-        return self.router.analyze(request, allow_remote=allow_remote)
+        result = self.router.analyze(request, allow_remote=allow_remote)
+        if extracted.warnings:
+            return PerceptionResult(
+                result.provider_id, result.model_id, result.text, result.transcript,
+                result.structured, result.warnings + extracted.warnings,
+            )
+        return result
 
     def analyze_audio(self, owner_id: str, asset_id: str, prompt: str, *, transcribe: bool = True, allow_remote: bool = False) -> PerceptionResult:
         record, raw = self._asset(owner_id, asset_id)
@@ -62,10 +71,10 @@ class PerceptionService:
         return self.router.analyze(request, allow_remote=allow_remote)
 
     def analyze_video(self, owner_id: str, asset_id: str, prompt: str, *, allow_remote: bool = False) -> PerceptionResult:
-        record, raw = self._asset(owner_id, asset_id)
-        if not record["mime_type"].startswith("video/"):
-            raise ValueError("The selected asset is not a video.")
         if self.video_extractor is None:
+            record, raw = self._asset(owner_id, asset_id)
+            if not record["mime_type"].startswith("video/"):
+                raise ValueError("The selected asset is not a video.")
             # Native video-capable omni models can consume the original private
             # video bytes directly; this path does not require FFmpeg extraction.
             request = PerceptionRequest(
@@ -76,9 +85,28 @@ class PerceptionService:
                 {"native_video_input": True},
             )
             return self.router.analyze(request, allow_remote=allow_remote)
-        extracted = self.video_extractor.extract(raw, max_frames=MAX_VIDEO_FRAMES)
+
+        if callable(getattr(self.video_extractor, "extract_file", None)):
+            with tempfile.TemporaryDirectory(prefix="saqlain-video-source-") as directory:
+                materialized = self.assets.materialize_to_directory(owner_id, asset_id, directory)
+                if materialized is None:
+                    raise LookupError("Media asset not found.")
+                record, source_path = materialized
+                if not record["mime_type"].startswith("video/"):
+                    raise ValueError("The selected asset is not a video.")
+                extracted = self.video_extractor.extract_file(source_path, max_frames=MAX_VIDEO_FRAMES)
+        else:
+            record, raw = self._asset(owner_id, asset_id)
+            if not record["mime_type"].startswith("video/"):
+                raise ValueError("The selected asset is not a video.")
+            extracted = self.video_extractor.extract(raw, max_frames=MAX_VIDEO_FRAMES)
+
         if not isinstance(extracted, ExtractedVideo):
             raise TypeError("Video extractor must return ExtractedVideo.")
+        if not isinstance(extracted.warnings, tuple) or any(
+            not isinstance(item, str) or len(item) > 500 for item in extracted.warnings
+        ):
+            raise ValueError("Video extractor warnings are invalid.")
         if (isinstance(extracted.duration_seconds, bool) or not isinstance(extracted.duration_seconds, (int, float))
                 or not 0 < extracted.duration_seconds <= MAX_VIDEO_DURATION_SECONDS):
             raise ValueError("Video duration is outside the supported analysis range.")
