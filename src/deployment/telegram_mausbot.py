@@ -69,7 +69,7 @@ def build_handler(config: TelegramConfig) -> MausBotTelegramHandler:
     approvals = ApprovalStore(_path("APPROVAL_STORE_PATH", "approvals.json", root))
     plan_store = SQLitePlanStore(_path("MAUSBOT_PLAN_STORE_PATH", "mausbot-plans.sqlite3", root))
     coordinator = MausBotCoordinator(registry, plan_store=plan_store)
-    media_assets = MediaAssetStore(_path("MEDIA_ASSET_ROOT", "media", root))
+    media_assets = MediaAssetStore(_path("MEDIA_ASSETS_ROOT", "media-assets", root))
     perception = PerceptionService(media_assets, build_local_provider_router(), build_local_video_extractor())
     max_media_bytes = int(os.environ.get("TELEGRAM_MEDIA_MAX_BYTES", "20000000"))
     background_value = os.environ.get("TELEGRAM_MEDIA_BACKGROUND", "1").strip().lower()
