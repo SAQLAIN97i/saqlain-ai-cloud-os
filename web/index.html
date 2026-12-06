@@ -37,6 +37,18 @@
           <button class="primary-btn" id="new-task-top">＋ New task</button>
         </div>
         <div class="notice"><span>ⓘ</span><div><b>Running in demo mode</b><p>Your tasks are saved in this browser. Connect a secure backend later to enable shared cloud storage and agent execution.</p></div></div>
+        <section class="monitor-panel" aria-live="polite">
+          <div class="monitor-heading"><div><b>Cloud runtime monitor</b><small id="monitor-updated">Waiting for backend connection</small></div><span id="runtime-status" class="runtime-badge offline">NOT CONNECTED</span></div>
+          <div class="monitor-grid">
+            <div><small>WORKER</small><strong id="worker-state">Unavailable</strong></div>
+            <div><small>QUEUED</small><strong id="queue-queued">—</strong></div>
+            <div><small>RUNNING</small><strong id="queue-running">—</strong></div>
+            <div><small>FAILED</small><strong id="queue-failed">—</strong></div>
+            <div><small>COMPLETED</small><strong id="queue-completed">—</strong></div>
+          </div>
+          <p id="monitor-message">Monitoring is available after a secure backend connects this dashboard to the authenticated API.</p>
+          <div id="recent-jobs" class="recent-jobs"><span>Recent jobs will appear here when connected.</span></div>
+        </section>
         <div class="stats-grid">
           <article class="stat-card"><div class="stat-head">TOTAL TASKS <span>▤</span></div><strong id="total-count">0</strong><small>All workspace tasks</small></article>
           <article class="stat-card"><div class="stat-head">IN PROGRESS <span>◌</span></div><strong id="running-count">0</strong><small>Currently active</small></article>
