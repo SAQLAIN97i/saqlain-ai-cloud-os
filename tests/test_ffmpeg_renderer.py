@@ -76,7 +76,7 @@ class FFmpegRendererTests(unittest.TestCase):
             wav.setnchannels(1)
             wav.setsampwidth(2)
             wav.setframerate(8000)
-            wav.writeframes(b"\\0\\0" * 4000)
+            wav.writeframes(bytes(8000))
 
         class FakeSpeech:
             def synthesize(self, text):
@@ -87,10 +87,10 @@ class FFmpegRendererTests(unittest.TestCase):
             args_file = root / "args.txt"
             fake = root / "fake-ffmpeg"
             fake.write_text(
-                "#!/usr/bin/env python3\\n"
-                "import pathlib, sys\\n"
-                f"pathlib.Path({str(args_file)!r}).write_text(' '.join(sys.argv[1:]))\\n"
-                "pathlib.Path(sys.argv[-1]).write_bytes(bytes([0,0,0,24]) + b'ftypisom' + b'fake')\\n",
+                "#!/usr/bin/env python3\n"
+                "import pathlib, sys\n"
+                f"pathlib.Path({str(args_file)!r}).write_text(' '.join(sys.argv[1:]))\n"
+                "pathlib.Path(sys.argv[-1]).write_bytes(bytes([0,0,0,24]) + b'ftypisom' + b'fake')\n",
                 encoding="utf-8",
             )
             fake.chmod(0o755)
@@ -116,7 +116,7 @@ class FFmpegRendererTests(unittest.TestCase):
     def test_narration_requires_voicebox_and_respects_duration_budget(self):
         with tempfile.TemporaryDirectory() as directory:
             fake = Path(directory) / "fake-ffmpeg"
-            fake.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+            fake.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             fake.chmod(0o755)
             with self.assertRaisesRegex(RuntimeError, "requires an injected Voicebox"):
                 FFmpegRenderer(str(fake)).render(
