@@ -56,9 +56,7 @@ class PerceptionService:
         record, raw = self._asset(owner_id, asset_id)
         if not record["mime_type"].startswith("audio/"):
             raise ValueError("The selected asset is not audio.")
-        required = {Capability.AUDIO_UNDERSTANDING}
-        if transcribe:
-            required.add(Capability.SPEECH_TO_TEXT)
+        required = {Capability.SPEECH_TO_TEXT} if transcribe else {Capability.AUDIO_UNDERSTANDING}
         request = PerceptionRequest(owner_id, prompt, frozenset(required),
                                     (MediaPart(record["mime_type"], raw, label=record["filename"]),), "audio")
         return self.router.analyze(request, allow_remote=allow_remote)
