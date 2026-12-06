@@ -82,7 +82,7 @@ class TaskApiTests(unittest.TestCase):
             "b" * 40: Actor("user:bob"),
         })
         app = create_app(self.store, "unused-legacy-token", self.approvals, self.agents,
-                         token_authenticator=authenticator)
+                         job_queue=self.queue, token_authenticator=authenticator)
         self.queue.enqueue("task-alice", "research", {}, owner_id="user:alice")
         self.queue.enqueue("task-bob", "coding", {}, owner_id="user:bob")
 
