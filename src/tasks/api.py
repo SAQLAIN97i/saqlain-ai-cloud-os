@@ -789,6 +789,23 @@ def create_app(
             payload, error = read_payload(environ)
             if error:
                 return respond(start_response, error[0], {"ok": False, "error": error[1]})
+            pending = approval_store.get(approval_id, owner_id=actor_id)
+            mausbot_task = None
+            if (isinstance(pending, dict) and pending.get("action") == "execute_task"
+                    and isinstance(pending.get("metadata"), dict)
+                    and "mausbot_plan_id" in pending["metadata"]):
+                metadata = pending["metadata"]
+                task_id, agent_id, plan_id = (
+                    metadata.get("task_id"), metadata.get("agent_id"), metadata.get("mausbot_plan_id")
+                )
+                if (not isinstance(task_id, str) or not TASK_ID_RE.fullmatch(task_id)
+                        or not isinstance(agent_id, str) or not agent_id.strip()
+                        or not isinstance(plan_id, str) or not TASK_ID_RE.fullmatch(plan_id)):
+                    return respond(start_response, "409 Conflict", {"ok": False, "error": "mausbot_plan_approval_mismatch"})
+                mausbot_task = store.get_task(task_id, owner_id=actor_id)
+                if (mausbot_task is None or mausbot_task.get("assigned_agent_id") != agent_id
+                        or mausbot_task.get("status") not in {"pending", "waiting_approval"}):
+                    return respond(start_response, "409 Conflict", {"ok": False, "error": "mausbot_task_approval_mismatch"})
             try:
                 record = approval_store.decide(approval_id, payload.get("decision"), actor_id, owner_id=actor_id)
             except ValueError as exc:
@@ -797,6 +814,11 @@ def create_app(
                 return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "approval_store_unavailable"})
             if record is None:
                 return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            if mausbot_task is not None:
+                next_status = "queued" if record.get("status") == "approved" else "cancelled"
+                updated_task = store.update_status(mausbot_task["id"], next_status, owner_id=actor_id)
+                if updated_task is None:
+                    return respond(start_response, "409 Conflict", {"ok": False, "error": "mausbot_task_status_update_failed"})
             return respond(start_response, "200 OK", {"ok": True, "approval": record})
 
         assignment_match = re.fullmatch(r"/tasks/([^/]+)/assignment", path)
