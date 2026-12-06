@@ -1,0 +1,85 @@
+"""Constrained queue worker with explicitly injected specialist adapters.
+
+This worker never executes shell commands, imports adapters dynamically, or
+creates network/browser/model clients. The host must inject trusted adapters.
+"""
+from __future__ import annotations
+
+from typing import Any, Callable, Protocol
+
+from src.agents.registry import AgentRegistry
+from src.jobs.sqlite_queue import SQLiteJobQueue
+
+
+class JobAdapter(Protocol):
+    def execute(
+        self, payload: dict[str, Any], heartbeat: Callable[[], bool]
+    ) -> dict[str, Any]:
+        """Execute one job and return JSON-compatible result metadata."""
+        ...
+
+
+class Worker:
+    def __init__(
+        self,
+        queue: SQLiteJobQueue,
+        agents: AgentRegistry,
+        adapters: dict[str, JobAdapter],
+        worker_id: str,
+        lease_seconds: int = 60,
+    ):
+        if not isinstance(worker_id, str) or not worker_id.strip():
+            raise ValueError("worker_id is required.")
+        if not isinstance(adapters, dict):
+            raise ValueError("adapters must be a dictionary.")
+        self.queue = queue
+        self.agents = agents
+        self.adapters = adapters
+        self.worker_id = worker_id.strip()
+        self.lease_seconds = lease_seconds
+
+    def run_once(self) -> dict[str, Any] | None:
+        """Claim and process at most one job; return None when queue is empty."""
+        job = self.queue.claim_next(self.worker_id, self.lease_seconds)
+        if job is None:
+            return None
+
+        agent = next(
+            (row for row in self.agents.list_agents()
+             if row.get("id") == job.get("agent_id")),
+            None,
+        )
+        adapter = self.adapters.get(job.get("agent_id"))
+        if agent is None or agent.get("state") not in {"configured", "online"}:
+            finished = self.queue.finish(
+                job["id"], self.worker_id, False, "agent_not_ready"
+            )
+            return {"job": finished, "result": None}
+        if adapter is None:
+            finished = self.queue.finish(
+                job["id"], self.worker_id, False, "agent_adapter_unavailable"
+            )
+            return {"job": finished, "result": None}
+
+        def heartbeat() -> bool:
+            return self.queue.heartbeat(
+                job["id"], self.worker_id, self.lease_seconds
+            ) is not None
+
+        try:
+            result = adapter.execute(dict(job["payload"]), heartbeat)
+            if not isinstance(result, dict):
+                raise TypeError("Adapter result must be a dictionary.")
+            # Refuse to acknowledge if the lease was lost during execution.
+            finished = self.queue.finish(job["id"], self.worker_id, True)
+            if finished is None:
+                return {"job": self.queue.get(job["id"]), "result": result,
+                        "lease_lost": True}
+            return {"job": finished, "result": result}
+        except Exception as exc:
+            finished = self.queue.finish(
+                job["id"], self.worker_id, False,
+                f"adapter_error:{type(exc).__name__}",
+            )
+            return {"job": finished or self.queue.get(job["id"]),
+                    "result": None, "error": "adapter_execution_failed"}
