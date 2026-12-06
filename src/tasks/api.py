@@ -10,6 +10,7 @@ from src.agents.registry import AgentRegistry
 from src.approvals.store import ApprovalStore
 from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.jobs.supervisor import WorkerSupervisor
+from src.auth.identity import TokenAuthenticator
 from .store import TaskStore
 
 MAX_BODY_BYTES = 16_384
@@ -25,6 +26,7 @@ def create_app(
     authenticated_actor: str = "api-user",
     job_queue: SQLiteJobQueue | None = None,
     worker_supervisor: WorkerSupervisor | None = None,
+    token_authenticator: TokenAuthenticator | None = None,
 ) -> Callable:
     """Build a bearer-authenticated WSGI app.
 
@@ -67,8 +69,13 @@ def create_app(
         method = environ.get("REQUEST_METHOD", "GET").upper()
         path = environ.get("PATH_INFO", "/")
         supplied = environ.get("HTTP_AUTHORIZATION", "")
-        if not hmac.compare_digest(supplied, "Bearer " + api_token):
+        actor = token_authenticator.authenticate(supplied) if token_authenticator else None
+        if token_authenticator is not None:
+            if actor is None:
+                return respond(start_response, "401 Unauthorized", {"ok": False, "error": "unauthorized"})
+        elif not hmac.compare_digest(supplied, "Bearer " + api_token):
             return respond(start_response, "401 Unauthorized", {"ok": False, "error": "unauthorized"})
+        actor_id = actor.actor_id if actor is not None else authenticated_actor.strip()
 
         if method == "GET" and path == "/health":
             return respond(start_response, "200 OK", {"ok": True, "service": "workspace"})
@@ -153,7 +160,7 @@ def create_app(
             if error:
                 return respond(start_response, error[0], {"ok": False, "error": error[1]})
             try:
-                record = approval_store.decide(approval_id, payload.get("decision"), authenticated_actor.strip())
+                record = approval_store.decide(approval_id, payload.get("decision"), actor_id)
             except ValueError as exc:
                 return respond(start_response, "409 Conflict", {"ok": False, "error": str(exc)})
             except RuntimeError:
