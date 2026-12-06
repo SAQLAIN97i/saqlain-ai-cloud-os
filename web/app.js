@@ -599,10 +599,15 @@ async function loadRenderOutputs(projectId) {
   try {
     const response = await apiRequest("/video/outputs");
     const outputs = (response.outputs || []).filter(row => row.project_id === projectId);
-    target.innerHTML = outputs.length ? "<b>Completed exports</b>" + outputs.map(output =>
-      '<a class="output-download" href="/video/outputs/' + encodeURIComponent(output.id) + '/download">' +
-      escapeHTML(output.filename) + ' · ' + escapeHTML((output.size_bytes / 1048576).toFixed(1)) + ' MB · Download</a>'
-    ).join("") : "";
+    target.innerHTML = outputs.length ? "<b>Completed exports</b>" + outputs.map(output => {
+      const contentUrl = "/video/outputs/" + encodeURIComponent(output.id) + "/preview";
+      const preview = output.mime_type.startsWith("video/")
+        ? '<video class="render-output-video" controls playsinline preload="metadata" src="' + contentUrl + '" aria-label="Preview ' + escapeHTML(output.filename) + '"></video>'
+        : "";
+      return '<article class="render-output-card">' + preview +
+        '<a class="output-download" href="/video/outputs/' + encodeURIComponent(output.id) + '/download">' +
+        escapeHTML(output.filename) + ' · ' + escapeHTML((output.size_bytes / 1048576).toFixed(1)) + ' MB · Download</a></article>';
+    }).join("") : "";
   } catch {
     target.textContent = "Output listing is unavailable.";
   }
