@@ -60,7 +60,18 @@ def _actor_id() -> str:
 
 
 def _path(env_name: str, default_name: str) -> str:
-    return os.environ.get(env_name, str(_REPO_ROOT / "data" / default_name))
+    raw = os.environ.get(env_name)
+    if raw:
+        path = Path(raw).expanduser()
+    else:
+        raw_root = os.environ.get("SAQLAIN_DATA_DIR")
+        root = Path(raw_root).expanduser() if raw_root else _REPO_ROOT / "data"
+        if not root.is_absolute():
+            raise ValueError("SAQLAIN_DATA_DIR must be an absolute path.")
+        path = root / default_name
+    if not path.is_absolute():
+        raise ValueError(f"{env_name} must be an absolute path.")
+    return str(path)
 
 
 def _store() -> TaskStore:
