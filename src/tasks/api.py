@@ -399,8 +399,12 @@ def create_app(
                     transcribe = payload.get("transcribe", True)
                     if not isinstance(transcribe, bool):
                         return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_transcribe_flag"})
+                    default_prompt = (
+                        "Transcribe the speech accurately."
+                        if transcribe else "Describe the non-speech sounds and events in this audio."
+                    )
                     result = perception_service.analyze_audio(
-                        actor_id, asset_id, prompt or "Transcribe the speech.", transcribe=transcribe
+                        actor_id, asset_id, prompt or default_prompt, transcribe=transcribe
                     )
                 elif kind == "video":
                     result = perception_service.analyze_video(actor_id, asset_id, prompt or "Summarize this video.")
