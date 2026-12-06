@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class CodespacesWorkspaceTests(unittest.TestCase):
     def test_devcontainer_config_is_valid_and_forwards_expected_ports(self):
         config = json.loads((ROOT / ".devcontainer" / "devcontainer.json").read_text())
-        self.assertIn("ghcr.io/devcontainers/features/docker-in-docker:2", config["features"])
+        self.assertIn("ghcr.io/devcontainers/features/docker-in-docker:4", config["features"])
         self.assertEqual(config["forwardPorts"], [8000, 8001])
         self.assertEqual(config["portsAttributes"]["8000"]["visibility"], "private")
         self.assertEqual(config["portsAttributes"]["8001"]["visibility"], "private")
