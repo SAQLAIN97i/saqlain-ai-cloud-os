@@ -103,7 +103,7 @@ class MultimodalTests(unittest.TestCase):
                     b"RIFF0000WAVEaudio", "audio/wav",
                 )
 
-        raw = b"\\x00\\x00\\x00\\x18ftypisom" + b"video"
+        raw = bytes([0, 0, 0, 24]) + b"ftypisomvideo"
         asset = self.assets.save_base64(
             "user:a", "clip.mp4", "video/mp4", base64.b64encode(raw).decode(),
         )
