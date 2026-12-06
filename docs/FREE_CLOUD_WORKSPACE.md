@@ -73,7 +73,7 @@ The cloud workspace is considered operational only after all of the following pa
 
 - [ ] API health check passes with authentication.
 - [ ] Unified worker starts and reports a heartbeat.
-- [ ] Hermes CLI runs an approved task against the local Qwen3 model and returns a durable result.
+- [ ] Hermes and OpenClaw each complete an approved task against the local Qwen3 model and return durable results.
 - [ ] A task is planned by MausBot, requires approval, is executed by the worker and returns a durable result.
 - [ ] Telegram webhook is registered and owner allowlisting is verified (if Telegram is enabled).
 - [ ] Stop/restart preserves task state and the webhook is re-registered if its URL changed.
