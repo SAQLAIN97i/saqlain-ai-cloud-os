@@ -47,7 +47,7 @@ The Qwen3-Omni vLLM-Omni example uses the OpenAI-compatible Chat Completions end
 
 ## Not yet connected
 
-No model weights, inference server, ASR/TTS runtime, FFmpeg decoder, streaming input, live camera or microphone service is installed or enabled by this package. The adapters are ready to connect to a separately deployed local inference server. The host must inject a reviewed provider adapter and trusted video extractor. A provider must declare every capability it actually supports. An absent provider fails closed with an actionable error; the code does not return pretend analysis.
+No model weights, inference server, ASR/TTS runtime, FFmpeg decoder, streaming input, live camera or microphone service is installed or enabled by this package. The adapters are ready to connect to separately deployed local inference servers. A trusted video extractor is required only for fallback frame/audio extraction; the native Qwen3-Omni video path does not require that separate decoder. A provider must declare every capability it actually supports. An absent provider fails closed with an actionable error; the code does not return pretend analysis.
 
 ## Security and privacy
 
