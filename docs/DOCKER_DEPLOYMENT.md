@@ -22,7 +22,7 @@ The API is bound to host loopback port 8000 and Telegram to loopback port 8001. 
 
 Check:
 
-- `https://$DOMAIN/health` for API health.
+- `https://$DOMAIN/health` for API health (send `Authorization: Bearer $SAQLAIN_API_TOKEN`; the API health endpoint is authenticated).
 - `https://$DOMAIN/telegram/health` and `https://$DOMAIN/telegram/ready` for Telegram process/configuration health.
 
 The Telegram process is deliberately one Gunicorn worker with threads: background media analysis is process-local and is not durable across a crash. Use a persistent host and monitor its logs. For durable media jobs, move the background media pipeline to the shared SQLite queue before relying on it for production workloads.
