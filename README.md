@@ -33,7 +33,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 ## Planned milestones
 
 - [x] Build responsive workspace UI (local demo preview)
-- [ ] Implement agent orchestration adapter
+- [ ] Integrate and validate pinned Hermes Agent runtime
 - [ ] Add task approval workflow and agent assignment
 - [ ] Add persistent memory and file storage
 - [ ] Add browser and coding tools
@@ -41,6 +41,6 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [ ] Connect Telegram bot to a deployed backend
 - [ ] Evaluate Telegram Serverless deployment compatibility
 
-## Important limitation
+## Architecture decision\n\n- [Hermes orchestrator evaluation decision](docs/ADR-001-hermes-orchestrator.md)\n\n## Important limitation
 
 The task API and task store are code components, not a deployed cloud service. The web UI currently uses browser-local demo data and is not connected to the API. No agent runtime, browser automation, terminal execution or video rendering service is connected yet. A persistent runtime and secure deployment endpoint are still required.
