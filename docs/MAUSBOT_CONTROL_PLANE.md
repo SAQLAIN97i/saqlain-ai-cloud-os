@@ -118,7 +118,7 @@ State transitions must be persisted. Worker leases and heartbeats remain authori
 ## Incremental implementation gates
 
 1. **Contract first:** define MausBot request, plan, agent capability, child-job and result schemas; add schema and lifecycle tests.
-2. **Coordinator core:** implement deterministic capability-based routing against the existing agent registry and SQLite queue. Start with dry-run planning and fake adapters.
+2. **Coordinator core — implemented foundation:** `src/mausbot/control.py` provides persistent owner-scoped agent/model registries, capability-based routing, local-first model selection, remote-data consent checks, approval-aware plans and injected-adapter execution. The authenticated workspace exposes catalog, registry and dry-run planning endpoints. SQLite child-job fan-out and durable plan persistence remain future work.
 3. **Hermes adapter:** pin a Hermes release, verify license and runtime requirements, launch it in a trusted worker, connect its MCP client to this project's MCP server, and run end-to-end tool contract tests.
 4. **Telegram path:** route allowlisted Telegram messages to MausBot, persist task/session IDs, and deliver progress/final responses. Validate webhook deployment separately from the persistent worker.
 5. **Specialists:** register one verified adapter at a time (vision, ASR, TTS, image generation, rendering, browser, coding and research); run health, authorization, timeout, retry and isolation tests before enabling it.
