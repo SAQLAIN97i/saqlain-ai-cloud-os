@@ -76,6 +76,7 @@ docker compose up -d --build api
 
 if [[ "$hermes_enabled" == "yes" || "$openclaw_enabled" == "yes" ]]; then
   if [[ "$other_agents_enabled" == "yes" ]]; then
+    docker compose --profile agent-worker stop agent-worker >/dev/null 2>&1 || true
     echo "Unsupported agent flags are enabled. This Codespaces image includes Hermes and OpenClaw only; disable OpenCode, Aider, OpenHands and MCP_AGENT until their runtimes are installed."
     exit 1
   fi
