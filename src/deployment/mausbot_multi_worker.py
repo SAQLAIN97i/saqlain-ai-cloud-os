@@ -18,7 +18,7 @@ from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.jobs.supervisor import WorkerSupervisor
 from src.jobs.worker import Worker
 from src.mausbot.aider import AiderCLIAdapter
-from src.mausbot.control import MausBotRegistry
+from src.mausbot.control import MausBotRegistry, SQLitePlanStore
 from src.mausbot.hermes import HermesCLIAdapter
 from src.mausbot.mcp_agent import MCPToolAgentAdapter
 from src.mausbot.openclaw import OpenClawHTTPAdapter
@@ -116,6 +116,7 @@ def build_supervisor() -> WorkerSupervisor:
     tasks = TaskStore(_path("TASK_STORE_PATH", "tasks.json", root))
     approvals = ApprovalStore(_path("APPROVAL_STORE_PATH", "approvals.json", root))
     registry = MausBotRegistry(_path("MAUSBOT_REGISTRY_PATH", "mausbot-registry.json", root))
+    plan_store = SQLitePlanStore(_path("MAUSBOT_PLAN_STORE_PATH", "mausbot-plans.sqlite3", root))
     lease_seconds = int(os.environ.get("SAQLAIN_WORKER_LEASE_SECONDS", "3600"))
     adapters = {}
 
@@ -240,7 +241,8 @@ def build_supervisor() -> WorkerSupervisor:
         raise ValueError("No MausBot agents are enabled. Enable at least one reviewed agent worker.")
 
     worker_id = os.environ.get("SAQLAIN_WORKER_ID", socket.gethostname() or "mausbot-multi-agent-worker")
-    worker = Worker(queue, agents, adapters, worker_id, lease_seconds=lease_seconds, tasks=tasks)
+    worker = Worker(queue, agents, adapters, worker_id, lease_seconds=lease_seconds,
+                    tasks=tasks, mausbot_plan_store=plan_store)
     return WorkerSupervisor(
         worker,
         idle_poll_seconds=float(os.environ.get("SAQLAIN_WORKER_IDLE_POLL_SECONDS", "2")),
