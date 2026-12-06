@@ -91,10 +91,20 @@ class MausBotControlTests(unittest.TestCase):
         self.assertEqual(result["result"]["owner_id"], "alice")
 
     def test_missing_adapter_fails_closed(self):
-        coordinator = MausBotCoordinator(self.registry)
+        coordinator = MausBotCoordinator(self.registry, approval_verifier=lambda plan: True)
         plan = coordinator.plan("Edit code", ["coding"], owner_id="alice")
         result = coordinator.execute(plan, {"prompt": "hello"})
         self.assertEqual(result["status"], "adapter_unavailable")
+
+    def test_modified_or_replayed_plan_is_rejected(self):
+        coordinator = MausBotCoordinator(self.registry, {"opencode": EchoAdapter()}, approval_verifier=lambda plan: True)
+        plan = coordinator.plan("Edit code", ["coding"], owner_id="alice")
+        tampered = dict(plan, owner_id="bob")
+        with self.assertRaises(ValueError):
+            coordinator.execute(tampered, {})
+        coordinator.execute(plan, {})
+        with self.assertRaises(ValueError):
+            coordinator.execute(plan, {})
 
     def test_agent_health_and_enabled_state_gate_execution(self):
         coordinator = MausBotCoordinator(
