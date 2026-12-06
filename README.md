@@ -65,6 +65,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - MausBot bounded dependency-aware workflows (up to 12 steps) with atomic parent/child plan persistence, topological ordering, approval/readiness preflight, serial specialist execution and aggregated results; public API currently exposes dry-run planning and owner-scoped plan status only.
 - MausBot control engine with persistent owner-scoped agent/model registries, capability routing, local-first model selection, explicit remote-data consent and approval-aware plans.
 - Authenticated MausBot catalog, registry and dry-run planning endpoints, approval-first task dispatch to configured agents, plus local OpenAI-compatible chat routing through registered model endpoints.
+- Unified MausBot multi-agent worker factory that combines all explicitly enabled OpenCode, Hermes, Aider, OpenClaw, OpenHands and MCP stdio specialists behind one tenant-scoped lease queue and approval gate.
 - A generic OpenAI-compatible local chat adapter for Ollama, vLLM, LM Studio, llama.cpp and other compatible model servers.
 - A loopback-only OpenCode HTTP adapter and dedicated lease-aware worker factory with fixed trusted workspace configuration, an explicit local-model provider allowlist and one-time owner-bound approval consumption before each queued coding task.
 - Integration catalog metadata for OpenCode, OpenHands, Aider, Cline, Continue, Hermes, OpenClaw and multiple model families; catalog entries are not installed integrations.
