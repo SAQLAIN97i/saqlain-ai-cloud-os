@@ -11,6 +11,7 @@ from unittest.mock import patch
 from src.multimodal.models import Capability, MediaPart, PerceptionRequest
 from src.multimodal.pipeline import PerceptionService
 from src.multimodal.providers.tts import MossTTSProvider, MossTTSRendererAdapter
+from src.multimodal.voice_library import VoiceLibraryStore
 from src.multimodal.router import ProviderRegistration, ProviderRouter
 from src.video.assets import MediaAssetStore
 from src.multimodal.providers.openai_compatible import (
