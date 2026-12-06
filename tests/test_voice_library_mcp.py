@@ -56,6 +56,26 @@ class VoiceLibraryMCPTests(unittest.TestCase):
             self.assertEqual(json.loads(mcp_server.list_voice_profiles()), {"profiles": []})
             self.assertFalse(json.loads(mcp_server.delete_voice_profile(profile["id"]))["deleted"])
 
+
+    def test_voice_profile_cannot_be_deleted_while_storyboard_uses_it(self):
+        profile = json.loads(mcp_server.create_voice_profile(
+            "Narrator", self.audio["id"], "Reference words"
+        ))["profile"]
+        store = VideoProjectStore(Path(self.temp.name) / "projects.json")
+        project = store.create("owner:a", "Using voice", "9:16", [{
+            "narration": "Hello", "duration_seconds": 3,
+            "voice_profile": profile["id"],
+        }])
+        blocked = json.loads(mcp_server.delete_voice_profile(profile["id"]))
+        self.assertEqual(blocked["error"], "voice_profile_in_use_by_video_project")
+        updated = json.loads(mcp_server.update_video_project(
+            project["id"], "Using voice", "9:16",
+            json.dumps([{"narration": "Hello", "duration_seconds": 3, "voice_profile": "default"}]),
+        ))
+        self.assertIn("project", updated)
+        deleted = json.loads(mcp_server.delete_voice_profile(profile["id"]))
+        self.assertTrue(deleted["deleted"])
+
     def test_update_video_project_assigns_voice_profile_id(self):
         store = VideoProjectStore(Path(self.temp.name) / "projects.json")
         project = store.create("owner:a", "Narrated", "9:16", [{
