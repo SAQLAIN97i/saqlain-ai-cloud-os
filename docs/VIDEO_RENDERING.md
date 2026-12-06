@@ -272,3 +272,10 @@ renderer = build_local_ffmpeg_renderer(assets)
 ```
 
 Set SAQLAIN_TTS_ENABLED=1 and configure VOICE_LIBRARY_PATH to the same persistent file used by the workspace API/MCP process. The renderer applies scene speed through FFmpeg atempo filters from 0.25× to 4× after speech generation. The worker must run FFmpeg and the local SGLang-Omni service on the same trusted host/network; no service is launched automatically by the adapter.
+
+
+## Local storyboard image generation
+
+When `SAQLAIN_IMAGE_ENABLED=1`, the MCP tool `queue_storyboard_scene_image_generation` submits one scene's visual prompt to the trusted local ComfyUI API workflow. The prompt and optional negative prompt/seed are the only caller-controlled generation inputs; the workflow graph and node IDs come from an absolute deployment-owned JSON file exported in ComfyUI's API format. The worker polls ComfyUI history, validates the returned filename/subfolder/type, downloads the image through the local-only `/view` endpoint, stores it in the owner's private media store, and atomically places its asset ID first in the selected scene. The FFmpeg renderer then uses that image as the scene visual.
+
+The reference model is FLUX.1-schnell (Apache-2.0 weights); ComfyUI itself is GPL-3.0. Both are installed separately on a compatible host. The ComfyUI server must bind to loopback, and the worker only connects to literal loopback IP addresses; redirects and environment proxies are disabled. Workflow files are trusted deployment configuration and must not be accepted from Telegram, MCP payloads or dashboard users. Generation is a queued background job, not a long-running synchronous Telegram request. A generated image must fit the current 5 MB private asset-store limit.
