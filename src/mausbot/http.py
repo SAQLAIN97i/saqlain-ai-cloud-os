@@ -14,6 +14,7 @@ from src.auth.identity import TokenAuthenticator
 from .control import AGENT_CATALOG, MODEL_CATALOG, MausBotCoordinator, MausBotRegistry
 
 MAX_BODY_BYTES = 16_384
+MAX_CHAT_BODY_BYTES = 262_144
 _AGENT_ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,95}$")
 
 
@@ -45,14 +46,14 @@ class MausBotHTTPAPI:
         return [body]
 
     @staticmethod
-    def _payload(environ):
+    def _payload(environ, max_bytes=MAX_BODY_BYTES):
         try:
             length = int(environ.get("CONTENT_LENGTH") or "0")
         except ValueError:
             return None, "invalid_content_length"
         if length < 0:
             return None, "invalid_content_length"
-        if length > MAX_BODY_BYTES:
+        if length > max_bytes:
             return None, "body_too_large"
         try:
             raw = environ["wsgi.input"].read(length)
@@ -96,7 +97,7 @@ class MausBotHTTPAPI:
 
         if method != "POST":
             return self._respond(start_response, "405 Method Not Allowed", {"ok": False, "error": "method_not_allowed"})
-        payload, error = self._payload(environ)
+        payload, error = self._payload(environ, MAX_CHAT_BODY_BYTES if path == "/mausbot/chat" else MAX_BODY_BYTES)
         if error:
             status = "413 Payload Too Large" if error == "body_too_large" else "400 Bad Request"
             return self._respond(start_response, status, {"ok": False, "error": error})
@@ -125,6 +126,18 @@ class MausBotHTTPAPI:
                     context_window=payload.get("context_window"), license=payload.get("license"),
                 )
                 return self._respond(start_response, "201 Created", {"ok": True, "model": row})
+            if path == "/mausbot/chat":
+                if "allow_remote" in payload and not isinstance(payload["allow_remote"], bool):
+                    raise ValueError("allow_remote must be a boolean consent flag.")
+                result = self.coordinator.complete_with_model(
+                    payload.get("messages"), payload.get("required_capabilities", ["general"]),
+                    owner_id=owner_id, requested_model=payload.get("requested_model"),
+                    allow_remote=payload.get("allow_remote", False),
+                    data_classification=payload.get("data_classification", "internal"),
+                    temperature=payload.get("temperature", 0.2),
+                    max_tokens=payload.get("max_tokens", 2048),
+                )
+                return self._respond(start_response, "200 OK", {"ok": True, "result": result})
             if path == "/mausbot/plan":
                 if "allow_remote" in payload and not isinstance(payload["allow_remote"], bool):
                     raise ValueError("allow_remote must be a boolean consent flag.")
