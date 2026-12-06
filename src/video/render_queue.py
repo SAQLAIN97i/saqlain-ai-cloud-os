@@ -39,9 +39,13 @@ class QueuedVideoRenderAdapter:
         self.renderer = renderer
 
     def execute(self, payload: dict[str, Any], heartbeat: Callable[[], bool]) -> dict[str, Any]:
-        if not isinstance(payload, dict) or set(payload) != {"project_id", "render_budget", "owner_id"}:
+        if not isinstance(payload, dict) or set(payload) != {
+            "project_id", "render_budget", "owner_id", "__job_owner_id"
+        }:
             raise ValueError("Invalid render job payload.")
-        owner_id = payload["owner_id"]
+        owner_id = payload["__job_owner_id"]
+        if not isinstance(owner_id, str) or payload["owner_id"] != owner_id:
+            raise ValueError("Render job owner does not match the queue owner.")
         project_id = payload["project_id"]
         budget = validate_render_budget(payload["render_budget"])
         project = self.projects.get(owner_id, project_id)
