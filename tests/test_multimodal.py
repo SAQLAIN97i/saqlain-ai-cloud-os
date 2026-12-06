@@ -1,6 +1,8 @@
 import base64
+import io
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from src.multimodal.models import Capability, PerceptionResult
 from src.multimodal.pipeline import ExtractedFrame, ExtractedVideo, PerceptionService
@@ -48,6 +50,74 @@ class MultimodalTests(unittest.TestCase):
         self.assertIn(Capability.VIDEO_UNDERSTANDING, request.required_capabilities)
         self.assertIn(Capability.AUDIO_UNDERSTANDING, request.required_capabilities)
         self.assertEqual(request.media[1].timestamp_seconds, 4.0)
+    def test_file_based_video_sampler_avoids_loading_original_video_into_memory(self):
+        raw = b"\x00\x00\x00\x18ftypisom" + b"v" * 5_100_000
+        asset = self.assets.save_stream(
+            "user:a", "long-video.mp4", "video/mp4",
+            io.BytesIO(raw), content_length=len(raw),
+        )
+
+        class FileOnlyExtractor:
+            def __init__(self):
+                self.observed_size = 0
+            def extract_file(self, source_path, *, max_frames):
+                path = Path(source_path)
+                self.observed_size = path.stat().st_size
+                self.asserted_private_path = path.parent.name.startswith("saqlain-video-source-")
+                return ExtractedVideo(
+                    3600.0,
+                    (ExtractedFrame(180.0, bytes([255, 216, 255]) + b"frame"),),
+                    b"RIFF0000WAVEaudio",
+                    "audio/wav",
+                    ("Audio understanding sampled the first 30 seconds only.",),
+                )
+
+        extractor = FileOnlyExtractor()
+        service = PerceptionService(self.assets, self.router, extractor)
+        with patch.object(self.assets, "read_bytes", side_effect=AssertionError("full source must not be buffered")):
+            result = service.analyze_video("user:a", asset["id"], "Summarize the full video")
+        self.assertEqual(extractor.observed_size, len(raw))
+        self.assertTrue(extractor.asserted_private_path)
+        self.assertIn("first 30 seconds", result.warnings[-1])
+        request = self.provider.requests[-1]
+        self.assertEqual(request.task_kind, "video")
+        self.assertIn("opening excerpt", request.prompt)
+        self.assertEqual(len(request.media), 2)
+        self.assertIn(Capability.AUDIO_UNDERSTANDING, request.required_capabilities)
+
+    def test_video_pipeline_omits_audio_when_provider_does_not_support_it(self):
+        class VisualProvider:
+            provider_id = "visual-only"
+            model_id = "vision-video-test"
+            capabilities = frozenset({Capability.VISION, Capability.VIDEO_UNDERSTANDING})
+            def __init__(self):
+                self.requests = []
+            def analyze(self, request):
+                self.requests.append(request)
+                return PerceptionResult(self.provider_id, self.model_id, "Visual events described.")
+
+        class FileExtractor:
+            def extract_file(self, source_path, *, max_frames):
+                return ExtractedVideo(
+                    20.0, (ExtractedFrame(10.0, bytes([255, 216, 255]) + b"frame"),),
+                    b"RIFF0000WAVEaudio", "audio/wav",
+                )
+
+        raw = bytes([0, 0, 0, 24]) + b"ftypisomvideo"
+        asset = self.assets.save_base64(
+            "user:a", "clip.mp4", "video/mp4", base64.b64encode(raw).decode(),
+        )
+        provider = VisualProvider()
+        service = PerceptionService(
+            self.assets, ProviderRouter([ProviderRegistration(provider)]), FileExtractor(),
+        )
+        result = service.analyze_video("user:a", asset["id"], "Describe the events")
+        request = provider.requests[0]
+        self.assertEqual(len(request.media), 1)
+        self.assertNotIn(Capability.AUDIO_UNDERSTANDING, request.required_capabilities)
+        self.assertIn("No audio sample was provided", request.prompt)
+        self.assertTrue(any("no configured provider supports audio" in warning for warning in result.warnings))
+
     def test_owner_isolation(self):
         asset_id = self.save("photo.png", "image/png", b"\x89PNG\r\n\x1a\nimage")
         with self.assertRaises(LookupError): self.service.analyze_image("user:b", asset_id, "Describe")
