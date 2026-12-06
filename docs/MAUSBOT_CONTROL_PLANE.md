@@ -99,6 +99,17 @@ Set `MAUSBOT_OPENCODE_ENABLED=1`, `SAQLAIN_ACTOR_ID`, `MAUSBOT_OPENCODE_WORKSPAC
 
 To authorize a task, create an approval using action `execute_task` and the exact summary above, approve it through the authenticated decision endpoint, then include its `approval_id` when enqueueing the assigned task. The MCP enqueue tool accepts the same approval ID. An approval is consumed once at worker execution, not merely when the job is queued.
 
+## OpenHands CLI agent adapter
+
+MausBot includes a local OpenHands CLI adapter:
+- Runs `openhands --headless -t <task> --override-with-envs` in a fixed workspace directory.
+- Supplies `LLM_MODEL`, `LLM_BASE_URL` and `LLM_API_KEY` through an explicit worker environment; the model endpoint must be loopback HTTP.
+- Uses no shell in the adapter process, bounds timeout/output and requires exact owner-bound approval: `Execute task <task-id> with agent openhands`.
+- The CLI's own MCP configuration and tools must be reviewed and mounted from trusted configuration. The task text is passed as a CLI argument and may be visible to same-user process inspection; do not include secrets in prompts.
+- The worker is disabled by default and requires the standalone OpenHands CLI binary, a local model server and an isolated unprivileged container. The adapter is not a kernel sandbox.
+
+Official upstream reference: [OpenHands CLI](https://github.com/OpenHands/OpenHands-CLI).
+
 ## OpenClaw Gateway agent adapter
 
 MausBot includes an OpenClaw Gateway adapter using its OpenAI-compatible `POST /v1/chat/completions` endpoint:

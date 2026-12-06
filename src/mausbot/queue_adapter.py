@@ -8,6 +8,7 @@ from src.approvals.store import ApprovalStore
 from .hermes import HermesCLIAdapter
 from .aider import AiderCLIAdapter
 from .openclaw import OpenClawHTTPAdapter
+from .openhands import OpenHandsCLIAdapter
 from .opencode import OpenCodeHTTPAdapter
 
 
@@ -136,3 +137,16 @@ class OpenClawQueueAdapter(ApprovedAgentQueueAdapter):
         if not isinstance(adapter, OpenClawHTTPAdapter):
             raise TypeError("adapter must be an OpenClawHTTPAdapter.")
         super().__init__(adapter, approval_store, "openclaw", lease_seconds, heartbeat_interval_seconds)
+
+
+class OpenHandsQueueAdapter(ApprovedAgentQueueAdapter):
+    """Queue bridge for the local OpenHands CLI adapter."""
+
+    def __init__(
+        self, adapter: OpenHandsCLIAdapter, approval_store: ApprovalStore,
+        lease_seconds: int = 3600,
+        heartbeat_interval_seconds: float | None = None,
+    ):
+        if not isinstance(adapter, OpenHandsCLIAdapter):
+            raise TypeError("adapter must be an OpenHandsCLIAdapter.")
+        super().__init__(adapter, approval_store, "openhands", lease_seconds, heartbeat_interval_seconds)

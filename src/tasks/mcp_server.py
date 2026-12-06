@@ -185,7 +185,7 @@ def enqueue_assigned_workspace_task(task_id: str, approval_id: str = "") -> str:
         "task_id": task["id"], "title": task["title"],
         "description": task["description"], "agent_id": agent_id,
     }
-    if agent_id in {"opencode", "hermes", "aider", "openclaw"}:
+    if agent_id in {"opencode", "hermes", "aider", "openclaw", "openhands"}:
         expected = f"Execute task {task['id']} with agent {agent_id}"
         approval = _approvals().get(approval_id, owner_id=actor_id) if approval_id else None
         if approval is None or approval.get("status") != "approved" or approval.get("action") != "execute_task" or approval.get("summary") != expected:
