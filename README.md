@@ -4,7 +4,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 
 ## Project direction
 
-- **Product-level controller:** MausBot (deterministic capability router, authenticated planning and approval-first dispatch APIs, local model chat, and approval-gated OpenCode/Hermes/Aider/OpenClaw adapters implemented; other agents pending)
+- **Product-level controller:** MausBot (deterministic capability router, authenticated planning and approval-first dispatch APIs, local model chat, and approval-gated OpenCode/Hermes/Aider/OpenClaw/OpenHands adapters implemented; other agents pending)
 - **Execution runtime:** Hermes Agent (local CLI adapter and approval-gated worker implemented; live host installation and validation required)
 - **Specialist agents:** coding, research, browser, file and video workflows
 - **Shared services:** task coordination, memory, files and tool adapters
@@ -39,7 +39,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - MCP read access to the agent registry and safe creation/listing of human-approval requests (approval decisions are intentionally excluded).
 - Owner-scoped persistent workspace memory store with save, substring search, list and delete tools exposed through MCP.
 - Private-root workspace text-file storage with per-owner isolation, opaque IDs, bounded UTF-8 content and MCP save/list/read/delete tools.
-- Injectable task-dispatch prototype with agent readiness checks and adapter-failure handling; dedicated approval-gated OpenCode HTTP, Hermes CLI, Aider CLI and OpenClaw Gateway worker adapters are included, while other agent adapters remain deployment-provided.
+- Injectable task-dispatch prototype with agent readiness checks and adapter-failure handling; dedicated approval-gated OpenCode HTTP, Hermes CLI, Aider CLI, OpenClaw Gateway and OpenHands CLI worker adapters are included, while other agent adapters remain deployment-provided.
 - Persistent single-process queue operations with worker leases, heartbeats, retry limits and expired-lease recovery.
 - Transactional SQLite job queue connected to authenticated task API and MCP enqueue/list tools, with one active job per task.
 - Synchronous queue worker framework with lease heartbeats, agent readiness checks, explicitly injected adapters, adapter-filtered atomic job claims, retry-aware acknowledgements, and optional task lifecycle synchronization; dedicated workers leave unrelated agent jobs untouched.
@@ -94,6 +94,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Implement approval-gated Hermes CLI adapter and worker (live Hermes/model host validation pending)
 - [x] Implement approval-gated Aider CLI adapter and worker (live Aider/model host validation pending)
 - [x] Implement approval-gated OpenClaw Gateway adapter and worker (live Gateway validation pending)
+- [x] Implement approval-gated OpenHands CLI adapter and worker (live CLI/model host validation pending)
 - [ ] Implement trusted execution adapters for OpenHands, OpenClaw, Aider and other selected agents
 - [ ] Install and validate a pinned Hermes Agent runtime
 - [ ] Verify the MCP workspace adapter against a live Hermes process
