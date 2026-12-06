@@ -209,7 +209,7 @@ class TaskApiTests(unittest.TestCase):
 
         image = self.media_assets.save_base64(
             "human:saqlain", "scene.png", "image/png",
-            base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\nimage").decode(),
+            base64.b64encode(b"\x89PNG\r\n\x1a\nimage").decode(),
         )
         audio = self.media_assets.save_base64(
             "human:saqlain", "speech.wav", "audio/wav",
@@ -217,7 +217,7 @@ class TaskApiTests(unittest.TestCase):
         )
         video = self.media_assets.save_base64(
             "human:saqlain", "clip.mp4", "video/mp4",
-            base64.b64encode(b"\\x00\\x00\\x00\\x18ftypisomvideo-data").decode(),
+            base64.b64encode(b"\x00\x00\x00\x18ftypisomvideo-data").decode(),
         )
         service = StubPerception(self.media_assets)
         app = create_app(
@@ -262,7 +262,7 @@ class TaskApiTests(unittest.TestCase):
     def test_media_analysis_api_fails_closed_without_configured_service(self):
         image = self.media_assets.save_base64(
             "human:saqlain", "scene.png", "image/png",
-            base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\nimage").decode(),
+            base64.b64encode(b"\x89PNG\r\n\x1a\nimage").decode(),
         )
         status, body = self.request("POST", f"/media/assets/{image['id']}/analyze", {})
         self.assertTrue(status["status"].startswith("503"))
