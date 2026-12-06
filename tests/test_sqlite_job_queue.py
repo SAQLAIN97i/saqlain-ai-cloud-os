@@ -96,6 +96,33 @@ class SQLiteJobQueueTests(unittest.TestCase):
         self.assertNotIn("payload", snapshot["recent"][0])
         self.assertNotIn("private", str(snapshot))
 
+    def test_job_records_and_monitoring_are_scoped_by_owner(self):
+        alice = self.queue.enqueue("task-alice", "research", {"secret": "alice"}, owner_id="user:alice")
+        bob = self.queue.enqueue("task-bob", "coding", {"secret": "bob"}, owner_id="user:bob")
+
+        self.assertEqual([row["id"] for row in self.queue.list_jobs(owner_id="user:alice")], [alice["id"]])
+        self.assertEqual([row["id"] for row in self.queue.list_jobs(owner_id="user:bob")], [bob["id"]])
+        self.assertIsNone(self.queue.get(alice["id"], owner_id="user:bob"))
+        self.assertEqual(self.queue.get(alice["id"], owner_id="user:alice")["id"], alice["id"])
+
+        snapshot = self.queue.monitoring_snapshot(owner_id="user:alice")
+        self.assertEqual(snapshot["total"], 1)
+        self.assertEqual(snapshot["recent"][0]["id"], alice["id"])
+        self.assertNotIn("bob", str(snapshot))
+
+    def test_existing_database_rows_migrate_to_legacy_owner(self):
+        with self.queue._connect() as db:
+            db.execute("ALTER TABLE jobs RENAME TO jobs_new")
+            db.execute("""CREATE TABLE jobs (
+                id TEXT PRIMARY KEY, task_id TEXT NOT NULL, agent_id TEXT NOT NULL,
+                payload_json TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL,
+                max_attempts INTEGER NOT NULL, lease_owner TEXT, lease_expires_at TEXT,
+                last_error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""")
+            db.execute("DROP TABLE jobs_new")
+        migrated = SQLiteJobQueue(self.path)
+        row = migrated.enqueue("legacy-check", "research", {})
+        self.assertEqual(row["owner_id"], "system:legacy")
+
     def test_rejects_invalid_inputs(self):
         with self.assertRaises(ValueError):
             self.queue.enqueue("task", "agent", [],)
