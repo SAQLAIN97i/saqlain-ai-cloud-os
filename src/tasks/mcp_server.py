@@ -20,6 +20,7 @@ from mcp.types import ToolAnnotations
 from src.agents.registry import AgentRegistry
 from src.approvals.store import ApprovalStore
 from src.jobs.sqlite_queue import SQLiteJobQueue
+from src.memory.store import MemoryStore
 from src.tasks.store import TaskStore, VALID_STATUSES
 
 server = MCPServer("saqlain-workspace")
@@ -51,6 +52,10 @@ def _approvals() -> ApprovalStore:
 
 def _jobs() -> SQLiteJobQueue:
     return SQLiteJobQueue(_path("JOB_QUEUE_PATH", "jobs.sqlite3"))
+
+
+def _memory() -> MemoryStore:
+    return MemoryStore(_path("MEMORY_STORE_PATH", "memory.json"))
 
 
 @server.tool(title="List workspace tasks",
@@ -141,6 +146,38 @@ def create_approval_request(action: str, summary: str, ttl_minutes: int = 30) ->
 def list_pending_approval_requests() -> str:
     """List unexpired pending approvals. Decisions remain a separate human-authenticated operation."""
     return json.dumps({"approvals": _approvals().list_pending(owner_id=_actor_id())}, ensure_ascii=False)
+
+
+@server.tool(title="Save workspace memory",
+             annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False))
+def save_workspace_memory(title: str, content: str, category: str = "note") -> str:
+    """Persist an explicit workspace note for this server-configured actor."""
+    record = _memory().save(_actor_id(), title, content, category)
+    return json.dumps({"memory": record}, ensure_ascii=False)
+
+
+@server.tool(title="Search workspace memory",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def search_workspace_memory(query: str, limit: int = 20) -> str:
+    """Search this actor's saved workspace notes by title, content or category."""
+    rows = _memory().search(_actor_id(), query, limit)
+    return json.dumps({"memories": rows}, ensure_ascii=False)
+
+
+@server.tool(title="List workspace memories",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def list_workspace_memories(limit: int = 100) -> str:
+    """List the most recently saved notes belonging to this actor."""
+    rows = _memory().list_memories(_actor_id(), limit)
+    return json.dumps({"memories": rows}, ensure_ascii=False)
+
+
+@server.tool(title="Delete workspace memory",
+             annotations=ToolAnnotations(destructive_hint=True, idempotent_hint=True, open_world_hint=False))
+def delete_workspace_memory(memory_id: str) -> str:
+    """Delete one memory only when it belongs to this server-configured actor."""
+    deleted = _memory().delete(_actor_id(), memory_id)
+    return json.dumps({"deleted": deleted})
 
 
 if __name__ == "__main__":
