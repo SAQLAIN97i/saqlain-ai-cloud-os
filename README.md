@@ -30,6 +30,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Multi-actor bearer credential identity foundation and owner-scoped task, approval, agent registry and job-monitoring APIs; worker agent resolution follows job ownership. MCP tools now scope operations to a server-configured `SAQLAIN_ACTOR_ID`; process-level identity is not end-user MCP authentication.
 - MCP task tools compatible with Hermes' documented MCP client.
 - MCP read access to the agent registry and safe creation/listing of human-approval requests (approval decisions are intentionally excluded).
+- Owner-scoped persistent workspace memory store with save, substring search, list and delete tools exposed through MCP.
 - Injectable task-dispatch prototype with agent readiness checks and adapter-failure handling; no real execution adapter is bundled.
 - Persistent single-process queue operations with worker leases, heartbeats, retry limits and expired-lease recovery.
 - Transactional SQLite job queue connected to authenticated task API and MCP enqueue/list tools, with one active job per task.
@@ -57,7 +58,8 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Add foundational agent registry and approval records (execution/auth integration still pending)
 - [x] Add authenticated single-actor approval API and gated agent assignment (production identity/dispatch still pending)
 - [x] Enforce actor ownership for task, approval, agent registry and job-monitoring HTTP API operations (internal MCP tenant context pending)
-- [x] Scope MCP task, agent, approval and job tools to a server-configured tenant identity (separate process per tenant required)\n- [ ] Add persistent memory and file storage
+- [x] Scope MCP task, agent, approval and job tools to a server-configured tenant identity (separate process per tenant required)\n- [x] Add owner-scoped persistent workspace memory store and MCP tools (explicit notes; substring search)
+- [ ] Add managed file storage with per-owner metadata and safe file access
 - [ ] Add browser and coding tools
 - [ ] Add video workflow integration
 - [ ] Connect Telegram bot to a deployed backend
