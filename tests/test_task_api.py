@@ -137,7 +137,18 @@ class TaskApiTests(unittest.TestCase):
         self.assertEqual(stored["payload"]["project_id"], project["id"])
         self.assertNotIn("owner_id", queued["job"])
 
-    def test_health_requires_auth(self):
+
+    def test_job_status_and_render_output_listing_are_owner_scoped(self):
+        job = self.queue.enqueue("task-1", "video-renderer", {"private":"payload"},
+                                 owner_id="human:saqlain")
+        response, body = self.request("GET", f"/jobs/{job['id']}")
+        self.assertTrue(response["status"].startswith("200"))
+        self.assertEqual(body["job"]["status"], "queued")
+        self.assertNotIn("payload", body["job"])
+        response, outputs = self.request("GET", "/video/outputs")
+        self.assertTrue(response["status"].startswith("200"))
+        self.assertEqual(outputs["outputs"], [])
+\n    def test_health_requires_auth(self):
         response, body = self.request(token="")
         self.assertTrue(response["status"].startswith("401"))
         self.assertFalse(body["ok"])
