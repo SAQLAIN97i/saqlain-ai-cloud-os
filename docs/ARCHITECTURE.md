@@ -41,11 +41,11 @@ No assumption is made that every third-party agent supports MCP, ACP or A2A nati
 5. **State layer** — persistent task records, memory and file references.
 6. **Execution layer** — isolated terminal/browser/video execution with explicit resource and security limits.
 7. **GPU inference worker** — a separate private, persistent compute host for large open-weight models. Telegram/serverless functions are control-plane/webhook components, not assumed to provide CUDA GPUs, persistent processes or large model storage.
-8. **Multimodal models** — capability-specific local inference services: Qwen3-Omni for general audio/visual/video perception, Qwen3-ASR for Hindi speech transcription, Molmo2 for specialist visual grounding, and MOSS-TTS for multilingual speech generation.
+8. **Multimodal models** — capability-specific local inference services: Qwen3-Omni for general audio/visual/video perception, Qwen3-ASR for Hindi speech transcription, Qwen3-VL for specialist image understanding, MOSS-TTS for multilingual speech generation, and ComfyUI with FLUX.1-schnell for storyboard image generation.
 
 ## 5. Multimodal compute requirement
 
-Qwen3-Omni-30B-A3B-Instruct has published BF16 minimum GPU memory estimates of about 78.85 GB for 15-second video and 144.81 GB for 120-second video under the upstream Transformers setup. These estimates vary with runtime and are not guaranteed vLLM sizing. A 30B-A3B model is not a phone model just because only 3B parameters are active per token. Use a separate GPU worker and benchmark the exact model, quantization, video duration and serving runtime. The Android phone is a remote-control client.
+Qwen3-Omni-30B-A3B-Instruct has published BF16 minimum GPU memory estimates of about 78.85 GB for 15-second video and 144.81 GB for 120-second video under the upstream Transformers setup. These estimates vary with runtime and are not guaranteed vLLM sizing. A 30B-A3B model is not a phone model just because only 3B parameters are active per token. Use a separate GPU worker and benchmark the exact model, quantization, video duration and serving runtime. The Android phone is a remote-control client. FLUX.1-schnell is a separate 12B image-generation model; run ComfyUI on the GPU worker and do not assume that the phone can host it.
 
 ## 6. Non-negotiable deployment gate
 

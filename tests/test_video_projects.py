@@ -79,6 +79,27 @@ class VideoProjectStoreTests(unittest.TestCase):
         reopened = VideoProjectStore(self.store.path)
         self.assertEqual(reopened.get("user:alice", project["id"])["scenes"][0]["voice_profile"], "Hero")
 
+
+    def test_attach_scene_asset_is_atomic_owner_scoped_and_puts_new_asset_first(self):
+        project = self.store.create("user:alice", "Generated images", "9:16", self.scenes)
+        asset_a = "11111111-1111-4111-8111-111111111111"
+        asset_b = "22222222-2222-4222-8222-222222222222"
+        updated = self.store.attach_scene_asset("user:alice", project["id"], 1, asset_a)
+        self.assertEqual(updated["scenes"][0]["asset_ids"], [asset_a])
+        updated = self.store.attach_scene_asset("user:alice", project["id"], 1, asset_b)
+        self.assertEqual(updated["scenes"][0]["asset_ids"], [asset_b, asset_a])
+        self.assertIsNone(self.store.attach_scene_asset("user:bob", project["id"], 1, asset_a))
+        self.assertEqual(self.store.get("user:alice", project["id"])["scenes"][0]["asset_ids"],
+                         [asset_b, asset_a])
+
+    def test_attach_scene_asset_rejects_invalid_scene_and_asset_ids(self):
+        project = self.store.create("user:alice", "Generated images", "9:16", self.scenes)
+        with self.assertRaises(IndexError):
+            self.store.attach_scene_asset("user:alice", project["id"], 3,
+                                          "11111111-1111-4111-8111-111111111111")
+        with self.assertRaises(ValueError):
+            self.store.attach_scene_asset("user:alice", project["id"], 1, "../secret")
+
     def test_invalid_store_is_not_overwritten(self):
         self.store.path.write_text("not json", encoding="utf-8")
         with self.assertRaises(RuntimeError):

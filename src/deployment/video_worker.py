@@ -1,7 +1,7 @@
 """Reference persistent video worker factory.
 
 This module is trusted deployment code loaded by src.jobs.runner. It only
-constructs the local FFmpeg renderer and opt-in local MOSS-TTS adapter; it
+constructs the local FFmpeg renderer, opt-in MOSS-TTS adapter and optional ComfyUI image generator; it
 does not install FFmpeg, download model weights, launch model servers, or
 register public endpoints.
 """
@@ -15,7 +15,8 @@ from src.agents.registry import AgentRegistry
 from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.jobs.supervisor import WorkerSupervisor
 from src.jobs.worker import Worker
-from src.multimodal.config import build_local_ffmpeg_renderer
+from src.multimodal.config import build_local_ffmpeg_renderer, build_local_storyboard_image_generator
+from src.multimodal.image_generation import QueuedStoryboardImageAdapter
 from src.video.assets import MediaAssetStore
 from src.video.outputs import RenderOutputStore
 from src.video.projects import VideoProjectStore
@@ -58,14 +59,18 @@ def build_supervisor() -> WorkerSupervisor:
         ffmpeg_binary=os.environ.get("FFMPEG_BINARY", "ffmpeg"),
     )
     render_adapter = QueuedVideoRenderAdapter(projects, assets, outputs, renderer)
+    adapters = {"video-renderer": render_adapter}
+    image_generator = build_local_storyboard_image_generator(projects, assets, env)
+    if image_generator is not None:
+        adapters["storyboard-image-generator"] = QueuedStoryboardImageAdapter(image_generator)
 
     worker_id = os.environ.get("SAQLAIN_WORKER_ID", socket.gethostname() or "video-worker")
     worker = Worker(
         queue,
         agents,
-        {"video-renderer": render_adapter},
+        adapters,
         worker_id,
-        lease_seconds=int(os.environ.get("SAQLAIN_WORKER_LEASE_SECONDS", "300")),
+        lease_seconds=int(os.environ.get("SAQLAIN_WORKER_LEASE_SECONDS", "3600")),
         tasks=tasks,
     )
     return WorkerSupervisor(

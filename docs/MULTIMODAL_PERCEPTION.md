@@ -17,6 +17,7 @@ Provide one owner-scoped interface for understanding images, audio and uploaded 
   - **Video grounding, pointing and tracking:** Ai2 Molmo2-8B is a specialist candidate with image/video grounding and tracking. Its model card lists Apache-2.0 weights, but the model card also notes third-party dataset terms that may be academic/non-commercial only. Review dataset and Responsible Use terms before any commercial use; keep it an optional specialist, not the default.
   - **Hindi speech recognition:** Qwen3-ASR 0.6B/1.7B explicitly lists Hindi among 30 languages plus 22 Chinese dialects and is Apache-2.0. The 0.6B model is the initial efficiency candidate; compare 1.7B accuracy on noisy Indian-accented speech.
   - **Hindi natural speech generation:** MOSS-TTS-Local-Transformer-v1.5 is the initial choice: a 4B model with 48 kHz stereo output, Hindi among 31 languages, zero-shot voice cloning and Apache-2.0 project licensing. It has a documented OpenAI-compatible `/v1/audio/speech` endpoint on SGLang-Omni. Evaluate Hindi pronunciation, prosody, speaker similarity and long-form stability with native-speaker listening tests. The larger 8B MOSS-TTS-v1.5 remains a quality comparison candidate.
+  - **Local image generation:** ComfyUI is the separate GPL-3.0-licensed workflow server; FLUX.1-schnell weights are Apache-2.0 and support 1–4-step distilled generation. The application uses ComfyUI's documented local `/prompt`, `/history/{prompt_id}` and `/view` routes. Model files and ComfyUI remain host-installed; the application adapter does not bundle either.
   - **Additional small omni candidate:** MiniCPM-o 2.6 is documented as an 8B end-to-end image/video/audio model, but upstream documentation lists approximately 8 GB RAM for its CPU GGUF and substantially more GPU memory for other variants. Keep it as a comparison candidate, not a claim that a newer 4.5 release is verified.
   - Verify the exact model-card license, tokenizer/processor terms, datasets, code dependencies and serving support before pinning weights. Open-weight is not automatically equivalent to fully open-source.
 - Official references: [Qwen3-Omni](https://github.com/QwenLM/Qwen3-Omni), [Qwen3-VL](https://github.com/QwenLM/Qwen3-VL), [Molmo2](https://github.com/allenai/molmo2), [Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR), [MOSS-TTS](https://github.com/OpenMOSS/MOSS-TTS), and [MiniCPM-o](https://github.com/wittech/MiniCPM-o).
@@ -61,21 +62,23 @@ The TTS adapter sends to `http://127.0.0.1:8002/v1/audio/speech`. The example po
 - Local Qwen3-Omni adapter for mixed image/audio/video requests through the documented vLLM-Omni Chat Completions format; native video input can request embedded-audio processing and bypass a separate FFmpeg decoder.
 - Local MOSS-TTS-Local-Transformer-v1.5 adapter for Hindi-capable WAV generation, optional style/language hints and owner-scoped reference-audio voice cloning; WAV headers and duration are validated.
 - MOSS-TTS renderer adapter matches the existing FFmpeg storyboard narration interface, passes each scene's language and delivery style, and resolves persistent owner-scoped voice profiles that reference private audio assets and transcripts; non-default speech speed is applied by FFmpeg atempo filters from 0.25× to 4×.
+- Local ComfyUI image generation adapter submits a deployment-owned API workflow to a loopback-only server, polls execution history, downloads only validated output images, and stores them as private owner-scoped assets.
+- Storyboard image generation is queued through SQLite and atomically attaches the generated image to the requested scene; worker heartbeats, per-job owner context and image/file size limits are enforced.
 - Hermes MCP can create, list and delete voice profiles and update storyboards to assign profile IDs per scene.
-- Environment-based provider factory with all model integrations disabled by default; it only permits loopback HTTP endpoints and can enable Omni, ASR and specialist vision independently. A shared renderer factory wires FFmpeg, MOSS-TTS and the persistent owner-scoped voice library.
+- Environment-based provider factory with all model integrations disabled by default; it only permits loopback HTTP endpoints and can enable Omni, ASR, specialist vision, MOSS-TTS and ComfyUI independently. A shared renderer factory wires FFmpeg, MOSS-TTS and the persistent owner-scoped voice library.
 - Dedicated Hindi-capable Qwen3-ASR route is kept separate from Qwen3-Omni because the latter's published speech-input list does not include Hindi.
 - Fake-adapter tests; no model weights, provider SDK, decoder or remote endpoint is bundled.
 
 ## Not yet connected
 
-No model weights, inference server, ASR/TTS runtime, FFmpeg decoder, streaming input, live camera or microphone service is installed or enabled by this package. The adapters are ready to connect to separately deployed local inference servers. A trusted video extractor is required only for fallback frame/audio extraction; the native Qwen3-Omni video path does not require that separate decoder. A provider must declare every capability it actually supports. An absent provider fails closed with an actionable error; the code does not return pretend analysis.
+No model weights, ComfyUI server, inference server, ASR/TTS runtime, FFmpeg decoder, streaming input, live camera or microphone service is installed or enabled by this package. The adapters are ready to connect to separately deployed local inference servers. A trusted video extractor is required only for fallback frame/audio extraction; the native Qwen3-Omni video path does not require that separate decoder. A provider must declare every capability it actually supports. An absent provider fails closed with an actionable error; the code does not return pretend analysis.
 
 ## Security and privacy
 
 - Callers provide only opaque asset IDs; bytes are fetched through `MediaAssetStore` with owner checks and integrity verification.
 - No arbitrary URLs, filesystem paths or shell commands enter the perception API.
 - Remote media transmission requires explicit consent at the call boundary.
-- Production adapters must implement TLS, bounded timeouts, response-size limits, secret redaction, retry policy and provider-side retention review.
+- Any future remote adapters must implement TLS, bounded timeouts, response-size limits, secret redaction, retry policy and provider-side retention review. The current local adapters require loopback-only endpoints, disable redirects and bypass environment proxies.
 - The production video extractor must use a host-configured executable/runtime with argument arrays, isolated temporary storage, resource quotas and network disabled. Do not execute user-supplied FFmpeg arguments.
 
 ## Next integration gates
@@ -84,6 +87,13 @@ No model weights, inference server, ASR/TTS runtime, FFmpeg decoder, streaming i
 2. Confirm exact model/runtime license and hardware needs.
 3. Deploy a compatible vLLM-Omni build with Qwen3-Omni-30B-A3B-Instruct and run live image/audio/video adapter contract tests.
 4. Deploy Qwen3-ASR separately for Hindi transcription and verify accuracy on Indian-accented/noisy speech.
-5. Deploy SGLang-Omni with MOSS-TTS-Local-Transformer-v1.5 and run the local TTS adapter tests; then connect the dashboard Voice Library UI to the persistent store and implement render-time speech tempo processing.
-6. Add trusted FFmpeg extraction only for fallback models that need frame sampling; verify malformed media handling/resource limits.
-7. Only then expose perception tools to Hermes and the Telegram/dashboard interfaces.
+5. Deploy SGLang-Omni with MOSS-TTS-Local-Transformer-v1.5 and run live Hindi TTS and voice-cloning tests against the existing persistent Voice Library.
+6. Deploy ComfyUI with a reviewed FLUX.1-schnell API workflow; benchmark scene consistency, prompt adherence, output size and latency on the selected GPU host.
+7. Add dashboard controls for queued scene-image generation and render-progress previews; verify the full image-to-video path on real hardware.
+
+
+## Image generation upstream references
+
+- [ComfyUI server routes and HTTP/WebSocket API](https://github.com/Comfy-Org/docs/blob/main/development/comfyui-server/comms_routes.mdx)
+- [ComfyUI source repository and GPL-3.0 license](https://github.com/Comfy-Org/ComfyUI)
+- [Black Forest Labs FLUX.1-schnell model card and Apache-2.0 weights](https://huggingface.co/black-forest-labs/FLUX.1-schnell)
