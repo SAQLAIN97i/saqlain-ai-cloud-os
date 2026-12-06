@@ -99,6 +99,18 @@ Set `MAUSBOT_OPENCODE_ENABLED=1`, `SAQLAIN_ACTOR_ID`, `MAUSBOT_OPENCODE_WORKSPAC
 
 To authorize a task, create an approval using action `execute_task` and the exact summary above, approve it through the authenticated decision endpoint, then include its `approval_id` when enqueueing the assigned task. The MCP enqueue tool accepts the same approval ID. An approval is consumed once at worker execution, not merely when the job is queued.
 
+## Aider local coding adapter
+
+MausBot includes an Aider CLI adapter for local OpenAI-compatible model servers:
+- Runs Aider in one-shot `--message-file` mode with a fixed workspace, model and loopback HTTP endpoint.
+- Uses a temporary mode-0600 prompt file, no shell invocation, no auto-commits, no automatic lint/test, no interactive confirmation bypass and no user/repository config or .env loading.
+- Uses `--subtree-only` to keep the coding scope within the configured workspace subtree.
+- Reads the optional local model-server key from the worker process environment; it is never passed as a command-line argument.
+- Requires the same exact owner-bound approval as other coding agents: `Execute task <task-id> with agent aider`.
+- The worker is disabled by default and requires Aider installed, a local OpenAI-compatible model server, and an isolated unprivileged container. The adapter is not a kernel sandbox.
+
+Official upstream references: [Aider scripting](https://aider.chat/docs/scripting.html) and [Aider options reference](https://aider.chat/docs/config/options.html).
+
 ## Hermes Agent runtime adapter
 
 MausBot includes a local Hermes CLI adapter:
