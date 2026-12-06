@@ -15,7 +15,7 @@ This repository contains a small MCP server exposing task metadata, agent regist
 - `create_video_project`, `list_video_projects`, `get_video_project`: create and retrieve validated, owner-scoped video storyboards.
 - `upload_media_asset`, `list_media_assets`, `read_media_asset`, `delete_media_asset`: private media storage for supported image, audio and video formats.
 - `list_multimodal_providers`, `analyze_image_asset`, `transcribe_audio_asset`, `understand_audio_asset`, `analyze_video_asset`: local model discovery and owner-scoped image, speech, audio-event and uploaded-video understanding.
-- `create_voice_profile`, `list_voice_profiles`, `delete_voice_profile`: private multi-voice library; a profile references an owned audio asset and exact transcript. Deleting a profile does not delete its source audio.
+- `create_voice_profile`, `list_voice_profiles`, `delete_voice_profile`: private multi-voice library; a profile references an owned audio asset and exact transcript. Deleting a profile does not delete its source audio, and referenced audio cannot be deleted until all profiles using it are removed.
 - `update_video_project`: update an owned storyboard and assign a saved voice profile ID to each scene.
 - `queue_video_render`, `list_render_outputs`: enqueue an owner-scoped render job and list private output metadata. Raw output bytes are not exposed through MCP.
 
