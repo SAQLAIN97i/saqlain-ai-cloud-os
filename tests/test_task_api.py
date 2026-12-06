@@ -12,6 +12,7 @@ from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.jobs.supervisor import WorkerSupervisor
 from src.tasks.api import create_app
 from src.tasks.store import TaskStore
+from src.video.outputs import RenderOutputStore
 
 
 class TaskApiTests(unittest.TestCase):
@@ -22,13 +23,15 @@ class TaskApiTests(unittest.TestCase):
         self.approvals = ApprovalStore(root / "approvals.json")
         self.agents = AgentRegistry(root / "agents.json")
         self.queue = SQLiteJobQueue(root / "jobs.sqlite3")
+        self.outputs = RenderOutputStore(root / "render-outputs")
         class IdleWorker:
             def run_once(self):
                 return None
         self.supervisor = WorkerSupervisor(IdleWorker())
         self.app = create_app(self.store, "test-secret", self.approvals, self.agents,
                               authenticated_actor="human:saqlain", job_queue=self.queue,
-                              worker_supervisor=self.supervisor)
+                              worker_supervisor=self.supervisor,
+                              render_output_store=self.outputs)
 
     def tearDown(self):
         self.temp_dir.cleanup()
@@ -341,6 +344,75 @@ class TaskApiTests(unittest.TestCase):
         result = b"".join(self.app(environ, lambda status, headers: captured.update(status=status)))
         self.assertTrue(captured["status"].startswith("413"))
         self.assertIn(b"body_too_large", result)
+
+
+    def test_video_download_streams_owner_scoped_output(self):
+        raw = b"\\x00\\x00\\x00\\x18ftypisom" + (b"x" * 600000)
+        record = self.outputs.save("human:saqlain", "project-1", "finished video.mp4", "video/mp4", raw)
+        environ = {}
+        setup_testing_defaults(environ)
+        environ.update({"REQUEST_METHOD": "GET",
+                        "PATH_INFO": f"/video/outputs/{record['id']}/download",
+                        "CONTENT_LENGTH": "0", "HTTP_AUTHORIZATION": "Bearer test-secret",
+                        "wsgi.input": io.BytesIO(b"")})
+        captured = {}
+        chunks = self.app(environ, lambda status, headers: captured.update(status=status, headers=dict(headers)))
+        self.assertTrue(captured["status"].startswith("200"))
+        self.assertEqual(captured["headers"]["Content-Type"], "video/mp4")
+        self.assertEqual(captured["headers"]["Content-Length"], str(len(raw)))
+        self.assertIn("filename*=UTF-8''finished%20video.mp4", captured["headers"]["Content-Disposition"])
+        self.assertNotIsInstance(chunks, (bytes, list))
+        first = next(chunks)
+        self.assertLessEqual(len(first), 256 * 1024)
+        self.assertEqual(first + b"".join(chunks), raw)
+
+    def test_video_download_hides_other_owners_and_missing_outputs(self):
+        record = self.outputs.save("user:alice", "project-1", "private.mp4", "video/mp4",
+                                   b"\\x00\\x00\\x00\\x18ftypisom")
+        authenticator = TokenAuthenticator({"a" * 40: Actor("user:alice"),
+                                             "b" * 40: Actor("user:bob")})
+        app = create_app(self.store, "unused", token_authenticator=authenticator,
+                         render_output_store=self.outputs)
+
+        def call(token, output_id):
+            environ = {}
+            setup_testing_defaults(environ)
+            environ.update({"REQUEST_METHOD": "GET",
+                            "PATH_INFO": f"/video/outputs/{output_id}/download",
+                            "CONTENT_LENGTH": "0", "HTTP_AUTHORIZATION": "Bearer " + token,
+                            "wsgi.input": io.BytesIO(b"")})
+            captured = {}
+            body = b"".join(app(environ, lambda status, headers: captured.update(status=status)))
+            return captured["status"], body
+
+        status, body = call("b" * 40, record["id"])
+        self.assertTrue(status.startswith("404"))
+        self.assertIn(b"not_found", body)
+        status, body = call("a" * 40, "00000000-0000-0000-0000-000000000000")
+        self.assertTrue(status.startswith("404"))
+
+    def test_video_download_requires_authentication(self):
+        record = self.outputs.save("human:saqlain", "project-1", "private.mp4", "video/mp4",
+                                   b"\\x00\\x00\\x00\\x18ftypisom")
+        response, body = self.request("GET", f"/video/outputs/{record['id']}/download", token="")
+        self.assertTrue(response["status"].startswith("401"))
+        self.assertIn("unauthorized", body["error"])
+
+    def test_video_download_fails_before_headers_on_corrupt_output(self):
+        record = self.outputs.save("human:saqlain", "project-1", "private.mp4", "video/mp4",
+                                   b"\\x00\\x00\\x00\\x18ftypisom")
+        path = self.outputs._path("human:saqlain", record["id"], ".mp4")
+        path.write_bytes(b"corrupt")
+        environ = {}
+        setup_testing_defaults(environ)
+        environ.update({"REQUEST_METHOD": "GET",
+                        "PATH_INFO": f"/video/outputs/{record['id']}/download",
+                        "CONTENT_LENGTH": "0", "HTTP_AUTHORIZATION": "Bearer test-secret",
+                        "wsgi.input": io.BytesIO(b"")})
+        captured = {}
+        body = b"".join(self.app(environ, lambda status, headers: captured.update(status=status)))
+        self.assertTrue(captured["status"].startswith("500"))
+        self.assertIn(b"video_output_unavailable", body)
 
 
 if __name__ == "__main__":
