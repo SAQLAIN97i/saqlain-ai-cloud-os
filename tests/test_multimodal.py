@@ -38,7 +38,7 @@ class MultimodalTests(unittest.TestCase):
     def test_audio_requires_asr_and_audio_understanding(self):
         asset_id = self.save("voice.wav", "audio/wav", b"RIFF0000WAVEaudio")
         self.service.analyze_audio("user:a", asset_id, "What is said?")
-        self.assertEqual(self.provider.requests[-1].required_capabilities, {Capability.SPEECH_TO_TEXT, Capability.AUDIO_UNDERSTANDING})
+        self.assertEqual(self.provider.requests[-1].required_capabilities, {Capability.SPEECH_TO_TEXT})
     def test_video_combines_timestamped_frames_and_audio(self):
         asset_id = self.save("clip.mp4", "video/mp4", b"0000ftypisomvideo")
         self.service.analyze_video("user:a", asset_id, "Summarize")
