@@ -40,8 +40,14 @@ No assumption is made that every third-party agent supports MCP, ACP or A2A nati
 4. **Workspace UI** — task status, approvals, logs and configuration.
 5. **State layer** — persistent task records, memory and file references.
 6. **Execution layer** — isolated terminal/browser/video execution with explicit resource and security limits.
+7. **GPU inference worker** — a separate private, persistent compute host for large open-weight models. Telegram/serverless functions are control-plane/webhook components, not assumed to provide CUDA GPUs, persistent processes or large model storage.
+8. **Multimodal models** — capability-specific local inference services: Qwen3-Omni for general audio/visual/video perception, Qwen3-ASR for Hindi speech transcription, Molmo2 for specialist visual grounding, and MOSS-TTS for multilingual speech generation.
 
-## 5. Non-negotiable deployment gate
+## 5. Multimodal compute requirement
+
+Qwen3-Omni-30B-A3B-Instruct has published BF16 minimum GPU memory estimates of about 78.85 GB for 15-second video and 144.81 GB for 120-second video under the upstream Transformers setup. These estimates vary with runtime and are not guaranteed vLLM sizing. A 30B-A3B model is not a phone model just because only 3B parameters are active per token. Use a separate GPU worker and benchmark the exact model, quantization, video duration and serving runtime. The Android phone is a remote-control client.
+
+## 6. Non-negotiable deployment gate
 
 GitHub is source control, not a persistent compute host.
 
@@ -56,7 +62,7 @@ Telegram Serverless is a possible future target, but this project must not assum
 
 If a requirement is unsupported, record it as a blocker rather than silently switching to a VPS, Termux or another host.
 
-## 6. Security
+## 7. Security
 
 - Never commit Telegram bot tokens, API keys, OAuth tokens or passwords.
 - Restrict who can control the bot; require pairing/allowlisting.
@@ -64,7 +70,7 @@ If a requirement is unsupported, record it as a blocker rather than silently swi
 - Isolate browser and terminal jobs where the runtime permits.
 - Keep audit logs for tool calls and approvals.
 
-## 7. Implementation sequence
+## 8. Implementation sequence
 
 1. Verify upstream Hermes capabilities and license.
 2. Define runtime compatibility tests for the intended hosting target.
@@ -74,6 +80,6 @@ If a requirement is unsupported, record it as a blocker rather than silently swi
 6. Build the dashboard against stable task/status APIs.
 7. Add video rendering after CPU, storage and execution limits are known.
 
-## 8. Current implementation status
+## 9. Current implementation status
 
 This repository currently contains planning documentation only. Hermes is not vendored, installed, configured or connected. No bot backend, agent runtime, database, browser worker or video renderer is running.
