@@ -238,6 +238,83 @@ async function loadSavedVoices() {
     status.textContent = "Voicebox unavailable or not configured.";
   }
 }
+
+async function fileToBase64(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+function supportedAudioMime(file) {
+  const allowed = new Set(["audio/wav", "audio/mpeg", "audio/ogg", "audio/mp4"]);
+  if (allowed.has(file.type)) return file.type;
+  const extension = (file.name.split(".").pop() || "").toLowerCase();
+  return ({wav:"audio/wav", mp3:"audio/mpeg", ogg:"audio/ogg", m4a:"audio/mp4"})[extension] || "";
+}
+async function createMossVoiceProfile() {
+  const status = document.querySelector("#voice-create-status");
+  const button = document.querySelector("#create-voice-profile");
+  const file = document.querySelector("#voice-reference-file").files[0];
+  const name = document.querySelector("#voice-profile-name").value.trim();
+  const transcript = document.querySelector("#voice-reference-transcript").value.trim();
+  const mimeType = file ? supportedAudioMime(file) : "";
+  if (!file || !mimeType || !name || !transcript) {
+    status.textContent = "Choose a supported WAV/MP3/OGG/M4A sample and enter its name and exact transcript.";
+    return;
+  }
+  if (file.size > 5_000_000) {
+    status.textContent = "Reference audio must be 5 MB or smaller.";
+    return;
+  }
+  button.disabled = true;
+  status.textContent = "Uploading the private reference sample and creating the voice profile…";
+  try {
+    const response = await apiRequest("/video/voices/profiles", {
+      method: "POST",
+      body: JSON.stringify({
+        name,
+        filename: file.name,
+        mime_type: mimeType,
+        content_base64: await fileToBase64(file),
+        reference_transcript: transcript,
+        language: document.querySelector("#voice-profile-language").value.trim(),
+        instructions: document.querySelector("#voice-profile-instructions").value.trim()
+      })
+    });
+    document.querySelector("#voice-reference-file").value = "";
+    document.querySelector("#voice-reference-transcript").value = "";
+    status.textContent = "Saved private MOSS voice profile: " + response.profile.name;
+    await loadSavedVoices();
+  } catch (error) {
+    status.textContent = "Could not create voice profile: " + error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+async function deleteSelectedVoiceProfile() {
+  if (!discoveredVoice || discoveredVoice.source !== "moss") return;
+  if (!window.confirm("Delete this voice profile? Its reference audio will be retained.")) return;
+  const status = document.querySelector("#voice-create-status");
+  const button = document.querySelector("#delete-voice-profile");
+  button.disabled = true;
+  try {
+    await apiRequest("/video/voices/profiles/" + encodeURIComponent(discoveredVoice.id), {method:"DELETE"});
+    const sceneVoice = document.querySelector("#scene-voice");
+    if (sceneVoice && sceneVoice.value === discoveredVoice.id) sceneVoice.value = "";
+    discoveredVoice = null;
+    document.querySelector("#selected-voice").textContent = "Select a voice to view its details.";
+    button.hidden = true;
+    status.textContent = "Voice profile deleted. Its reference audio remains in private media storage.";
+    await loadSavedVoices();
+  } catch (error) {
+    status.textContent = "Could not delete profile: " + error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
 async function loadPresetVoices() {
   const status = document.querySelector("#voice-status");
   const target = document.querySelector("#preset-voices");
@@ -261,6 +338,8 @@ function showSelectedVoice(voice) {
   discoveredVoice = voice;
   const voiceInput = document.querySelector("#scene-voice");
   if (voiceInput) voiceInput.value = voice.selection_value || voice.name || "";
+  const deleteButton = document.querySelector("#delete-voice-profile");
+  if (deleteButton) deleteButton.hidden = voice.source !== "moss";
   const target = document.querySelector("#selected-voice");
   const details = [
     ["Name", voice.name], ["Selection value", voice.selection_value],
@@ -274,6 +353,8 @@ function showSelectedVoice(voice) {
 }
 document.querySelector("#refresh-voices")?.addEventListener("click", loadSavedVoices);
 document.querySelector("#load-presets")?.addEventListener("click", loadPresetVoices);
+document.querySelector("#create-voice-profile")?.addEventListener("click", createMossVoiceProfile);
+document.querySelector("#delete-voice-profile")?.addEventListener("click", deleteSelectedVoiceProfile);
 
 
 function readSceneEditor() {
