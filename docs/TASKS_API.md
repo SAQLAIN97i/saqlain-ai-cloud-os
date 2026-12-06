@@ -72,3 +72,13 @@ opt-in local provider router):
 - Video analysis currently sends native video to a compatible Omni model unless
   a trusted VideoExtractor is injected. Model request-size/context limits still
   apply; large/long video file-based sampling is a future integration.
+
+
+## Queued storyboard image generation
+
+- `POST /video/projects/{project_id}/scenes/{scene_number}/image` queues a local ComfyUI image job when `SAQLAIN_IMAGE_ENABLED=1` is set in both the authenticated API process and the trusted worker environment.
+- Optional JSON fields: `prompt_override`, `negative_prompt`, and `seed`. The workflow graph and node IDs are deployment-owned; callers cannot upload or modify the workflow.
+- The API derives the owner from the authenticated bearer token and returns `202 Accepted` with safe job metadata. Poll `GET /jobs/{job_id}`; when completed, the generated asset is stored privately and attached to the selected scene.
+- The storyboard editor exposes a **Generate scene image** action and refreshes the selected project when the background job completes.
+
+The reserved `video-renderer` adapter is injected by the trusted worker factory, so the render endpoint does not require a synthetic per-owner AgentRegistry record. Queueing a render does not prove that a worker is currently running; monitor the returned job status.
