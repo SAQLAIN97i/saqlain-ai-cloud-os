@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from src.multimodal.config import build_local_provider_router, build_local_tts_provider, build_local_tts_renderer_adapter
+from src.multimodal.config import build_local_ffmpeg_renderer, build_local_provider_router, build_local_tts_provider, build_local_tts_renderer_adapter
 from src.multimodal.providers.tts import MossTTSRendererAdapter
 from src.video.assets import MediaAssetStore
 
@@ -59,6 +59,18 @@ class LocalProviderConfigTests(unittest.TestCase):
             self.assertIsInstance(adapter, MossTTSRendererAdapter)
             self.assertEqual(adapter.owner_id, "owner:a")
             self.assertEqual(adapter.default_language, "Hindi")
+
+
+    def test_shared_renderer_factory_uses_owner_context_at_render_time(self):
+        with tempfile.TemporaryDirectory() as temp:
+            assets = MediaAssetStore(Path(temp) / "assets")
+            renderer = build_local_ffmpeg_renderer(
+                assets,
+                {"SAQLAIN_TTS_ENABLED": "1", "SAQLAIN_TTS_DEFAULT_LANGUAGE": "Hindi"},
+            )
+            self.assertIsInstance(renderer.speech_synthesizer, MossTTSRendererAdapter)
+            self.assertIsNone(renderer.speech_synthesizer.owner_id)
+            self.assertTrue(renderer.speech_synthesizer.supports_owner_context)
 
     def test_invalid_enable_flag_rejected(self):
         with self.assertRaises(ValueError):
