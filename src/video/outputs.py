@@ -118,6 +118,42 @@ class RenderOutputStore:
             rows = [row for row in self._rows() if row.get("owner_id") == owner]
             return list(reversed(rows[-limit:]))
 
+
+    def open_download(self, owner_id: str, output_id: str):
+        """Return verified metadata and a rewound file handle for bounded streaming.
+
+        Integrity is checked in fixed-size chunks before response headers are sent;
+        the returned handle is then rewound for the actual download.
+        """
+        owner = self._owner(owner_id)
+        with self._lock:
+            row = next((item for item in self._rows()
+                        if item.get("id") == output_id and item.get("owner_id") == owner), None)
+            if row is None:
+                return None
+            try:
+                extension = OUTPUT_TYPES[row["mime_type"]][0]
+                path = self._path(owner, row["id"], extension)
+                handle = path.open("rb")
+            except (OSError, KeyError, ValueError, TypeError) as exc:
+                raise RuntimeError("Stored render output is unavailable.") from exc
+            try:
+                if os.fstat(handle.fileno()).st_size != row.get("size_bytes"):
+                    raise RuntimeError("Stored render output integrity check failed.")
+                digest = hashlib.sha256()
+                while True:
+                    chunk = handle.read(256 * 1024)
+                    if not chunk:
+                        break
+                    digest.update(chunk)
+                if digest.hexdigest() != row.get("sha256"):
+                    raise RuntimeError("Stored render output integrity check failed.")
+                handle.seek(0)
+                return dict(row), handle
+            except Exception:
+                handle.close()
+                raise
+
     def read(self, owner_id: str, output_id: str) -> tuple[dict[str, Any], bytes] | None:
         owner = self._owner(owner_id)
         with self._lock:
