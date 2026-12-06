@@ -21,7 +21,7 @@ def register_local_chat_model(registry, owner_id: str, environ: Mapping[str, str
     expected = {
         "provider": "llama.cpp",
         "model_name": model_name,
-        "capabilities": ["general", "coding", "reasoning"],
+        "capabilities": ["coding", "general", "reasoning"],
         "data_policy": "local",
         "endpoint": endpoint.rstrip("/"),
         "enabled": True,
