@@ -721,10 +721,23 @@ def create_app(
                     return respond(start_response, "409 Conflict", {"ok": False, "error": "task_agent_not_registered"})
                 if agent.get("state") not in {"configured", "online"}:
                     return respond(start_response, "409 Conflict", {"ok": False, "error": "task_agent_not_ready"})
-                job = job_queue.enqueue(task["id"], agent_id, {
+                job_payload = {
                     "task_id": task["id"], "title": task["title"],
                     "description": task["description"], "agent_id": agent_id,
-                }, owner_id=actor_id)
+                }
+                if agent_id == "opencode":
+                    if approval_store is None:
+                        return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "approval_store_unavailable"})
+                    approval_payload, approval_error = read_payload(environ)
+                    if approval_error:
+                        return respond(start_response, approval_error[0], {"ok": False, "error": approval_error[1]})
+                    approval_id = approval_payload.get("approval_id")
+                    approval = approval_store.get(approval_id, owner_id=actor_id) if isinstance(approval_id, str) else None
+                    expected_summary = f"Execute task {task['id']} with agent opencode"
+                    if approval is None or approval.get("status") != "approved" or approval.get("action") != "execute_task" or approval.get("summary") != expected_summary:
+                        return respond(start_response, "409 Conflict", {"ok": False, "error": "opencode_execution_approval_required"})
+                    job_payload["approval_id"] = approval_id
+                job = job_queue.enqueue(task["id"], agent_id, job_payload, owner_id=actor_id)
             except (RuntimeError, OSError):
                 return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "job_queue_unavailable"})
             except ValueError as exc:
