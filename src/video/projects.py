@@ -214,7 +214,9 @@ class VideoProjectStore:
                     raise IndexError("Storyboard scene number is out of range.")
                 current = list(scenes[scene_number - 1].get("asset_ids", []))
                 if replace_existing:
-                    updated_assets = [asset_id] + [item for item in current if item != asset_id]
+                    # Keep the newly generated image first for the renderer while
+                    # retaining up to 19 previous alternates for manual selection.
+                    updated_assets = ([asset_id] + [item for item in current if item != asset_id])[:20]
                 else:
                     updated_assets = current if asset_id in current else current + [asset_id]
                 if len(updated_assets) > 20:
