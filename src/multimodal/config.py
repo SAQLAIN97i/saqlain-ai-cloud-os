@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Mapping
+from typing import Any
 
 from src.multimodal.providers.openai_compatible import (
     OpenAICompatibleASRProvider,
@@ -83,12 +84,12 @@ def build_local_tts_provider(assets: MediaAssetStore, environ: Mapping[str, str]
 
 def build_local_tts_renderer_adapter(
     assets: MediaAssetStore,
-    owner_id: str | None,
+    owner_id: str | None = None,
     environ: Mapping[str, str] | None = None,
     *,
-    voice_profiles: dict[str, dict] | Callable[[str], dict[str, dict]] | None = None,
+    voice_profiles: Any = None,
 ) -> MossTTSRendererAdapter | None:
-    """Build the FFmpeg storyboard narration adapter for one owner."""
+    """Build the MOSS renderer adapter; pass a VoiceLibraryStore for shared workers."""
     env = os.environ if environ is None else environ
     provider = build_local_tts_provider(assets, env)
     if provider is None:
@@ -106,7 +107,7 @@ def build_local_ffmpeg_renderer(
     environ: Mapping[str, str] | None = None,
     *,
     ffmpeg_binary: str = "ffmpeg",
-    voice_profiles: dict[str, dict] | Callable[[str], dict[str, dict]] | None = None,
+    voice_profiles: Any = None,
 ):
     """Build the real FFmpeg renderer with optional owner-aware MOSS narration."""
     from src.video.ffmpeg_renderer import FFmpegRenderer
