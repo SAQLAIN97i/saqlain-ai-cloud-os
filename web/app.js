@@ -533,3 +533,110 @@ async function loadRenderOutputs(projectId) {
     target.textContent = "Output listing is unavailable.";
   }
 }
+
+
+function mediaMimeType(file) {
+  const allowed = new Set([
+    "image/jpeg", "image/png", "image/webp", "image/gif",
+    "audio/mpeg", "audio/wav", "audio/ogg", "audio/mp4",
+    "video/mp4", "video/webm"
+  ]);
+  if (allowed.has(file.type)) return file.type;
+  const extension = (file.name.split(".").pop() || "").toLowerCase();
+  return ({
+    jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png", webp:"image/webp", gif:"image/gif",
+    mp3:"audio/mpeg", wav:"audio/wav", ogg:"audio/ogg", m4a:"audio/mp4",
+    mp4:"video/mp4", webm:"video/webm"
+  })[extension] || "";
+}
+function formatBytes(value) {
+  const bytes = Number(value) || 0;
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
+  if (bytes < 1073741824) return (bytes / 1048576).toFixed(1) + " MB";
+  return (bytes / 1073741824).toFixed(2) + " GB";
+}
+async function loadMediaAssets() {
+  const target = document.querySelector("#media-assets");
+  const status = document.querySelector("#media-upload-status");
+  if (!target) return;
+  try {
+    const response = await apiRequest("/media/assets");
+    const assets = Array.isArray(response.assets) ? response.assets : [];
+    target.innerHTML = assets.length ? assets.map(asset =>
+      '<article class="media-asset-card"><div class="media-asset-icon">' +
+      (asset.mime_type.startsWith("image/") ? "▧" : asset.mime_type.startsWith("video/") ? "▶" : "♫") +
+      '</div><div class="media-asset-info"><b>' + escapeHTML(asset.filename) +
+      '</b><small>' + escapeHTML(asset.mime_type) + ' · ' + formatBytes(asset.size_bytes) +
+      '</small><code>' + escapeHTML(asset.id) + '</code></div><div class="media-asset-actions">' +
+      (asset.mime_type.startsWith("image/") ?
+        '<button class="secondary-btn" type="button" data-attach-media="' + escapeHTML(asset.id) + '">Attach image</button>' : "") +
+      '<button class="secondary-btn" type="button" data-copy-media="' + escapeHTML(asset.id) + '">Copy ID</button></div></article>'
+    ).join("") : "<p>No media uploaded yet.</p>";
+    target.querySelectorAll("[data-attach-media]").forEach(button => button.addEventListener("click", () => attachMediaToScene(button.dataset.attachMedia)));
+    target.querySelectorAll("[data-copy-media]").forEach(button => button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(button.dataset.copyMedia);
+        status.textContent = "Asset ID copied. Use the matching Hermes image/audio/video analysis tool.";
+      } catch {
+        status.textContent = "Asset ID: " + button.dataset.copyMedia;
+      }
+    }));
+    if (status && !status.textContent.startsWith("Uploaded")) {
+      status.textContent = assets.length + " private asset(s) loaded. Video/audio IDs can be passed to Hermes perception tools.";
+    }
+  } catch {
+    target.innerHTML = "<p>Media library unavailable. Inject a MediaAssetStore into the authenticated workspace API.</p>";
+    if (status) status.textContent = "Could not load private media metadata.";
+  }
+}
+function attachMediaToScene(assetId) {
+  draftScenes[activeSceneIndex] = readSceneEditor();
+  const scene = draftScenes[activeSceneIndex];
+  scene.asset_ids = Array.from(new Set([...(scene.asset_ids || []), assetId]));
+  renderSceneTabs();
+  document.querySelector("#media-upload-status").textContent = "Image attached to scene " + (activeSceneIndex + 1) + ". Save the storyboard to persist it.";
+}
+async function uploadMediaAsset() {
+  const input = document.querySelector("#media-file");
+  const status = document.querySelector("#media-upload-status");
+  const button = document.querySelector("#upload-media");
+  const file = input?.files?.[0];
+  if (!file) {
+    status.textContent = "Choose a file first.";
+    return;
+  }
+  const mimeType = mediaMimeType(file);
+  if (!mimeType) {
+    status.textContent = "Unsupported file type. Choose JPEG, PNG, WebP, GIF, MP3, WAV, OGG, M4A, MP4 or WebM.";
+    return;
+  }
+  button.disabled = true;
+  status.textContent = "Uploading " + file.name + " (" + formatBytes(file.size) + ") directly to private storage…";
+  try {
+    const response = await fetch("/media/assets", {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: {
+        "Content-Type": mimeType,
+        "X-Filename": encodeURIComponent(file.name)
+      },
+      body: file
+    });
+    let body = {};
+    try { body = await response.json(); } catch {}
+    if (!response.ok || body.ok === false) throw new Error(body.error || "media_upload_failed");
+    input.value = "";
+    status.textContent = "Uploaded " + body.asset.filename + " · " + formatBytes(body.asset.size_bytes) + ".";
+    await loadMediaAssets();
+  } catch (error) {
+    status.textContent = "Upload failed: " + String(error.message || "workspace_api_unavailable") +
+      ". Check the authenticated backend and its reverse-proxy upload limit.";
+  } finally {
+    button.disabled = false;
+  }
+}
+document.querySelector("#upload-media")?.addEventListener("click", uploadMediaAsset);
+document.querySelector("#refresh-media")?.addEventListener("click", loadMediaAssets);
+loadMediaAssets();
