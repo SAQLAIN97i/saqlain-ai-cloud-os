@@ -117,6 +117,26 @@ class TaskApiTests(unittest.TestCase):
         self.assertTrue(captured["status"].startswith("404"))
         self.assertEqual(json.loads(raw.decode())["error"], "not_found")
 
+
+    def test_video_render_enqueue_requires_ready_agent_and_returns_safe_job_metadata(self):
+        project = self.video_projects.create("human:saqlain", "Render me", "9:16",
+                                             [{"narration": "", "visual_prompt": "Sunrise"}])
+        response, blocked = self.request("POST", f"/video/projects/{project['id']}/render", {})
+        self.assertTrue(response["status"].startswith("409"))
+        self.assertEqual(blocked["error"], "video_renderer_not_ready")
+
+        self.agents.register("video-renderer", "Video Renderer", "Render storyboard",
+                             owner_id="human:saqlain")
+        self.agents.update_state("video-renderer", "configured", owner_id="human:saqlain")
+        response, queued = self.request("POST", f"/video/projects/{project['id']}/render",
+                                        {"budget":{"preset":"draft","width":720,"height":1280,"fps":24}})
+        self.assertTrue(response["status"].startswith("202"))
+        self.assertEqual(queued["job"]["status"], "queued")
+        self.assertEqual(queued["job"]["agent_id"], "video-renderer")
+        stored = self.queue.get(queued["job"]["id"], owner_id="human:saqlain")
+        self.assertEqual(stored["payload"]["project_id"], project["id"])
+        self.assertNotIn("owner_id", queued["job"])
+
     def test_health_requires_auth(self):
         response, body = self.request(token="")
         self.assertTrue(response["status"].startswith("401"))
