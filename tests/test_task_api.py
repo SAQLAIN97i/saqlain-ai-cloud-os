@@ -66,6 +66,24 @@ class TaskApiTests(unittest.TestCase):
         return captured, json.loads(result.decode())
 
 
+
+    def request_raw(self, method="GET", path="/health", payload=None, token="test-secret"):
+        body = b"" if payload is None else json.dumps(payload).encode()
+        environ = {}
+        setup_testing_defaults(environ)
+        environ.update({
+            "REQUEST_METHOD": method, "PATH_INFO": path,
+            "CONTENT_LENGTH": str(len(body)), "CONTENT_TYPE": "application/json",
+            "HTTP_AUTHORIZATION": f"Bearer {token}" if token else "",
+            "wsgi.input": io.BytesIO(body),
+        })
+        captured = {}
+        def start_response(status, headers):
+            captured["status"] = status
+            captured["headers"] = dict(headers)
+        result = b"".join(self.app(environ, start_response))
+        return captured, result
+
     def test_raw_streaming_media_upload_accepts_large_video_and_is_owner_scoped(self):
         raw = b"\x00\x00\x00\x18ftypisom" + b"v" * 5_100_000
         environ = {}

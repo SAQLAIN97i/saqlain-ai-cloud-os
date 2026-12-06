@@ -74,3 +74,8 @@ This adds large-file ingestion, not unlimited model context. A perception
 provider may impose a separate request-size limit, and long videos should be
 sampled or decoded by a trusted video-analysis worker before being sent to a
 model. No public media URL or CDN is created by this endpoint.
+
+
+## Private image previews
+
+The authenticated workspace API exposes `GET /media/assets/{asset_id}/preview` for image assets only. It verifies the owner and SHA-256 integrity again before returning bytes, refuses images over 5 MB, and sends private/no-store and nosniff headers. The dashboard creates an in-memory object URL and revokes the previous preview when another image is selected. No image is exposed through a public URL or CDN.

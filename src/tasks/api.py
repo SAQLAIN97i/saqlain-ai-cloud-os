@@ -198,6 +198,39 @@ def create_app(
                 "warnings": list(result.warnings),
             })
 
+        media_preview_match = re.fullmatch(r"/media/assets/([0-9a-f-]{36})/preview", path)
+        if method == "GET" and media_preview_match:
+            if media_asset_store is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "media_assets_unavailable"})
+            asset_id = media_preview_match.group(1)
+            try:
+                metadata = media_asset_store.get_metadata(actor_id, asset_id)
+            except (OSError, RuntimeError, ValueError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "media_assets_unavailable"})
+            if metadata is None:
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            if not metadata.get("mime_type", "").startswith("image/"):
+                return respond(start_response, "415 Unsupported Media Type", {"ok": False, "error": "image_preview_only"})
+            if metadata.get("size_bytes", 0) > 5_000_000:
+                return respond(start_response, "413 Payload Too Large", {"ok": False, "error": "image_preview_too_large"})
+            try:
+                found = media_asset_store.read_bytes(actor_id, asset_id)
+            except (OSError, RuntimeError, ValueError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "media_assets_unavailable"})
+            if found is None:
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            record, raw = found
+            headers = [
+                ("Content-Type", record["mime_type"]),
+                ("Content-Length", str(len(raw))),
+                ("Content-Disposition", "inline; filename*=UTF-8''" + quote(record["filename"])),
+                ("Cache-Control", "private, no-store"),
+                ("X-Content-Type-Options", "nosniff"),
+                ("Content-Security-Policy", "default-src 'none'; sandbox"),
+            ]
+            start_response("200 OK", headers)
+            return [raw]
+
         if method == "GET" and path == "/media/assets":
             if media_asset_store is None:
                 return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "media_assets_unavailable"})
