@@ -3,6 +3,8 @@ import unittest
 from pathlib import Path
 
 from src.jobs.sqlite_queue import SQLiteJobQueue
+from src.jobs.worker import Worker
+from src.agents.registry import AgentRegistry
 from src.video.assets import MediaAssetStore
 from src.video.outputs import RenderOutputStore
 from src.video.projects import VideoProjectStore
@@ -43,7 +45,7 @@ class RenderQueueTests(unittest.TestCase):
 
     def test_adapter_persists_private_output(self):
         payload = {
-            "project_id": self.project["id"], "owner_id": "owner-a",
+            "project_id": self.project["id"], "owner_id": "owner-a", "__job_owner_id": "owner-a",
             "render_budget": {"preset": "draft"},
         }
         adapter = QueuedVideoRenderAdapter(
@@ -61,9 +63,25 @@ class RenderQueueTests(unittest.TestCase):
         )
         with self.assertRaises(LookupError):
             adapter.execute({
-                "project_id": self.project["id"], "owner_id": "owner-b",
+                "project_id": self.project["id"], "owner_id": "owner-b", "__job_owner_id": "owner-b",
                 "render_budget": {"preset": "draft"},
             }, lambda: True)
+
+
+    def test_worker_uses_queue_owner_not_payload_owner(self):
+        agents = AgentRegistry(Path(self.temp.name) / "agents.json")
+        agents.register("video-renderer", "Video Renderer", "Render", owner_id="owner-a")
+        agents.update_state("video-renderer", "configured", owner_id="owner-a")
+        job = self.queue.enqueue("render:" + self.project["id"], "video-renderer", {
+            "project_id": self.project["id"], "owner_id": "owner-b",
+            "render_budget": {"preset": "draft"},
+        }, owner_id="owner-a", max_attempts=1)
+        adapter = QueuedVideoRenderAdapter(self.projects, self.assets, self.outputs, Mp4Renderer())
+        result = Worker(self.queue, agents, {"video-renderer": adapter}, "render-worker").run_once()
+        self.assertEqual(result["job"]["id"], job["id"])
+        self.assertEqual(result["job"]["status"], "failed")
+        self.assertEqual(result["job"]["last_error"], "adapter_error:ValueError")
+        self.assertEqual(self.outputs.list_outputs("owner-a"), [])
 
     def test_adapter_rejects_invalid_output_type_and_bytes(self):
         class BadRenderer:
