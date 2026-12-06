@@ -147,6 +147,51 @@ class TaskApiTests(unittest.TestCase):
         self.assertEqual(json.loads(body.decode())["error"], "invalid_media_upload")
         self.assertEqual(self.media_assets.list_assets("human:saqlain"), [])
 
+
+    def test_private_image_preview_returns_bytes_with_safe_headers(self):
+        image = b"\x89PNG\r\n\x1a\n" + b"preview-fixture"
+        asset = self.media_assets.save_base64(
+            "human:saqlain", "generated preview.png", "image/png",
+            base64.b64encode(image).decode("ascii"),
+        )
+        response, raw = self.request_raw(
+            "GET", f"/media/assets/{asset['id']}/preview"
+        )
+        self.assertTrue(response["status"].startswith("200"))
+        self.assertEqual(response["headers"]["Content-Type"], "image/png")
+        self.assertEqual(response["headers"]["Cache-Control"], "private, no-store")
+        self.assertEqual(response["headers"]["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(raw, image)
+
+    def test_private_image_preview_rejects_missing_non_image_and_unauthenticated_assets(self):
+        audio = self.media_assets.save_base64(
+            "human:saqlain", "voice.wav", "audio/wav",
+            base64.b64encode(b"RIFF....WAVE").decode("ascii"),
+        )
+        response, _ = self.request_raw(
+            "GET", f"/media/assets/{audio['id']}/preview"
+        )
+        self.assertTrue(response["status"].startswith("415"))
+        response, _ = self.request_raw(
+            "GET", "/media/assets/11111111-1111-4111-8111-111111111111/preview"
+        )
+        self.assertTrue(response["status"].startswith("404"))
+        response, _ = self.request_raw(
+            "GET", f"/media/assets/{audio['id']}/preview", token="wrong-token"
+        )
+        self.assertTrue(response["status"].startswith("401"))
+
+    def test_private_image_preview_rejects_images_over_five_megabytes(self):
+        image = b"\x89PNG\r\n\x1a\n" + b"x" * 5_000_001
+        asset = self.media_assets.save_stream(
+            "human:saqlain", "large.png", "image/png", io.BytesIO(image),
+            content_length=len(image),
+        )
+        response, _ = self.request_raw(
+            "GET", f"/media/assets/{asset['id']}/preview"
+        )
+        self.assertTrue(response["status"].startswith("413"))
+
     def test_media_asset_listing_returns_safe_owner_scoped_metadata(self):
         asset = self.media_assets.save_base64(
             "human:saqlain", "photo.png", "image/png",
