@@ -167,23 +167,31 @@ def update_workspace_task_status(task_id: str, status: str) -> str:
 
 @server.tool(title="Enqueue assigned workspace task",
              annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=True, open_world_hint=False))
-def enqueue_assigned_workspace_task(task_id: str) -> str:
-    """Queue an assigned task for a worker; this does not execute the task."""
-    task = _store().get_task(task_id, owner_id=_actor_id())
+def enqueue_assigned_workspace_task(task_id: str, approval_id: str = "") -> str:
+    """Queue an assigned task; OpenCode requires a matching one-time approval."""
+    actor_id = _actor_id()
+    task = _store().get_task(task_id, owner_id=actor_id)
     if task is None:
         return json.dumps({"error": "task_not_found"})
     if task.get("status") != "queued":
         return json.dumps({"error": "task_not_queued"})
     agent_id = task.get("assigned_agent_id")
-    agent = next((row for row in _agents().list_agents(owner_id=_actor_id()) if row.get("id") == agent_id), None)
+    agent = next((row for row in _agents().list_agents(owner_id=actor_id) if row.get("id") == agent_id), None)
     if agent is None:
         return json.dumps({"error": "task_agent_not_registered"})
     if agent.get("state") not in {"configured", "online"}:
         return json.dumps({"error": "task_agent_not_ready"})
-    job = _jobs().enqueue(task["id"], agent_id, {
+    payload = {
         "task_id": task["id"], "title": task["title"],
         "description": task["description"], "agent_id": agent_id,
-    }, owner_id=_actor_id())
+    }
+    if agent_id == "opencode":
+        expected = f"Execute task {task['id']} with agent opencode"
+        approval = _approvals().get(approval_id, owner_id=actor_id) if approval_id else None
+        if approval is None or approval.get("status") != "approved" or approval.get("action") != "execute_task" or approval.get("summary") != expected:
+            return json.dumps({"error": "opencode_execution_approval_required"})
+        payload["approval_id"] = approval_id
+    job = _jobs().enqueue(task["id"], agent_id, payload, owner_id=actor_id)
     return json.dumps({"job": job}, ensure_ascii=False)
 
 
