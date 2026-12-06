@@ -70,6 +70,11 @@ class VoiceLibraryMCPTests(unittest.TestCase):
         ))
         self.assertEqual(updated["project"]["scenes"][0]["voice_profile"], profile["id"])
         self.assertEqual(updated["project"]["scenes"][0]["language"], "hi-IN")
+        invalid = json.loads(mcp_server.update_video_project(
+            project["id"], "Narrated", "9:16",
+            json.dumps([{"narration": "Hello", "voice_profile": "not-a-real-profile"}]),
+        ))
+        self.assertEqual(invalid["error"], "voice_profile_not_found_or_not_owned")
 
     def test_update_project_rejects_invalid_json_and_other_owner(self):
         store = VideoProjectStore(Path(self.temp.name) / "projects.json")
