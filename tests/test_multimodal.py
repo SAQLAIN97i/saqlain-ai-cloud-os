@@ -69,7 +69,7 @@ class MultimodalTests(unittest.TestCase):
                     (ExtractedFrame(180.0, bytes([255, 216, 255]) + b"frame"),),
                     b"RIFF0000WAVEaudio",
                     "audio/wav",
-                    ("Audio sample contains only the first 30 seconds.",),
+                    ("Audio understanding sampled the first 30 seconds only.",),
                 )
 
         extractor = FileOnlyExtractor()
@@ -81,6 +81,7 @@ class MultimodalTests(unittest.TestCase):
         self.assertIn("first 30 seconds", result.warnings[-1])
         request = self.provider.requests[-1]
         self.assertEqual(request.task_kind, "video")
+        self.assertIn("opening excerpt", request.prompt)
         self.assertEqual(len(request.media), 2)
         self.assertIn(Capability.AUDIO_UNDERSTANDING, request.required_capabilities)
 
