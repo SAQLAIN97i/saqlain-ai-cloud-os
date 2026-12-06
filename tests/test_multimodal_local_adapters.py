@@ -88,14 +88,21 @@ class LocalAdapterTests(unittest.TestCase):
             build.return_value.open.return_value = FakeResponse(b"ok")
             with _open_local(Request("http://127.0.0.1:8000/v1"), timeout=3):
                 pass
-        handler = build.call_args.args[0]
-        self.assertIsInstance(handler, _NoRedirect)
+        handlers = build.call_args.args
+        self.assertTrue(any(isinstance(handler, _NoRedirect) for handler in handlers))
+        self.assertTrue(any(type(handler).__name__ == "ProxyHandler" for handler in handlers))
 
     def test_remote_endpoint_rejected_by_default(self):
         for url in ("https://example.com/v1", "http://192.168.1.10:8000/v1", "http://evil.example:8000/v1", "http://localhost:8000/v1"):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 OpenAICompatibleVisionProvider("model", base_url=url)
 
+
+
+    def test_media_timestamp_must_be_finite(self):
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                MediaPart("image/jpeg", b"jpeg", timestamp_seconds=value)
 
     def test_credentials_reject_header_injection(self):
         with self.assertRaises(ValueError):
