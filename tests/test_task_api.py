@@ -67,7 +67,7 @@ class TaskApiTests(unittest.TestCase):
         self.assertFalse(body["worker"]["stop_requested"])
 
     def test_queue_summary_endpoint_redacts_payload(self):
-        job = self.queue.enqueue("task-safe", "research", {"secret_prompt": "do not expose"})
+        job = self.queue.enqueue("task-safe", "research", {"secret_prompt": "do not expose"}, owner_id="human:saqlain")
         response, body = self.request("GET", "/jobs/summary")
         self.assertTrue(response["status"].startswith("200"))
         self.assertEqual(body["queue"]["counts"]["queued"], 1)
@@ -75,6 +75,36 @@ class TaskApiTests(unittest.TestCase):
         self.assertEqual(body["queue"]["recent"][0]["id"], job["id"])
         self.assertNotIn("payload", body["queue"]["recent"][0])
         self.assertNotIn("secret_prompt", json.dumps(body))
+
+    def test_job_monitoring_is_scoped_to_authenticated_actor(self):
+        authenticator = TokenAuthenticator({
+            "a" * 40: Actor("user:alice"),
+            "b" * 40: Actor("user:bob"),
+        })
+        app = create_app(self.store, "unused-legacy-token", self.approvals, self.agents,
+                         token_authenticator=authenticator)
+        self.queue.enqueue("task-alice", "research", {}, owner_id="user:alice")
+        self.queue.enqueue("task-bob", "coding", {}, owner_id="user:bob")
+
+        def call(token):
+            environ = {}
+            setup_testing_defaults(environ)
+            environ.update({"REQUEST_METHOD": "GET", "PATH_INFO": "/jobs/summary",
+                            "HTTP_AUTHORIZATION": "Bearer " + token,
+                            "CONTENT_LENGTH": "0", "wsgi.input": io.BytesIO(b"")})
+            captured = {}
+            raw = b"".join(app(environ, lambda status, headers: captured.update(status=status)))
+            return captured["status"], json.loads(raw.decode())
+
+        status, alice = call("a" * 40)
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual(alice["queue"]["total"], 1)
+        self.assertEqual(alice["queue"]["recent"][0]["task_id"], "task-alice")
+
+        status, bob = call("b" * 40)
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual(bob["queue"]["total"], 1)
+        self.assertEqual(bob["queue"]["recent"][0]["task_id"], "task-bob")
 
     def test_monitoring_endpoints_require_auth(self):
         response, _ = self.request("GET", "/jobs/summary", token="")
