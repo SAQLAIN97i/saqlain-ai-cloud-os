@@ -7,11 +7,14 @@ commands, filesystem paths, or caller-supplied executable arguments.
 from __future__ import annotations
 
 from typing import Any, Callable, Protocol
+import time
 
 from src.video.projects import VideoProjectStore
 
 MAX_RENDER_SECONDS = 900
 MAX_OUTPUT_BYTES = 250_000_000
+DEFAULT_WALL_SECONDS = 300
+MAX_WALL_SECONDS = 1800
 MAX_WIDTH = 1920
 MAX_HEIGHT = 1920
 MAX_FPS = 30
@@ -21,7 +24,7 @@ ALLOWED_PRESETS = {"draft", "standard"}
 def validate_render_budget(budget: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(budget, dict) or set(budget) - {
         "preset", "width", "height", "fps", "max_duration_seconds",
-        "max_output_bytes",
+        "max_output_bytes", "max_wall_seconds",
     }:
         raise ValueError("Render budget contains unsupported fields.")
     preset = budget.get("preset", "draft")
@@ -30,12 +33,14 @@ def validate_render_budget(budget: dict[str, Any]) -> dict[str, Any]:
     fps = budget.get("fps", 24)
     duration = budget.get("max_duration_seconds", MAX_RENDER_SECONDS)
     output_bytes = budget.get("max_output_bytes", 100_000_000)
+    wall_seconds = budget.get("max_wall_seconds", DEFAULT_WALL_SECONDS)
     if preset not in ALLOWED_PRESETS:
         raise ValueError("Unsupported render preset.")
     for name, value, maximum in (
         ("width", width, MAX_WIDTH), ("height", height, MAX_HEIGHT),
         ("fps", fps, MAX_FPS), ("max_duration_seconds", duration, MAX_RENDER_SECONDS),
         ("max_output_bytes", output_bytes, MAX_OUTPUT_BYTES),
+        ("max_wall_seconds", wall_seconds, MAX_WALL_SECONDS),
     ):
         if not isinstance(value, int) or isinstance(value, bool) or value < 1 or value > maximum:
             raise ValueError(f"{name} must be an integer between 1 and {maximum}.")
@@ -44,6 +49,7 @@ def validate_render_budget(budget: dict[str, Any]) -> dict[str, Any]:
     return {
         "preset": preset, "width": width, "height": height, "fps": fps,
         "max_duration_seconds": duration, "max_output_bytes": output_bytes,
+        "max_wall_seconds": wall_seconds,
     }
 
 
@@ -90,7 +96,18 @@ def execute_render(
         raise ValueError("Project duration exceeds the render budget.")
     if not heartbeat():
         raise RuntimeError("Render job lease was lost before execution.")
-    result = renderer.render(project, asset_reader, normalized, heartbeat)
+    deadline = time.monotonic() + normalized["max_wall_seconds"]
+
+    def guarded_heartbeat() -> bool:
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Render exceeded its wall-clock budget.")
+        if not heartbeat():
+            return False
+        return time.monotonic() < deadline
+
+    result = renderer.render(project, asset_reader, normalized, guarded_heartbeat)
+    if time.monotonic() >= deadline:
+        raise TimeoutError("Render exceeded its wall-clock budget.")
     if not isinstance(result, dict):
         raise TypeError("Renderer result must be a dictionary.")
     size = result.get("output_bytes")
