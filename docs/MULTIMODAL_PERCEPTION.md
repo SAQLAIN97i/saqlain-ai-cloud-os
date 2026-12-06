@@ -48,8 +48,8 @@ The TTS adapter sends to `http://127.0.0.1:8002/v1/audio/speech`. The example po
 - Local OpenAI-compatible vision and ASR HTTP adapters with loopback-only endpoint validation, bounded timeouts/responses and no default hosted-service access.
 - Local Qwen3-Omni adapter for mixed image/audio/video requests through the documented vLLM-Omni Chat Completions format; native video input can request embedded-audio processing and bypass a separate FFmpeg decoder.
 - Local MOSS-TTS-Local-Transformer-v1.5 adapter for Hindi-capable WAV generation, optional style/language hints and owner-scoped reference-audio voice cloning; WAV headers and duration are validated.
-- MOSS-TTS renderer adapter matches the existing FFmpeg storyboard narration interface, passes each scene's language and delivery style, and supports deployment-mapped private voice profiles; non-default speech speed is explicitly rejected until render-time tempo processing is implemented.
-- Environment-based provider factory with all model integrations disabled by default; it only permits loopback HTTP endpoints and can enable Omni, ASR and specialist vision independently.
+- MOSS-TTS renderer adapter matches the FFmpeg storyboard narration interface, passes per-scene language/style, resolves voice-reference assets under the authenticated project's owner, and supports FFmpeg atempo processing from 0.25× to 4×.
+- Environment-based provider factory with all model integrations disabled by default; it only permits loopback HTTP endpoints and can enable Omni, ASR and specialist vision independently. A renderer factory assembles FFmpeg with an owner-aware MOSS-TTS adapter for shared multi-user workers.
 - Dedicated Hindi-capable Qwen3-ASR route is kept separate from Qwen3-Omni because the latter's published speech-input list does not include Hindi.
 - Fake-adapter tests; no model weights, provider SDK, decoder or remote endpoint is bundled.
 
@@ -71,6 +71,6 @@ No model weights, inference server, ASR/TTS runtime, FFmpeg decoder, streaming i
 2. Confirm exact model/runtime license and hardware needs.
 3. Deploy a compatible vLLM-Omni build with Qwen3-Omni-30B-A3B-Instruct and run live image/audio/video adapter contract tests.
 4. Deploy Qwen3-ASR separately for Hindi transcription and verify accuracy on Indian-accented/noisy speech.
-5. Deploy SGLang-Omni with MOSS-TTS-Local-Transformer-v1.5 and run the local TTS adapter tests; then connect its reference-audio cloning to the dashboard Voice Library and implement render-time speech tempo processing.
+5. Deploy SGLang-Omni with MOSS-TTS-Local-Transformer-v1.5 and run live TTS tests; connect its owner-scoped reference-audio cloning to persistent dashboard Voice Library profiles.
 6. Add trusted FFmpeg extraction only for fallback models that need frame sampling; verify malformed media handling/resource limits.
 7. Only then expose perception tools to Hermes and the Telegram/dashboard interfaces.
