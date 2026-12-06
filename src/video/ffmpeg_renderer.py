@@ -80,7 +80,15 @@ class FFmpegRenderer:
                             raise RuntimeError("Render job lease was lost before narration generation.")
                         voice = scene.get("voice_profile") or None
                         speed = float(scene.get("speech_speed", 1.0))
-                        if voice is not None or speed != 1.0:
+                        if getattr(self.speech_synthesizer, "supports_scene_metadata", False):
+                            generated = self.speech_synthesizer.synthesize(
+                                narration,
+                                voice=voice,
+                                speed=speed,
+                                language=scene.get("language") or None,
+                                instructions=scene.get("delivery_style") or None,
+                            )
+                        elif voice is not None or speed != 1.0:
                             generated = self.speech_synthesizer.synthesize(narration, voice=voice, speed=speed)
                         else:
                             generated = self.speech_synthesizer.synthesize(narration)
