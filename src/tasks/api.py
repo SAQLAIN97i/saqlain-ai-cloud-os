@@ -738,6 +738,16 @@ def create_app(
                     if approval is None or approval.get("status") != "approved" or approval.get("action") != "execute_task" or approval.get("summary") != expected_summary:
                         return respond(start_response, "409 Conflict", {"ok": False, "error": "agent_execution_approval_required"})
                     job_payload["approval_id"] = approval_id
+                    metadata = approval.get("metadata", {})
+                    if isinstance(metadata, dict) and "mausbot_plan_id" in metadata:
+                        plan_id = metadata.get("mausbot_plan_id")
+                        if (not isinstance(plan_id, str) or not TASK_ID_RE.fullmatch(plan_id)
+                                or metadata.get("task_id") != task["id"]
+                                or metadata.get("agent_id") != agent_id):
+                            return respond(start_response, "409 Conflict", {
+                                "ok": False, "error": "mausbot_plan_approval_mismatch",
+                            })
+                        job_payload["mausbot_plan_id"] = plan_id
                 job = job_queue.enqueue(task["id"], agent_id, job_payload, owner_id=actor_id)
             except (RuntimeError, OSError):
                 return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "job_queue_unavailable"})
