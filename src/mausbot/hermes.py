@@ -125,6 +125,15 @@ class HermesCLIAdapter:
         stderr = bytearray()
         overflow = threading.Event()
 
+        def terminate_process():
+            try:
+                if os.name == "posix":
+                    os.killpg(process.pid, signal.SIGTERM)
+                else:
+                    process.terminate()
+            except (ProcessLookupError, OSError):
+                pass
+
         def drain(stream, sink):
             while True:
                 chunk = stream.read(8192)
@@ -135,10 +144,7 @@ class HermesCLIAdapter:
                     sink.extend(chunk[:remaining])
                 if len(chunk) > remaining:
                     overflow.set()
-                    try:
-                        process.terminate()
-                    except OSError:
-                        pass
+                    terminate_process()
 
         out_thread = threading.Thread(target=drain, args=(process.stdout, stdout), daemon=True)
         err_thread = threading.Thread(target=drain, args=(process.stderr, stderr), daemon=True)
@@ -158,6 +164,10 @@ class HermesCLIAdapter:
                 process.kill()
             process.wait()
             raise RuntimeError("Hermes task exceeded the configured timeout.") from None
+        except (BrokenPipeError, OSError):
+            terminate_process()
+            process.wait()
+            raise RuntimeError("Hermes closed its input stream unexpectedly.") from None
         finally:
             try:
                 process.stdin.close()
