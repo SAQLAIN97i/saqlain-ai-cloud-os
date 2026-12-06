@@ -14,10 +14,10 @@ A regression test checks this boundary in `tests/test_compose_worker_environment
 
 ## Important limitation
 
-This is a reduction in secret exposure, not a complete per-agent sandbox. The worker process still receives the credentials configured for its enabled specialists (including the OpenClaw Gateway token in the Codespaces profile) and can access the shared SQLite/task/approval/plan data volume. Agent CLIs started as child processes may be able to inspect same-UID process metadata on a host that has not applied additional process isolation. The current unified worker is not a kernel security boundary.
+This is a reduction in secret exposure, not a complete per-agent sandbox. The worker process still receives the credentials configured for its enabled specialists (including the OpenCode server password and OpenClaw Gateway token in the Codespaces profile) and can access the shared SQLite/task/approval/plan data volume. Agent CLIs started as child processes may be able to inspect same-UID process metadata on a host that has not applied additional process isolation. The current unified worker is not a kernel security boundary.
 
 Therefore:
-1. The Codespaces `Dockerfile.worker` is a reviewed derived image that installs Hermes and OpenClaw; it is intended for a single owner, not untrusted multi-tenant workloads.
+1. The Codespaces `Dockerfile.worker` is a reviewed derived image that installs OpenCode, Hermes and OpenClaw; it is intended for a single owner, not untrusted multi-tenant workloads.
 2. For other deployments, enable one reviewed specialist at a time.
 3. Do not run untrusted third-party MCP servers or agent plugins in the unified worker.
 4. Use a dedicated unprivileged container and workspace mount for code/browser execution; do not mount host home directories, Docker sockets, SSH keys or unrelated secrets.
