@@ -89,7 +89,7 @@ def create_app(
             if job_queue is None:
                 return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "job_queue_unavailable"})
             try:
-                snapshot = job_queue.monitoring_snapshot()
+                snapshot = job_queue.monitoring_snapshot(owner_id=actor_id)
             except (OSError, RuntimeError):
                 return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "job_queue_unavailable"})
             return respond(start_response, "200 OK", {"ok": True, "queue": snapshot})
@@ -134,7 +134,7 @@ def create_app(
                 job = job_queue.enqueue(task["id"], agent_id, {
                     "task_id": task["id"], "title": task["title"],
                     "description": task["description"], "agent_id": agent_id,
-                })
+                }, owner_id=actor_id)
             except (RuntimeError, OSError):
                 return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "job_queue_unavailable"})
             except ValueError as exc:
