@@ -89,7 +89,7 @@ class LocalAdapterTests(unittest.TestCase):
             with _open_local(Request("http://127.0.0.1:8000/v1"), timeout=3):
                 pass
         handlers = build.call_args.args
-        self.assertTrue(any(isinstance(handler, _NoRedirect) for handler in handlers))
+        self.assertTrue(any(handler is _NoRedirect or isinstance(handler, _NoRedirect) for handler in handlers))
         self.assertTrue(any(type(handler).__name__ == "ProxyHandler" for handler in handlers))
 
     def test_remote_endpoint_rejected_by_default(self):
