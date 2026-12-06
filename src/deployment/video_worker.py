@@ -38,6 +38,8 @@ def build_supervisor() -> WorkerSupervisor:
     if not root.is_absolute():
         raise ValueError("SAQLAIN_DATA_DIR must be an absolute path.")
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if os.name == "posix":
+        os.chmod(root, 0o700)
 
     queue = SQLiteJobQueue(_data_path("JOB_QUEUE_PATH", "jobs.sqlite3", root))
     agents = AgentRegistry(_data_path("AGENT_REGISTRY_PATH", "agents.json", root))
@@ -49,7 +51,7 @@ def build_supervisor() -> WorkerSupervisor:
     # The API/MCP process and this worker must point at the same persistent
     # voice-library file and media asset root.
     env = dict(os.environ)
-    env.setdefault("VOICE_LIBRARY_PATH", str(_data_path("VOICE_LIBRARY_PATH", "voice-library.json", root)))
+    env["VOICE_LIBRARY_PATH"] = str(_data_path("VOICE_LIBRARY_PATH", "voice-library.json", root))
     renderer = build_local_ffmpeg_renderer(
         assets,
         env,
