@@ -56,7 +56,7 @@ if [[ "$other_agents_enabled" == "yes" ]] && { [[ "$hermes_enabled" == "yes" ]] 
   echo "Unsupported agent flags are enabled. This Codespaces image includes OpenCode, Hermes and OpenClaw only; disable Aider, OpenHands and MCP_AGENT until their runtimes are installed."
   exit 1
 fi
-if [[ "$local_model_enabled" != "yes" ]] && { [[ "$hermes_enabled" == "yes" ]] || [[ "$openclaw_enabled" == "yes" ]]; }; then
+if [[ "$local_model_enabled" != "yes" ]] && { [[ "$hermes_enabled" == "yes" ]] || [[ "$openclaw_enabled" == "yes" ]] || [[ "$opencode_enabled" == "yes" ]]; }; then
   docker compose --profile agent-worker stop agent-worker >/dev/null 2>&1 || true
   echo "An agent runtime is enabled but SAQLAIN_LOCAL_MODEL_ENABLED is off. Enable the local model or disable OpenCode, Hermes and OpenClaw."
   exit 1
