@@ -30,7 +30,6 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Validate Docker Compose configuration
         run: |
-          cp .env.example .env
           bash .devcontainer/setup.sh
           python - <<'PY'
           from pathlib import Path
@@ -38,9 +37,12 @@ jobs:
           assert len(values['SAQLAIN_API_TOKEN']) >= 40
           assert len(values['TELEGRAM_WEBHOOK_SECRET']) >= 32
           assert values['SAQLAIN_ACTOR_ID'] == 'user:owner'
+          assert values['SAQLAIN_LOCAL_MODEL_ENABLED'] == '1'
+          assert values['MAUSBOT_HERMES_ENABLED'] == '1'
+          assert values['MAUSBOT_OPENCLAW_ENABLED'] == '1'
+          assert len(values['MAUSBOT_OPENCLAW_API_TOKEN']) >= 32
           PY
           docker compose config --quiet
-          docker compose --profile local-model --profile agent-worker config --quiet
           docker compose --profile local-model --profile agent-worker config --quiet
       - name: Build deployment image
         run: docker build --tag saqlain-ai-cloud-os:ci .
