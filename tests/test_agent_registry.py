@@ -39,7 +39,9 @@ class AgentRegistryTests(unittest.TestCase):
     def test_agent_records_are_isolated_by_owner(self):
         alice = self.registry.register("research", "Alice Research", "Research", owner_id="user:alice")
         bob = self.registry.register("research", "Bob Research", "Research", owner_id="user:bob")
-        self.assertNotEqual(alice["id"], bob["id"])
+        self.assertEqual(alice["id"], bob["id"])
+        self.assertEqual(alice["owner_id"], "user:alice")
+        self.assertEqual(bob["owner_id"], "user:bob")
         self.assertEqual([row["name"] for row in self.registry.list_agents(owner_id="user:alice")],
                          ["Alice Research"])
         self.assertEqual([row["name"] for row in self.registry.list_agents(owner_id="user:bob")],
