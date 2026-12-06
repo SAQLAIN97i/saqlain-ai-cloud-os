@@ -9,6 +9,7 @@ from typing import Any, Callable, Protocol
 
 from src.agents.registry import AgentRegistry
 from src.jobs.sqlite_queue import SQLiteJobQueue
+from src.tasks.store import TaskStore
 
 
 class JobAdapter(Protocol):
@@ -27,6 +28,7 @@ class Worker:
         adapters: dict[str, JobAdapter],
         worker_id: str,
         lease_seconds: int = 60,
+        tasks: TaskStore | None = None,
     ):
         if not isinstance(worker_id, str) or not worker_id.strip():
             raise ValueError("worker_id is required.")
@@ -37,12 +39,37 @@ class Worker:
         self.adapters = adapters
         self.worker_id = worker_id.strip()
         self.lease_seconds = lease_seconds
+        self.tasks = tasks
+
+    def _sync_task(self, job: dict[str, Any] | None) -> None:
+        """Mirror durable job state into its workspace task when configured."""
+        if self.tasks is None or job is None:
+            return
+        mapping = {
+            "queued": "queued",
+            "running": "running",
+            "completed": "completed",
+            "failed": "failed",
+            "cancelled": "cancelled",
+        }
+        status = mapping.get(job.get("status"))
+        if status is None:
+            return
+        task = self.tasks.get_task(job.get("task_id", ""))
+        if task is not None and task.get("status") != status:
+            self.tasks.update_status(task["id"], status)
 
     def run_once(self) -> dict[str, Any] | None:
         """Claim and process at most one job; return None when queue is empty."""
         job = self.queue.claim_next(self.worker_id, self.lease_seconds)
         if job is None:
             return None
+        if self.tasks is not None:
+            task = self.tasks.get_task(job["task_id"])
+            if task is None:
+                finished = self.queue.finish(job["id"], self.worker_id, False, "task_not_found")
+                return {"job": finished or self.queue.get(job["id"]), "result": None}
+            self.tasks.update_status(task["id"], "running")
 
         agent = next(
             (row for row in self.agents.list_agents()
@@ -54,6 +81,7 @@ class Worker:
             finished = self.queue.finish(
                 job["id"], self.worker_id, False, "agent_not_ready"
             )
+            self._sync_task(finished)
             return {"job": finished, "result": None}
         if adapter is None:
             finished = self.queue.finish(
@@ -73,13 +101,16 @@ class Worker:
             # Refuse to acknowledge if the lease was lost during execution.
             finished = self.queue.finish(job["id"], self.worker_id, True)
             if finished is None:
-                return {"job": self.queue.get(job["id"]), "result": result,
-                        "lease_lost": True}
+                current = self.queue.get(job["id"])
+                self._sync_task(current)
+                return {"job": current, "result": result, "lease_lost": True}
+            self._sync_task(finished)
             return {"job": finished, "result": result}
         except Exception as exc:
             finished = self.queue.finish(
                 job["id"], self.worker_id, False,
                 f"adapter_error:{type(exc).__name__}",
             )
-            return {"job": finished or self.queue.get(job["id"]),
-                    "result": None, "error": "adapter_execution_failed"}
+            current = finished or self.queue.get(job["id"])
+            self._sync_task(current)
+            return {"job": current, "result": None, "error": "adapter_execution_failed"}
