@@ -73,13 +73,13 @@ class FFmpegVideoExtractorTests(unittest.TestCase):
     def test_total_media_budget_skips_extra_frames(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            frame = bytes([255, 216, 255]) + b"x" * 9000
+            frame = bytes([255, 216, 255]) + b"x" * 200_000
             ffmpeg, ffprobe = self.make_tools(root, frame_bytes=frame, audio=False)
             source = root / "video.mp4"
             source.write_bytes(b"video")
             result = FFmpegVideoExtractor(
-                ffmpeg, ffprobe, max_frames=3, max_frame_bytes=16000,
-                max_total_bytes=10000, audio_sample_seconds=0,
+                ffmpeg, ffprobe, max_frames=3, max_frame_bytes=250_000,
+                max_total_bytes=300_000, audio_sample_seconds=0,
             ).extract_file(source, max_frames=3)
             self.assertEqual(len(result.frames), 1)
             self.assertTrue(any("media budget" in warning for warning in result.warnings))
