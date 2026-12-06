@@ -29,10 +29,12 @@ The deployment factory creates the same owner-scoped MausBot registry, task stor
 - `/help` — list commands.
 - `/chat <text>` — chat with a registered local model. Remote models are not selected automatically.
 - `/task <text>` — plan a general task and create a human approval request.
-- `/code <text>` — plan a coding task and create a human approval request.
+- `/code <text>` — plan a coding task for Aider.
+- `/opencode <text>` — plan a coding task for OpenCode.
 - `/agents` — list owner-scoped agents and readiness.
 - `/models` — list owner-scoped model registrations.
 - `/approve <approval_id>` — approve your pending task request.
+- `/reject <approval_id>` — reject your pending task request.
 - `/enqueue <task_id> <approval_id>` — enqueue an approved task.
 - `/status <task_id>` — check task status.
 
