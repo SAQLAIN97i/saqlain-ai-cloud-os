@@ -13,6 +13,7 @@ from src.jobs.supervisor import WorkerSupervisor
 from src.tasks.api import create_app
 from src.tasks.store import TaskStore
 from src.video.outputs import RenderOutputStore
+from src.video.projects import VideoProjectStore
 
 
 class TaskApiTests(unittest.TestCase):
@@ -24,6 +25,7 @@ class TaskApiTests(unittest.TestCase):
         self.agents = AgentRegistry(root / "agents.json")
         self.queue = SQLiteJobQueue(root / "jobs.sqlite3")
         self.outputs = RenderOutputStore(root / "render-outputs")
+        self.video_projects = VideoProjectStore(root / "video-projects.json")
         class IdleWorker:
             def run_once(self):
                 return None
@@ -31,7 +33,7 @@ class TaskApiTests(unittest.TestCase):
         self.app = create_app(self.store, "test-secret", self.approvals, self.agents,
                               authenticated_actor="human:saqlain", job_queue=self.queue,
                               worker_supervisor=self.supervisor,
-                              render_output_store=self.outputs)
+                              render_output_store=self.outputs, video_project_store=self.video_projects)
 
     def tearDown(self):
         self.temp_dir.cleanup()
@@ -83,6 +85,37 @@ class TaskApiTests(unittest.TestCase):
         unavailable_response, unavailable = self.request("GET", "/video/voices/profiles")
         self.assertTrue(unavailable_response["status"].startswith("503"))
         self.assertEqual(unavailable["error"], "voicebox_unavailable")
+
+
+    def test_video_project_api_saves_scene_voice_and_enforces_owner_scope(self):
+        scenes = [{"narration": "Hello", "visual_prompt": "A warm sunrise", "duration_seconds": 4,
+                   "voice_profile": "Hindi Narrator", "language": "hi-IN", "speech_speed": 1.1}]
+        response, created = self.request("POST", "/video/projects",
+                                         {"title": "Story", "aspect_ratio": "9:16", "scenes": scenes})
+        self.assertTrue(response["status"].startswith("201"))
+        project_id = created["project"]["id"]
+        self.assertEqual(created["project"]["scenes"][0]["voice_profile"], "Hindi Narrator")
+        changed = [{"narration": "Hello again", "visual_prompt": "A sunrise", "duration_seconds": 5,
+                    "voice_profile": "Character Voice", "language": "hi-IN", "speech_speed": 0.9}]
+        response, updated = self.request("PUT", f"/video/projects/{project_id}",
+                                         {"title": "Story updated", "aspect_ratio": "9:16", "scenes": changed})
+        self.assertTrue(response["status"].startswith("200"))
+        self.assertEqual(updated["project"]["scenes"][0]["voice_profile"], "Character Voice")
+        response, listed = self.request("GET", "/video/projects")
+        self.assertTrue(response["status"].startswith("200"))
+        self.assertEqual(listed["projects"][0]["title"], "Story updated")
+
+        other = create_app(self.store, "other-secret", video_project_store=self.video_projects,
+                           authenticated_actor="user:bob")
+        env = {}
+        setup_testing_defaults(env)
+        env.update({"REQUEST_METHOD":"GET","PATH_INFO":f"/video/projects/{project_id}",
+                    "CONTENT_LENGTH":"0","HTTP_AUTHORIZATION":"Bearer other-secret",
+                    "wsgi.input":io.BytesIO(b"")})
+        captured = {}
+        raw = b"".join(other(env, lambda status, headers: captured.update(status=status)))
+        self.assertTrue(captured["status"].startswith("404"))
+        self.assertEqual(json.loads(raw.decode())["error"], "not_found")
 
     def test_health_requires_auth(self):
         response, body = self.request(token="")
