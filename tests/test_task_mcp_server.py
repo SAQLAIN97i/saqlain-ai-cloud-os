@@ -23,6 +23,7 @@ class TaskMcpServerTests(unittest.TestCase):
             "APPROVAL_STORE_PATH": str(root / "approvals.json"),
             "JOB_QUEUE_PATH": str(root / "jobs.sqlite3"),
             "SAQLAIN_ACTOR_ID": "test:user",
+            "MEMORY_STORE_PATH": str(root / "memory.json"),
         })
         self.env_patch.start()
 
@@ -43,7 +44,8 @@ class TaskMcpServerTests(unittest.TestCase):
             "create_workspace_task", "update_workspace_task_status",
             "list_workspace_agents", "create_approval_request",
             "list_pending_approval_requests", "enqueue_assigned_workspace_task",
-            "list_workspace_jobs",
+            "list_workspace_jobs", "save_workspace_memory", "search_workspace_memory",
+            "list_workspace_memories", "delete_workspace_memory",
         })
 
     def test_task_lifecycle_tools(self):
@@ -132,6 +134,24 @@ class TaskMcpServerTests(unittest.TestCase):
         self.assertEqual(approval["approval"]["owner_id"], "test:user")
         self.assertEqual(approval["approval"]["requested_by"], "test:user")
         self.assertEqual([row["owner_id"] for row in approvals["approvals"]], ["test:user"])
+
+    def test_memory_tools_persist_and_scope_to_actor(self):
+        async def scenario():
+            async with Client(server) as client:
+                saved = await client.call_tool("save_workspace_memory", {
+                    "title": "Architecture", "content": "Hermes orchestrates specialist agents",
+                    "category": "project"
+                })
+                memory = json.loads(saved.content[0].text)["memory"]
+                searched = await client.call_tool("search_workspace_memory", {"query": "Hermes"})
+                listed = await client.call_tool("list_workspace_memories", {})
+                deleted = await client.call_tool("delete_workspace_memory", {"memory_id": memory["id"]})
+                return memory, json.loads(searched.content[0].text), json.loads(listed.content[0].text), json.loads(deleted.content[0].text)
+        memory, searched, listed, deleted = self.run_async(scenario())
+        self.assertEqual(memory["owner_id"], "test:user")
+        self.assertEqual(searched["memories"][0]["id"], memory["id"])
+        self.assertEqual(listed["memories"][0]["id"], memory["id"])
+        self.assertTrue(deleted["deleted"])
 
     def test_rejects_invalid_status_without_mutating_task(self):
         async def scenario():
