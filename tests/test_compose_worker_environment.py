@@ -23,6 +23,11 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
         self.assertNotIn("SAQLAIN_API_TOKEN", self.worker)
         self.assertNotIn("SAQLAIN_API_CREDENTIALS_JSON", self.worker)
 
+
+    def test_worker_uses_reviewed_hermes_image_and_persistent_home(self):
+        self.assertIn("dockerfile: Dockerfile.worker", self.worker)
+        self.assertIn("hermes-data:/app/.hermes", self.worker)
+
     def test_worker_receives_only_explicit_runtime_configuration(self):
         self.assertIn("SAQLAIN_WORKER_FACTORY:", self.worker)
         self.assertIn("SAQLAIN_ACTOR_ID:", self.worker)
