@@ -75,3 +75,15 @@ gunicorn src.deployment.workspace_api:application --bind 127.0.0.1:8080
 ```
 
 This is a reference factory, not a deployed API service. Keep it on a private interface behind the authenticated proxy; do not bind the bearer-authenticated WSGI app directly to a public interface.
+
+
+## Multimodal Studio
+
+The dashboard's Multimodal Studio uses the authenticated local-perception API:
+
+- `GET /multimodal/providers` lists configured local model IDs and declared capabilities. The status is configuration-only; it does not claim that a model server has been live-probed.
+- `POST /multimodal/assets` uploads a private image, audio or video asset (5 MB decoded media limit; 7 MB JSON envelope).
+- `POST /multimodal/analyze` accepts `kind` (`image`, `audio` or `video`), an owned `asset_id`, a prompt and an optional audio `transcribe` flag.
+- `GET /multimodal/assets` lists the current actor's assets; `DELETE /multimodal/assets/{asset_id}` removes an asset unless a voice profile still references it.
+
+The workspace API factory builds a `PerceptionService` with only the local providers explicitly enabled in the environment. Qwen3-Omni can receive an uploaded video natively; image-only requests can route to Qwen3-VL, and speech transcription can route to Qwen3-ASR. Audio-event analysis and video understanding require the appropriate Omni capability. If no compatible local model is enabled, the API fails closed and does not fabricate an answer. No uploaded media is sent to a hosted provider by default.
