@@ -34,8 +34,8 @@ def _local_base_url(value: str) -> str:
         port = parsed.port
     except ValueError as exc:
         raise ValueError("Inference base URL has an invalid port.") from exc
-    if port not in (None, 80):
-        raise ValueError("Only the default local HTTP port is supported by this adapter.")
+    if port is not None and not 1 <= port <= 65535:
+        raise ValueError("Inference base URL port is invalid.")
     return value.rstrip("/")
 
 
