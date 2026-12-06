@@ -6,6 +6,7 @@ import json
 import struct
 import wave
 from dataclasses import dataclass
+from collections.abc import Callable
 from io import BytesIO
 from urllib.error import HTTPError, URLError
 from urllib.request import Request
@@ -69,11 +70,11 @@ class MossTTSProvider:
                 rate = stream.getframerate()
                 frames = stream.getnframes()
                 channels = stream.getnchannels()
-                if rate <= 0 or frames <= 0 or channels <= 0:
+                if rate != 48000 or frames <= 0 or channels != 2:
                     raise ValueError
                 return frames / float(rate), rate, channels
         except (wave.Error, EOFError, ValueError, struct.error) as exc:
-            raise RuntimeError("MOSS-TTS returned an invalid or empty WAV file.") from exc
+            raise RuntimeError("MOSS-TTS must return a non-empty 48 kHz stereo WAV file.") from exc
 
     def synthesize(
         self,
@@ -150,9 +151,10 @@ class MossTTSProvider:
 class MossTTSRendererAdapter:
     """Adapt MOSS-TTS to the existing FFmpegRenderer narration interface.
 
-    Named scene voice profiles resolve through the owner's persistent voice
-    library. Non-default speech-speed changes are rejected until render-time
-    audio tempo processing is configured.
+    Named scene voice profiles resolve through the current project's owner
+    in the persistent voice library. The shared adapter receives owner context
+    from the trusted queue-fetched project, never from the job payload.
+    FFmpeg applies speech speed after synthesis.
     """
 
     handles_speed = False
@@ -168,30 +170,47 @@ class MossTTSRendererAdapter:
         "th": "Thai", "tr": "Turkish", "vi": "Vietnamese", "yue": "Cantonese",
     }
 
-    def __init__(self, provider: MossTTSProvider, owner_id: str, *,
-                 voice_profiles: dict[str, dict] | None = None,
+    supports_owner_context = True
+
+    def __init__(self, provider: MossTTSProvider, owner_id: str | None = None, *,
+                 voice_profiles: dict[str, dict] | Callable[[str], dict[str, dict]] | None = None,
                  voice_library: VoiceLibraryStore | None = None,
                  default_language: str | None = None):
-        if not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 120:
+        if owner_id is not None and (
+            not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 120
+        ):
             raise ValueError("A valid renderer owner is required.")
-        if voice_profiles is not None and not isinstance(voice_profiles, dict):
-            raise ValueError("Voice profile mappings must be a dictionary.")
-        if voice_profiles is not None and len(voice_profiles) > 100:
+        if voice_profiles is not None and not isinstance(voice_profiles, dict) and not callable(voice_profiles):
+            raise ValueError("Voice profile mappings must be a dictionary or owner-scoped resolver.")
+        if isinstance(voice_profiles, dict) and len(voice_profiles) > 100:
             raise ValueError("At most 100 MOSS voice profiles may be mapped.")
+        if default_language is not None and (
+            not isinstance(default_language, str) or not default_language.strip() or len(default_language) > 32
+        ):
+            raise ValueError("Default TTS language must contain 1–32 characters.")
         self.provider = provider
-        self.owner_id = owner_id
+        self.owner_id = owner_id.strip() if owner_id else None
         self.voice_profiles = voice_profiles or {}
         self.voice_library = voice_library
         self.default_language = default_language
 
     def synthesize(self, text: str, *, voice: str | None = None, speed: float = 1.0,
-                   language: str | None = None, instructions: str | None = None) -> dict:
-        if not isinstance(speed, (int, float)) or isinstance(speed, bool) or speed != 1.0:
-            raise ValueError("MOSS-TTS scene speed changes require the render-time tempo adapter; use 1.0 for now.")
+                   language: str | None = None, instructions: str | None = None,
+                   owner_id: str | None = None) -> dict:
+        if not isinstance(speed, (int, float)) or isinstance(speed, bool) or not 0.25 <= speed <= 4.0:
+            raise ValueError("Speech speed must be between 0.25 and 4.0.")
+        effective_owner = self.owner_id or owner_id
+        if not isinstance(effective_owner, str) or not effective_owner.strip() or len(effective_owner) > 120:
+            raise ValueError("A trusted owner context is required for MOSS-TTS synthesis.")
+        if self.owner_id is not None and owner_id is not None and owner_id != self.owner_id:
+            raise ValueError("MOSS-TTS renderer owner does not match the render project owner.")
+        profiles = self.voice_profiles(effective_owner) if callable(self.voice_profiles) else self.voice_profiles
+        if not isinstance(profiles, dict) or len(profiles) > 100:
+            raise ValueError("Owner voice profile resolver returned an invalid mapping.")
         profile = {}
         if voice and voice != "default":
-            stored = self.voice_library.get(self.owner_id, voice) if self.voice_library is not None else None
-            profile = stored if stored is not None else self.voice_profiles.get(voice)
+            stored = self.voice_library.get(effective_owner, voice) if self.voice_library is not None else None
+            profile = stored if stored is not None else profiles.get(voice)
             if not isinstance(profile, dict):
                 raise LookupError("The selected scene voice profile does not exist for this owner.")
         selected_language = profile.get("language") or language or self.default_language
@@ -199,7 +218,7 @@ class MossTTSRendererAdapter:
             selected_language = self._LANGUAGE_NAMES.get(selected_language.lower().split("-", 1)[0], selected_language)
         selected_instructions = profile.get("instructions") or instructions
         result = self.provider.synthesize(
-            self.owner_id,
+            effective_owner,
             text,
             voice=profile.get("voice", "default"),
             language=selected_language,
