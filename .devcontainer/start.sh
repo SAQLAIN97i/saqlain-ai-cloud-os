@@ -58,7 +58,7 @@ docker compose up -d --build api
 
 if [[ "$hermes_enabled" == "yes" || "$openclaw_enabled" == "yes" ]]; then
   if [[ "$local_model_enabled" != "yes" ]]; then
-    echo "Hermes is enabled but SAQLAIN_LOCAL_MODEL_ENABLED is off. Enable the local model or disable Hermes."
+    echo "Hermes/OpenClaw is enabled but SAQLAIN_LOCAL_MODEL_ENABLED is off. Enable the local model or disable both agents."
     exit 1
   fi
   docker compose --profile agent-worker --profile local-model up -d --build agent-worker
