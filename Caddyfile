@@ -5,7 +5,7 @@
 {$DOMAIN} {
     encode zstd gzip
 
-    handle /telegram/* {
+    handle_path /telegram/* {
         reverse_proxy telegram-webhook:8081
     }
 
