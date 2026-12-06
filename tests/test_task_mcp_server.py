@@ -49,6 +49,7 @@ class TaskMcpServerTests(unittest.TestCase):
             "list_workspace_memories", "delete_workspace_memory", "save_workspace_file",
             "list_workspace_files", "read_workspace_file", "delete_workspace_file",
             "browser_navigate", "browser_read_page", "browser_click", "browser_fill",
+            "browser_navigate", "browser_read_page", "browser_click", "browser_fill",
         })
 
     def test_task_lifecycle_tools(self):
