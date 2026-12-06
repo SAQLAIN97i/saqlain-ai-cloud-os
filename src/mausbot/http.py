@@ -188,14 +188,20 @@ class MausBotHTTPAPI:
                     self.task_store.update_status(task_record["id"], "failed", owner_id=owner_id)
                     raise RuntimeError("Task assignment failed after task creation.")
                 summary = f"Execute task {task_record['id']} with agent {agent_id}"
-                approval = self.approval_store.create(
-                    "execute_task", summary, owner_id, owner_id=owner_id,
-                    metadata={
-                        "mausbot_plan_id": plan["plan_id"],
-                        "task_id": task_record["id"],
-                        "agent_id": agent_id,
-                    },
-                )
+                try:
+                    approval = self.approval_store.create(
+                        "execute_task", summary, owner_id, owner_id=owner_id,
+                        metadata={
+                            "mausbot_plan_id": plan["plan_id"],
+                            "task_id": task_record["id"],
+                            "agent_id": agent_id,
+                        },
+                    )
+                except (OSError, RuntimeError, ValueError):
+                    self.task_store.update_status(task_record["id"], "failed", owner_id=owner_id)
+                    raise
+                self.task_store.update_status(task_record["id"], "waiting_approval", owner_id=owner_id)
+                assigned = self.task_store.get_task(task_record["id"], owner_id=owner_id)
                 return self._respond(start_response, "202 Accepted", {
                     "ok": True, "task": assigned, "plan": plan,
                     "approval": approval,
