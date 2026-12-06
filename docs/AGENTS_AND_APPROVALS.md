@@ -186,3 +186,12 @@ This is only an authentication primitive for trusted server-side integration. It
 Task records now carry an `owner_id`. The authenticated WSGI API supplies the server-resolved actor ID for task creation, listing, retrieval, status changes, agent assignment and enqueue lookup. A user requesting another actor's task receives the same not-found response as for a missing task. Older task records without an owner are treated as `system:legacy` and are not visible through actor-scoped API requests. Internal store calls may omit `owner_id` for trusted worker/MCP operations; those internal interfaces must not be exposed directly to untrusted clients.
 
 **Isolation is currently task-API scoped, not full workspace multi-tenancy.** Approval listing/decisions, agent registry, worker/queue monitoring and job listing are still shared/global surfaces. The current queue schema does not persist a tenant owner, and the dashboard monitor returns global aggregate metadata. Do not grant untrusted users access to those endpoints until ownership is enforced there too. A single bearer credential still maps to one actor unless the multi-actor authenticator is configured.
+
+
+## Approval tenant ownership
+
+Approval records now carry an `owner_id`. The authenticated API supports `POST /approvals`, derives the owner and requester from the server-resolved actor, scopes `GET /approvals/pending` to that actor, and scopes `POST /approvals/{id}/decision` so another actor receives 404. Caller-supplied requester/owner/decision-maker identity is not trusted.
+
+Approval records created by older versions without an owner are treated as `system:legacy` and are not visible through actor-scoped API requests. Trusted internal store/MCP calls may still use unscoped methods; do not expose those methods directly to untrusted clients. The MCP approval tools currently use this trusted internal path and do not yet carry an end-user tenant context.
+
+This milestone isolates the approval HTTP API only. Agent registry and job/worker monitoring remain shared, and the task API still requires an additional audit of every task lookup path before production multi-tenant use.
