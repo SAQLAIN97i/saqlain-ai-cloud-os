@@ -2,12 +2,15 @@ import base64
 import json
 import tempfile
 import unittest
+import wave
+from io import BytesIO
 from pathlib import Path
 from urllib.request import Request
 from unittest.mock import patch
 
 from src.multimodal.models import Capability, MediaPart, PerceptionRequest
 from src.multimodal.pipeline import PerceptionService
+from src.multimodal.providers.tts import MossTTSProvider
 from src.multimodal.router import ProviderRegistration, ProviderRouter
 from src.video.assets import MediaAssetStore
 from src.multimodal.providers.openai_compatible import (
@@ -83,6 +86,54 @@ class LocalAdapterTests(unittest.TestCase):
         self.assertTrue(sent["messages"][0]["content"][0]["video_url"]["url"].startswith("data:video/mp4;base64,"))
 
 
+
+
+    @staticmethod
+    def make_wav():
+        buffer = BytesIO()
+        with wave.open(buffer, "wb") as stream:
+            stream.setnchannels(1)
+            stream.setsampwidth(2)
+            stream.setframerate(48000)
+            stream.writeframes(b"\\x00\\x00" * 4800)
+        return buffer.getvalue()
+
+    def test_moss_tts_generates_hindi_wav_and_uses_owner_scoped_voice_reference(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store = MediaAssetStore(Path(temp) / "assets")
+            reference = store.save_base64(
+                "owner:a", "voice.wav", "audio/wav",
+                base64.b64encode(self.make_wav()).decode(),
+            )
+            provider = MossTTSProvider(store)
+            with patch("src.multimodal.providers.tts._open_local",
+                       return_value=FakeResponse(self.make_wav())) as mocked:
+                result = provider.synthesize(
+                    "owner:a", "Namaste, kaise hain?", voice="default",
+                    language="Hindi", instructions="Warm documentary narration",
+                    reference_asset_id=reference["id"], reference_transcript="Hello there.",
+                )
+            self.assertEqual(result.mime_type, "audio/wav")
+            self.assertAlmostEqual(result.duration_seconds, 0.1, places=2)
+            self.assertEqual(result.sample_rate, 48000)
+            payload = json.loads(mocked.call_args.args[0].data.decode())
+            self.assertEqual(payload["language"], "Hindi")
+            self.assertEqual(payload["ref_text"], "Hello there.")
+            self.assertTrue(payload["ref_audio"].startswith("data:audio/wav;base64,"))
+
+    def test_moss_tts_rejects_voice_reference_from_another_owner(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store = MediaAssetStore(Path(temp) / "assets")
+            reference = store.save_base64(
+                "owner:a", "voice.wav", "audio/wav",
+                base64.b64encode(self.make_wav()).decode(),
+            )
+            provider = MossTTSProvider(store)
+            with self.assertRaises(LookupError):
+                provider.synthesize(
+                    "owner:b", "Hello", reference_asset_id=reference["id"],
+                    reference_transcript="Hello",
+                )
 
     def test_qwen_omni_audio_event_understanding_adapter(self):
         provider = OpenAICompatibleOmniProvider()
