@@ -14,8 +14,8 @@ class MausBotHTTPAPITests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.registry = MausBotRegistry(Path(self.temp.name) / "registry.json")
         self.auth = TokenAuthenticator({
-            "alice-token": Actor("user:alice", "admin"),
-            "bob-token": Actor("user:bob", "user"),
+            "alice-token-0123456789abcdef0123456789": Actor("user:alice", "admin"),
+            "bob-token-0123456789abcdef0123456789": Actor("user:bob", "user"),
         })
         self.app = MausBotHTTPAPI(
             lambda env, start: self._respond(start, "200 OK", {"delegated": True}),
@@ -32,7 +32,7 @@ class MausBotHTTPAPITests(unittest.TestCase):
         start_response(status, [("Content-Type", "application/json"), ("Content-Length", str(len(body)))])
         return [body]
 
-    def request(self, method, path, token="alice-token", payload=None):
+    def request(self, method, path, token="alice-token-0123456789abcdef0123456789", payload=None):
         raw = b"" if payload is None else json.dumps(payload).encode()
         environ = {
             "REQUEST_METHOD": method, "PATH_INFO": path,
@@ -65,7 +65,7 @@ class MausBotHTTPAPITests(unittest.TestCase):
             "capabilities": ["coding"], "endpoint": "http://127.0.0.1:8000/v1",
         })
         _, alice = self.request("GET", "/mausbot/agents")
-        _, bob = self.request("GET", "/mausbot/agents", token="bob-token")
+        _, bob = self.request("GET", "/mausbot/agents", token="bob-token-0123456789abcdef0123456789")
         self.assertEqual(len(alice["agents"]), 1)
         self.assertEqual(bob["agents"], [])
 
@@ -92,14 +92,14 @@ class MausBotHTTPAPITests(unittest.TestCase):
     def test_unauthorized_and_oversized_requests_rejected(self):
         raw = b'{}'
         env = {"REQUEST_METHOD": "GET", "PATH_INFO": "/mausbot/agents",
-               "HTTP_AUTHORIZATION": "Bearer invalid", "CONTENT_LENGTH": "0",
+               "HTTP_AUTHORIZATION": "Bearer invalid-token-0123456789abcdef", "CONTENT_LENGTH": "0",
                "wsgi.input": io.BytesIO(b"")}
         captured = {}
         def start(status, headers): captured["status"] = status
         b"".join(self.app(env, start))
         self.assertEqual(captured["status"], "401 Unauthorized")
 
-        env["HTTP_AUTHORIZATION"] = "Bearer alice-token"
+        env["HTTP_AUTHORIZATION"] = "Bearer alice-token-0123456789abcdef0123456789"
         env["REQUEST_METHOD"] = "POST"
         env["PATH_INFO"] = "/mausbot/agents"
         env["CONTENT_LENGTH"] = "20000"
