@@ -265,6 +265,18 @@ class MediaAssetStore:
             rows = [row for row in self._read_index() if row.get("owner_id") == owner]
             return list(reversed(rows[-limit:]))
 
+    def get_metadata(self, owner_id: str, asset_id: str) -> dict[str, Any] | None:
+        """Return metadata only when an opaque asset ID belongs to the owner."""
+        owner = self._owner(owner_id)
+        if not isinstance(asset_id, str) or not re.fullmatch(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", asset_id
+        ):
+            return None
+        with self._lock:
+            row = next((item for item in self._read_index()
+                        if item.get("id") == asset_id and item.get("owner_id") == owner), None)
+            return dict(row) if row is not None else None
+
     def read_bytes(self, owner_id: str, asset_id: str) -> tuple[dict[str, Any], bytes] | None:
         owner = self._owner(owner_id)
         with self._lock:
