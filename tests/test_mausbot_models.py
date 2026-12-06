@@ -85,6 +85,16 @@ class OpenAICompatibleChatAdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             adapter.complete([{"role": "user", "content": "hello", "name": "bad"}])
 
+
+    def test_accepts_trusted_in_network_llama_cpp_endpoint(self):
+        adapter = OpenAICompatibleChatAdapter(
+            "http://llama:8080/v1", "Qwen/Qwen3-4B-GGUF:Q4_K_M",
+            http_open=self.fake_open,
+        )
+        result = adapter.complete([{"role": "user", "content": "hello"}])
+        self.assertEqual(result["text"], "Hello from local Qwen.")
+        self.assertEqual(self.requests[0][0].full_url, "http://llama:8080/v1/chat/completions")
+
     def test_rejects_oversized_and_invalid_provider_responses(self):
         adapter = OpenAICompatibleChatAdapter(
             "http://127.0.0.1:8000/v1", "model",

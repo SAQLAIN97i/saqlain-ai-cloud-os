@@ -56,6 +56,12 @@ class HermesCLIAdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.adapter(provider="custom", base_url="http://192.168.1.2:8000/v1")
 
+
+    def test_accepts_trusted_in_network_llama_model_endpoint(self):
+        adapter = self.adapter(provider="custom", base_url="http://llama:8080/v1")
+        self.assertEqual(adapter.base_url, "http://llama:8080/v1")
+        self.assertIn("http://llama:8080/v1", adapter._command())
+
     def test_rejects_missing_workspace_and_invalid_prompt(self):
         with self.assertRaises(ValueError):
             HermesCLIAdapter(self.root / "missing", "local-model", executable=str(self.executable))

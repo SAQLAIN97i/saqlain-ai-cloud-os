@@ -18,8 +18,9 @@ node_modules/
 dist/
 build/
 
-# Runtime data and logs
+# Runtime data, logs and private agent workspaces
 data/
+workspaces/
 logs/
 *.log
 
