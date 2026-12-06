@@ -24,13 +24,16 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertIn("docker compose --profile agent-worker --profile local-model up -d --build agent-worker", script)
         self.assertIn("docker compose --profile local-model up -d llama", script)
         self.assertIn("SAQLAIN_LOCAL_MODEL_ENABLED", script)
-        self.assertIn("OPENCODE|HERMES|AIDER|OPENCLAW|OPENHANDS|MCP_AGENT", script)
+        self.assertIn("MAUSBOT_HERMES_ENABLED", script)
+        self.assertIn("OPENCODE|AIDER|OPENCLAW|OPENHANDS|MCP_AGENT", script)
         self.assertIn("docker compose up -d telegram", script)
         self.assertIn("TELEGRAM_ALLOWED_USER_IDS", script)
 
     def test_setup_generates_local_secrets_without_printing_them(self):
         script = (ROOT / ".devcontainer" / "setup.sh").read_text()
         self.assertIn("secrets.token_urlsafe", script)
+        self.assertIn("SAQLAIN_LOCAL_MODEL_ENABLED", script)
+        self.assertIn("MAUSBOT_HERMES_ENABLED", script)
         self.assertIn('path.chmod(0o600)', script)
         self.assertNotIn("print(api_token)", script)
         self.assertNotIn("print(webhook_secret)", script)
