@@ -101,7 +101,8 @@ services:
     tmpfs:
       - /tmp:size=512m,mode=1777
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
 volumes:
   app-data:
