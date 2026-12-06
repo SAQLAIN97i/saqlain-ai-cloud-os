@@ -40,7 +40,11 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Authenticated worker health and queue summary API with redacted recent-job metadata.
 - Persistent specialist-agent registry and approval-request lifecycle stores.
 - Responsive web workspace with server-backed task CRUD integration and a polling cloud-runtime monitor panel (secure backend session/proxy still required).
-- Controlled browser controller and MCP tools for HTTPS navigation, bounded page reading, selector-based click/fill, and fail-closed behavior until a trusted browser runtime is injected.\n- Coding workspace foundation with bounded source inspection, path/symlink restrictions and review-only unified-diff proposals; no file writes or code execution.\n- Owner-scoped video storyboard store and MCP tools with scene narration, visual prompts, aspect ratios, duration totals and opaque asset references.\n- Private media asset manager with owner isolation, opaque IDs, base64 upload/read, MIME/signature checks, SHA-256 integrity verification and storyboard ownership validation; no public asset URLs or CDN.
+- Controlled browser controller and MCP tools for HTTPS navigation, bounded page reading, selector-based click/fill, and fail-closed behavior until a trusted browser runtime is injected.
+- Coding workspace foundation with bounded source inspection, path/symlink restrictions and review-only unified-diff proposals; no file writes or code execution.
+- Owner-scoped video storyboard store and MCP tools with scene narration, visual prompts, aspect ratios, duration totals and opaque asset references.
+- Private media asset manager with owner isolation, opaque IDs, base64 upload/read, MIME/signature checks, SHA-256 integrity verification and storyboard ownership validation; no public asset URLs or CDN.
+- Bounded video render orchestration contract with owner-checked project lookup, validated resource budgets, lease checks and an injected renderer protocol; no renderer runtime is bundled.
 - Automated unit tests through GitHub Actions.
 
 ## Planned milestones
@@ -60,14 +64,21 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Add foundational agent registry and approval records (execution/auth integration still pending)
 - [x] Add authenticated single-actor approval API and gated agent assignment (production identity/dispatch still pending)
 - [x] Enforce actor ownership for task, approval, agent registry and job-monitoring HTTP API operations (internal MCP tenant context pending)
-- [x] Scope MCP task, agent, approval and job tools to a server-configured tenant identity (separate process per tenant required)\n- [x] Add owner-scoped persistent workspace memory store and MCP tools (explicit notes; substring search)
+- [x] Scope MCP task, agent, approval and job tools to a server-configured tenant identity (separate process per tenant required)
+- [x] Add owner-scoped persistent workspace memory store and MCP tools (explicit notes; substring search)
 - [x] Add managed text-file storage with per-owner metadata, opaque IDs and safe MCP access
 - [x] Add browser policy/controller and MCP adapter contract (live browser runtime still pending)
 - [x] Add read-only coding inspection and review-only diff proposal MCP tools (apply/execute integration pending)
-- [x] Add validated video storyboard planning and owner-scoped MCP tools\n- [x] Add private owner-scoped media asset storage and MCP tools (cloud object storage, generation and rendering adapters pending)
+- [x] Add validated video storyboard planning and owner-scoped MCP tools
+- [x] Add private owner-scoped media asset storage and MCP tools (cloud object storage, generation and rendering adapters pending)
+- [x] Add bounded video render orchestration contract and fake-renderer tests (real Remotion/FFmpeg adapter and deployment pending)
 - [ ] Connect Telegram bot to a deployed backend
 - [ ] Evaluate Telegram Serverless deployment compatibility
 
-## Architecture decision\n\n- [Hermes orchestrator evaluation decision](docs/ADR-001-hermes-orchestrator.md)\n\n## Important limitation
+## Architecture decision
 
-The task API and task store are code components, not a deployed cloud service. The web UI is wired to the authenticated task and monitoring API through same-origin routes, but it cannot connect until a secure session/proxy and backend are deployed. No agent runtime, browser automation, terminal execution or video rendering service is connected yet. A persistent runtime and secure deployment endpoint are still required.
+- [Hermes orchestrator evaluation decision](docs/ADR-001-hermes-orchestrator.md)
+
+## Important limitation
+
+The task API and task store are code components, not a deployed cloud service. The web UI is wired to the authenticated task and monitoring API through same-origin routes, but it cannot connect until a secure session/proxy and backend are deployed. No agent runtime, browser automation, terminal execution or real video rendering service is connected yet. The render contract is tested with a fake adapter only. A persistent runtime and secure deployment endpoint are still required.
