@@ -64,10 +64,12 @@ class Worker:
         job = self.queue.claim_next(self.worker_id, self.lease_seconds, agent_ids=set(self.adapters))
         if job is None:
             return None
-        # Video render jobs are created directly from owner-scoped storyboard
+        # Built-in media jobs are created directly from owner-scoped storyboard
         # records and intentionally have no TaskStore row.
-        is_video_render = job.get("agent_id") == "video-renderer"
-        if self.tasks is not None and not is_video_render:
+        is_builtin_media_job = job.get("agent_id") in {
+            "video-renderer", "storyboard-image-generator"
+        }
+        if self.tasks is not None and not is_builtin_media_job:
             task = self.tasks.get_task(job["task_id"])
             if task is None:
                 finished = self.queue.finish(job["id"], self.worker_id, False, "task_not_found")
@@ -80,11 +82,12 @@ class Worker:
             None,
         )
         adapter = self.adapters.get(job.get("agent_id"))
-        # The video renderer is a reserved deployment-injected adapter, not a
-        # user-configurable remote agent. Its readiness is established by the
-        # worker factory injecting the adapter; other agents remain registry-gated.
+        # Reserved media adapters are trusted deployment-injected workers, not
+        # user-configurable remote agents. Their readiness is established by
+        # the worker factory injecting the adapter; other agents remain registry-gated.
         if (agent is None or agent.get("state") not in {"configured", "online"}) and not (
-            job.get("agent_id") == "video-renderer" and adapter is not None
+            job.get("agent_id") in {"video-renderer", "storyboard-image-generator"}
+            and adapter is not None
         ):
             finished = self.queue.finish(
                 job["id"], self.worker_id, False, "agent_not_ready"
@@ -105,7 +108,7 @@ class Worker:
 
         try:
             adapter_payload = dict(job["payload"])
-            if job.get("agent_id") == "video-renderer":
+            if job.get("agent_id") in {"video-renderer", "storyboard-image-generator"}:
                 # Queue row ownership is authoritative; never trust payload owner data.
                 adapter_payload["__job_owner_id"] = job.get("owner_id", "system:legacy")
             result = adapter.execute(adapter_payload, heartbeat)
