@@ -123,6 +123,18 @@ class MausBotTelegramHandlerTests(unittest.TestCase):
         self.assertIn("Agent: openhands", reply["text"])
         self.assertIn("Approval required:", reply["text"])
 
+    def test_delegate_routes_to_custom_mcp_agent(self):
+        self.registry.register_agent(
+            "mcp_research", "Research MCP", "mcp_stdio", "mcp-stdio",
+            ["general", "research"], owner_id="user:alice",
+            state="configured", requires_approval=True,
+        )
+        self.agents.register("mcp_research", "Research MCP", "Research agent", "mcp-stdio", owner_id="user:alice")
+        self.agents.update_state("mcp_research", "configured", owner_id="user:alice")
+        reply = self.handler.handle_update(self.update("/delegate mcp_research Research this topic"))
+        self.assertIn("Agent: mcp_research", reply["text"])
+        self.assertIn("Approval required:", reply["text"])
+
     def test_approval_cannot_be_used_for_another_task(self):
         created = self.handler.handle_update(self.update("/task Research this project"))
         task_id = created["text"].split("Task created: ", 1)[1].splitlines()[0]
