@@ -1,0 +1,15 @@
+{
+    email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+    encode zstd gzip
+
+    handle_path /telegram/* {
+        reverse_proxy telegram:8081
+    }
+
+    handle {
+        reverse_proxy api:8080
+    }
+}
