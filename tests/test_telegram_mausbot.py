@@ -111,6 +111,18 @@ class MausBotTelegramHandlerTests(unittest.TestCase):
         self.assertIn("Agent: openclaw", reply["text"])
         self.assertIn("Approval required:", reply["text"])
 
+    def test_openhands_command_creates_approval(self):
+        self.registry.register_agent(
+            "openhands", "OpenHands", "openhands-cli", "cli_adapter",
+            ["coding", "general"], owner_id="user:alice",
+            state="configured", requires_approval=True,
+        )
+        self.agents.register("openhands", "OpenHands", "Coding agent", "openhands-cli", owner_id="user:alice")
+        self.agents.update_state("openhands", "configured", owner_id="user:alice")
+        reply = self.handler.handle_update(self.update("/openhands Implement a feature"))
+        self.assertIn("Agent: openhands", reply["text"])
+        self.assertIn("Approval required:", reply["text"])
+
     def test_approval_cannot_be_used_for_another_task(self):
         created = self.handler.handle_update(self.update("/task Research this project"))
         task_id = created["text"].split("Task created: ", 1)[1].splitlines()[0]
