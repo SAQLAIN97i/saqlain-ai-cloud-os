@@ -26,11 +26,6 @@ services:
       - /tmp
     cap_drop:
       - ALL
-    read_only: true
-    tmpfs:
-      - /tmp
-    cap_drop:
-      - ALL
     security_opt:
       - no-new-privileges:true
 
