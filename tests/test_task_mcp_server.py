@@ -50,6 +50,7 @@ class TaskMcpServerTests(unittest.TestCase):
             "list_workspace_files", "read_workspace_file", "delete_workspace_file",
             "browser_navigate", "browser_read_page", "browser_click", "browser_fill",
             "inspect_project_file", "propose_project_edit",
+            "create_video_project", "list_video_projects", "get_video_project",
             "browser_navigate", "browser_read_page", "browser_click", "browser_fill",
         })
 
@@ -178,6 +179,22 @@ class TaskMcpServerTests(unittest.TestCase):
         self.assertEqual(read["content"], "# Private plan")
         self.assertTrue(deleted["deleted"])
         self.assertEqual(missing["error"], "file_not_found")
+
+    def test_video_project_mcp_tools_are_owner_scoped(self):
+        async def scenario():
+            async with Client(server) as client:
+                created = await client.call_tool("create_video_project", {
+                    "title": "Test short", "aspect_ratio": "9:16",
+                    "scenes_json": '[{"narration":"Hello","visual_prompt":"A sunrise","duration_seconds":3}]'
+                })
+                project = json.loads(created.content[0].text)["project"]
+                listed = await client.call_tool("list_video_projects", {})
+                fetched = await client.call_tool("get_video_project", {"project_id": project["id"]})
+                return project, json.loads(listed.content[0].text), json.loads(fetched.content[0].text)
+        project, listed, fetched = self.run_async(scenario())
+        self.assertEqual(project["owner_id"], "test:user")
+        self.assertEqual(listed["projects"][0]["id"], project["id"])
+        self.assertEqual(fetched["project"]["id"], project["id"])
 
     def test_coding_tools_fail_closed_without_workspace(self):
         async def scenario():
