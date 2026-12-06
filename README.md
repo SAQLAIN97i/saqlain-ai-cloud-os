@@ -27,11 +27,12 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Environment-based Telegram configuration.
 - JSON-backed task metadata store.
 - Authenticated, dependency-free WSGI task API.
+- Responsive web workspace preview with local demo tasks.
 - Automated unit tests through GitHub Actions.
 
 ## Planned milestones
 
-- [ ] Build responsive workspace UI
+- [x] Build responsive workspace UI (local demo preview)
 - [ ] Implement agent orchestration adapter
 - [ ] Add task approval workflow and agent assignment
 - [ ] Add persistent memory and file storage
@@ -42,4 +43,4 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 
 ## Important limitation
 
-The task API and task store are code components, not a deployed cloud service. No agent runtime, browser automation, terminal execution or video rendering service is connected yet. A persistent runtime and secure deployment endpoint are still required.
+The task API and task store are code components, not a deployed cloud service. The web UI currently uses browser-local demo data and is not connected to the API. No agent runtime, browser automation, terminal execution or video rendering service is connected yet. A persistent runtime and secure deployment endpoint are still required.
