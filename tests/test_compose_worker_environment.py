@@ -24,7 +24,7 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
         self.assertNotIn("SAQLAIN_API_CREDENTIALS_JSON", self.worker)
 
 
-    def test_worker_uses_reviewed_hermes_image_and_persistent_home(self):
+    def test_worker_uses_reviewed_multi_agent_image_and_persistent_home(self):
         self.assertIn("dockerfile: Dockerfile.worker", self.worker)
         self.assertIn("hermes-data:/app/.hermes", self.worker)
         self.assertIn("openclaw-data:/app/.openclaw", self.worker)
@@ -33,7 +33,7 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
         self.assertIn("MAUSBOT_OPENCODE_PASSWORD:", self.worker)
         self.assertIn("scripts/start-agent-worker.sh", self.worker)
 
-    def test_worker_image_pins_node_openclaw_and_hermes_runtimes(self):
+    def test_worker_image_pins_opencode_openclaw_and_hermes_runtimes(self):
         dockerfile = (ROOT / "Dockerfile.worker").read_text(encoding="utf-8")
         self.assertIn("node:26.14.0-bookworm-slim", dockerfile)
         self.assertIn("npm@12.2.3", dockerfile)
@@ -46,6 +46,7 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
         self.assertIn("SAQLAIN_WORKER_FACTORY:", self.worker)
         self.assertIn("SAQLAIN_ACTOR_ID:", self.worker)
         self.assertIn("MAUSBOT_OPENCODE_ENABLED:", self.worker)
+        self.assertIn("MAUSBOT_OPENCODE_PASSWORD:", self.worker)
         self.assertIn("MAUSBOT_HERMES_ENABLED:", self.worker)
         self.assertIn("MAUSBOT_OPENCLAW_ENABLED:", self.worker)
         self.assertIn("MAUSBOT_OPENCLAW_API_TOKEN:", self.worker)
