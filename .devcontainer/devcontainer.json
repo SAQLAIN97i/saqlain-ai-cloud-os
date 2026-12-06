@@ -2,7 +2,7 @@
   "name": "MausBot Cloud Workspace",
   "image": "mcr.microsoft.com/devcontainers/base:debian-12",
   "features": {
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {
       "version": "latest",
       "moby": true
     }
