@@ -64,8 +64,8 @@ def _path(env_name: str, default_name: str) -> str:
     if raw:
         path = Path(raw).expanduser()
     else:
-        raw_root = os.environ.get("SAQLAIN_DATA_DIR")
-        root = Path(raw_root).expanduser() if raw_root else _REPO_ROOT / "data"
+        raw_root = os.environ.get("SAQLAIN_DATA_DIR", "/var/lib/saqlain-ai-cloud-os")
+        root = Path(raw_root).expanduser()
         if not root.is_absolute():
             raise ValueError("SAQLAIN_DATA_DIR must be an absolute path.")
         path = root / default_name
