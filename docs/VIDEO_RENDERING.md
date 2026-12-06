@@ -15,7 +15,7 @@ or online and inject `QueuedVideoRenderAdapter` under that ID. The worker inject
 
 ## Resource limits
 
-Defaults are 720×1280, 24 fps, 900 seconds maximum project duration and 100,000,000 output bytes. Hard ceilings are 1920 pixels per dimension, 30 fps, 900 seconds of project duration and 250,000,000 output bytes. Width and height must be even. There is **no wall-clock timeout for rendering**: a render may run as long as needed. The renderer must continue calling the heartbeat callback so the worker can renew its queue lease. This does not remove output-size, project-duration, CPU/RAM, temporary-disk, concurrency or host-level safety requirements.
+Defaults are 720×1280, 24 fps and 900 seconds maximum project duration. Hard ceilings are 1920 pixels per dimension, 30 fps and 900 seconds of project duration. Width and height must be even. There is **no application-level output byte ceiling** and **no wall-clock timeout for rendering**: output size is constrained by available storage and any limits imposed by the host/platform. A render may run as long as needed, and may produce a file larger than 250 MB. The renderer must continue calling the heartbeat callback so the worker can renew its queue lease. This does not remove practical CPU/RAM, temporary-disk, concurrency or host-level safety requirements.
 
 ## Production adapter still required
 
