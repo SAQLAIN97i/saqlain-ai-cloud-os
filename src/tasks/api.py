@@ -65,8 +65,10 @@ def create_app(
         if configured_limit < 0:
             raise ValueError("MEDIA_ASSET_MAX_BYTES must be a non-negative integer.")
         media_asset_max_bytes = configured_limit or None
-    elif not isinstance(media_asset_max_bytes, int) or isinstance(media_asset_max_bytes, bool) or media_asset_max_bytes <= 0:
-        raise ValueError("media_asset_max_bytes must be a positive integer or None.")
+    elif isinstance(media_asset_max_bytes, int) and not isinstance(media_asset_max_bytes, bool) and media_asset_max_bytes == 0:
+        media_asset_max_bytes = None
+    elif not isinstance(media_asset_max_bytes, int) or isinstance(media_asset_max_bytes, bool) or media_asset_max_bytes < 0:
+        raise ValueError("media_asset_max_bytes must be a non-negative integer or None.")
 
     def respond(start_response, status: str, payload: dict):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
