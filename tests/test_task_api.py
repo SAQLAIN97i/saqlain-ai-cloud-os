@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from wsgiref.util import setup_testing_defaults
 
+from src.auth.identity import Actor, TokenAuthenticator
 from src.agents.registry import AgentRegistry
 from src.approvals.store import ApprovalStore
 from src.jobs.sqlite_queue import SQLiteJobQueue
@@ -114,6 +115,30 @@ class TaskApiTests(unittest.TestCase):
                                       {"decision": "approved", "decided_by": "attacker"})
         self.assertTrue(response["status"].startswith("200"))
         self.assertEqual(body["approval"]["decided_by"], "human:saqlain")
+
+    def test_multi_actor_token_maps_approval_to_server_identity(self):
+        authenticator = TokenAuthenticator({
+            "a" * 40: Actor("user:alice"),
+            "b" * 40: Actor("user:bob"),
+        })
+        app = create_app(self.store, "unused-legacy-token", self.approvals,
+                         authenticated_actor="fallback", token_authenticator=authenticator)
+        approval = self.approvals.create("publish_video", "Publish export", "agent:video")
+        body = json.dumps({"decision": "approved"}).encode()
+        environ = {}
+        setup_testing_defaults(environ)
+        environ.update({
+            "REQUEST_METHOD": "POST",
+            "PATH_INFO": f"/approvals/{approval['id']}/decision",
+            "CONTENT_LENGTH": str(len(body)),
+            "CONTENT_TYPE": "application/json",
+            "HTTP_AUTHORIZATION": "Bearer " + "b" * 40,
+            "wsgi.input": io.BytesIO(body),
+        })
+        captured = {}
+        result = b"".join(app(environ, lambda status, headers: captured.update(status=status)))
+        self.assertTrue(captured["status"].startswith("200"))
+        self.assertEqual(json.loads(result)["approval"]["decided_by"], "user:bob")
 
     def test_approval_decision_requires_auth(self):
         approval = self.approvals.create("publish_video", "Publish export", "agent:video")
