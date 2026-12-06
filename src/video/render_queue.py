@@ -7,7 +7,7 @@ from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.video.assets import MediaAssetStore
 from src.video.outputs import RenderOutputStore
 from src.video.projects import VideoProjectStore
-from src.video.rendering import build_render_payload, execute_render
+from src.video.rendering import build_render_payload, execute_render, validate_render_budget
 
 
 RENDER_AGENT_ID = "video-renderer"
@@ -43,6 +43,7 @@ class QueuedVideoRenderAdapter:
             raise ValueError("Invalid render job payload.")
         owner_id = payload["owner_id"]
         project_id = payload["project_id"]
+        budget = validate_render_budget(payload["render_budget"])
         project = self.projects.get(owner_id, project_id)
         if project is None:
             raise LookupError("Video project not found for this owner.")
@@ -54,15 +55,17 @@ class QueuedVideoRenderAdapter:
             return result[1]
 
         result = execute_render(
-            self.renderer, project, read_asset, payload["render_budget"], heartbeat
+            self.renderer, project, read_asset, budget, heartbeat
         )
         raw = result.get("output_bytes_data")
         mime_type = result.get("mime_type")
         filename = result.get("filename", f"{project_id}.mp4")
         if not isinstance(raw, bytes):
             raise ValueError("Renderer must return output_bytes_data as bytes.")
+        if result.get("output_bytes") != len(raw):
+            raise ValueError("Renderer output byte count does not match its data.")
         record = self.outputs.save(
             owner_id, project_id, filename, mime_type, raw,
-            max_bytes=payload["render_budget"]["max_output_bytes"],
+            max_bytes=budget["max_output_bytes"],
         )
         return {"output": record}
