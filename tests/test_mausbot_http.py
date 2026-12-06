@@ -184,6 +184,7 @@ class MausBotHTTPAPITests(unittest.TestCase):
         )
         self.assertEqual(decision_status, "200 OK")
         self.assertEqual(decision["approval"]["status"], "approved")
+        self.assertEqual(self.task_store.get_task(task_id, owner_id="user:alice")["status"], "queued")
         enqueue_status, enqueued = self.request(
             "POST", f"/tasks/{task_id}/enqueue", payload={"approval_id": approval_id},
         )
