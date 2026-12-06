@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from src.multimodal.models import Capability, MediaPart, PerceptionRequest
 from src.multimodal.pipeline import PerceptionService
-from src.multimodal.providers.tts import MossTTSProvider
+from src.multimodal.providers.tts import MossTTSProvider, MossTTSRendererAdapter
 from src.multimodal.router import ProviderRegistration, ProviderRouter
 from src.video.assets import MediaAssetStore
 from src.multimodal.providers.openai_compatible import (
@@ -120,6 +120,27 @@ class LocalAdapterTests(unittest.TestCase):
             self.assertEqual(payload["language"], "Hindi")
             self.assertEqual(payload["ref_text"], "Hello there.")
             self.assertTrue(payload["ref_audio"].startswith("data:audio/wav;base64,"))
+
+
+    def test_moss_tts_renderer_adapter_returns_renderer_contract(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store = MediaAssetStore(Path(temp) / "assets")
+            provider = MossTTSProvider(store)
+            adapter = MossTTSRendererAdapter(provider, "owner:a", default_language="Hindi")
+            with patch("src.multimodal.providers.tts._open_local",
+                       return_value=FakeResponse(self.make_wav())):
+                result = adapter.synthesize("Namaste")
+            self.assertEqual(result["mime_type"], "audio/wav")
+            self.assertAlmostEqual(result["duration_seconds"], 0.1, places=2)
+
+    def test_moss_tts_renderer_adapter_rejects_unmapped_voice_and_speed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            provider = MossTTSProvider(MediaAssetStore(Path(temp) / "assets"))
+            adapter = MossTTSRendererAdapter(provider, "owner:a")
+            with self.assertRaises(LookupError):
+                adapter.synthesize("Hello", voice="unmapped")
+            with self.assertRaises(ValueError):
+                adapter.synthesize("Hello", speed=1.25)
 
     def test_moss_tts_rejects_voice_reference_from_another_owner(self):
         with tempfile.TemporaryDirectory() as temp:
