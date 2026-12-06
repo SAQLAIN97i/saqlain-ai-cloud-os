@@ -105,6 +105,11 @@
             <label for="media-file">Choose image, audio or video<input id="media-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,audio/mpeg,audio/wav,audio/ogg,audio/mp4,video/mp4,video/webm"></label>
             <div class="media-upload-actions"><button class="primary-btn" id="upload-media" type="button">↑ Upload file</button><span id="media-upload-status" role="status">Files are uploaded directly as binary; the browser does not base64-encode large videos.</span></div>
           </div>
+          <div class="media-analysis-controls">
+            <label for="media-analysis-prompt">Analysis prompt (optional)<input id="media-analysis-prompt" type="text" maxlength="4000" placeholder="Ask about objects, actions, speech or sounds…"></label>
+            <label for="media-audio-mode">Audio analysis<select id="media-audio-mode"><option value="transcribe">Transcribe speech</option><option value="understand">Understand sounds</option></select></label>
+          </div>
+          <div id="media-analysis-result" class="media-analysis-result" aria-live="polite"><p>Choose Analyze on an uploaded image, audio or video asset to run a configured local model.</p></div>
           <div id="media-assets" class="media-asset-list"><p>Connect the authenticated workspace API to load private media.</p></div>
         </section>
         <section class="section" id="storyboard-studio">
