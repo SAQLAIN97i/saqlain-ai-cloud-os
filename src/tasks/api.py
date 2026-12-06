@@ -192,7 +192,7 @@ def create_app(
                 ):
                     return respond(start_response, "409 Conflict", {"ok": False, "error": "media_asset_in_use_by_voice_profile"})
                 if video_project_store is not None and any(
-                    asset_id in scene.get("asset_ids", [])
+                    asset_id in (scene.get("asset_ids") or [])
                     for project in video_project_store.list_projects(actor_id)
                     for scene in project.get("scenes", [])
                 ):
