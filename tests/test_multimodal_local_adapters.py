@@ -134,7 +134,7 @@ class LocalAdapterTests(unittest.TestCase):
             self.assertEqual(result["mime_type"], "audio/wav")
             self.assertAlmostEqual(result["duration_seconds"], 0.1, places=2)
 
-    def test_moss_tts_renderer_adapter_rejects_unmapped_voice_and_speed(self):
+    def test_moss_tts_renderer_adapter_rejects_unmapped_voice_but_accepts_ffmpeg_speed(self):
         with tempfile.TemporaryDirectory() as temp:
             provider = MossTTSProvider(MediaAssetStore(Path(temp) / "assets"))
             adapter = MossTTSRendererAdapter(provider, "owner:a")
@@ -144,6 +144,29 @@ class LocalAdapterTests(unittest.TestCase):
                        return_value=FakeResponse(self.make_wav())):
                 generated = adapter.synthesize("Hello", speed=1.25)
             self.assertEqual(generated["mime_type"], "audio/wav")
+
+    def test_moss_renderer_requires_trusted_owner_and_scopes_voice_assets(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store = MediaAssetStore(Path(temp) / "assets")
+            reference = store.save_base64(
+                "owner:a", "voice.wav", "audio/wav",
+                base64.b64encode(self.make_wav()).decode(),
+            )
+            adapter = MossTTSRendererAdapter(
+                MossTTSProvider(store), None,
+                voice_profiles={"asha": {
+                    "reference_asset_id": reference["id"],
+                    "reference_transcript": "Hello there.",
+                }},
+            )
+            with self.assertRaises(ValueError):
+                adapter.synthesize("Hello", voice="asha")
+            with self.assertRaises(LookupError):
+                adapter.synthesize("Hello", voice="asha", owner_id="owner:b")
+            with patch("src.multimodal.providers.tts._open_local",
+                       return_value=FakeResponse(self.make_wav())):
+                result = adapter.synthesize("Hello", voice="asha", owner_id="owner:a")
+            self.assertEqual(result["mime_type"], "audio/wav")
 
     def test_moss_tts_rejects_voice_reference_from_another_owner(self):
         with tempfile.TemporaryDirectory() as temp:
