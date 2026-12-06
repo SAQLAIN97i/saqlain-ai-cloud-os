@@ -23,7 +23,7 @@
     "8001": {
       "label": "MausBot Telegram webhook",
       "onAutoForward": "notify",
-      "visibility": "private"
+      "visibility": "public"
     }
   },
   "postCreateCommand": "bash .devcontainer/setup.sh",
