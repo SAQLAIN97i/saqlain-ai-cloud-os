@@ -768,6 +768,33 @@ class TaskApiTests(unittest.TestCase):
         self.assertTrue(response["status"].startswith("200"))
         self.assertEqual(body["task"]["assigned_agent_id"], "research")
 
+    def test_opencode_enqueue_requires_exact_approved_task_and_passes_one_time_token(self):
+        _, created = self.request("POST", "/tasks", {"title": "Review repository", "description": "Inspect the source"})
+        task_id = created["task"]["id"]
+        self.agents.register("opencode", "OpenCode", "Coding agent", "opencode-http", owner_id="human:saqlain")
+        self.agents.update_state("opencode", "configured", owner_id="human:saqlain")
+        assigned, _ = self.request("PATCH", f"/tasks/{task_id}/assignment", {"agent_id": "opencode"})
+        self.assertTrue(assigned["status"].startswith("200"))
+
+        denied, _ = self.request("POST", f"/tasks/{task_id}/enqueue", {"approval_id": "missing"})
+        self.assertTrue(denied["status"].startswith("409"))
+        wrong = self.approvals.create(
+            "execute_task", "Execute a different task with agent opencode",
+            "human:saqlain", owner_id="human:saqlain",
+        )
+        self.approvals.decide(wrong["id"], "approved", "human:saqlain", owner_id="human:saqlain")
+        denied, _ = self.request("POST", f"/tasks/{task_id}/enqueue", {"approval_id": wrong["id"]})
+        self.assertTrue(denied["status"].startswith("409"))
+
+        exact = self.approvals.create(
+            "execute_task", f"Execute task {task_id} with agent opencode",
+            "human:saqlain", owner_id="human:saqlain",
+        )
+        self.approvals.decide(exact["id"], "approved", "human:saqlain", owner_id="human:saqlain")
+        accepted, body = self.request("POST", f"/tasks/{task_id}/enqueue", {"approval_id": exact["id"]})
+        self.assertTrue(accepted["status"].startswith("202"))
+        self.assertEqual(body["job"]["payload"]["approval_id"], exact["id"])
+
     def test_assignment_rejects_unknown_agent(self):
         _, created = self.request("POST", "/tasks", {"title": "Research"})
         response, _ = self.request("PATCH", f"/tasks/{created['task']['id']}/assignment",
