@@ -1,8 +1,14 @@
+import base64
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from src.multimodal.models import Capability, MediaPart, PerceptionRequest
+from src.multimodal.pipeline import PerceptionService
+from src.multimodal.router import ProviderRegistration, ProviderRouter
+from src.video.assets import MediaAssetStore
 from src.multimodal.providers.openai_compatible import (
     OpenAICompatibleASRProvider,
     OpenAICompatibleVisionProvider,
@@ -39,6 +45,19 @@ class LocalAdapterTests(unittest.TestCase):
         self.assertIn(b"multipart/form-data", req.get_header("Content-type").encode())
         self.assertIn(b"qwen3-asr-0.6b", req.data)
         self.assertIn(b"RIFF....WAVE", req.data)
+
+
+    def test_perception_service_routes_transcription_to_asr_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store = MediaAssetStore(Path(temp) / "assets")
+            asset = store.save_base64("owner:a", "voice.wav", "audio/wav",
+                                      base64.b64encode(b"RIFF....WAVE").decode())
+            provider = OpenAICompatibleASRProvider("qwen3-asr-0.6b")
+            service = PerceptionService(store, ProviderRouter([ProviderRegistration(provider)]))
+            with patch("src.multimodal.providers.openai_compatible.urlopen",
+                       return_value=FakeResponse(b'{"text":"Namaste"}')):
+                result = service.analyze_audio("owner:a", asset["id"], "Transcribe", transcribe=True)
+            self.assertEqual(result.transcript, "Namaste")
 
     def test_remote_endpoint_rejected_by_default(self):
         for url in ("https://example.com/v1", "http://192.168.1.10:8000/v1", "http://127.0.0.1:8080/v1"):
