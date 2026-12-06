@@ -1,25 +1,28 @@
-"""Bridge an OpenCode HTTP adapter into the existing lease-based job worker."""
+"""Approval-gated, lease-aware bridges for trusted agent runtimes."""
 from __future__ import annotations
 
 import threading
 from typing import Any, Callable
 
 from src.approvals.store import ApprovalStore
+from .hermes import HermesCLIAdapter
 from .opencode import OpenCodeHTTPAdapter
 
 
-class OpenCodeQueueAdapter:
-    """Keep a queue lease alive while OpenCode works on a bounded local project."""
+class ApprovedAgentQueueAdapter:
+    """Consume one exact task approval and maintain its queue lease during execution."""
 
     def __init__(
-        self, adapter: OpenCodeHTTPAdapter, approval_store: ApprovalStore,
+        self, adapter: Any, approval_store: ApprovalStore, agent_id: str,
         lease_seconds: int = 3600,
         heartbeat_interval_seconds: float | None = None,
     ):
-        if not isinstance(adapter, OpenCodeHTTPAdapter):
-            raise TypeError("adapter must be an OpenCodeHTTPAdapter.")
+        if not callable(getattr(adapter, "execute", None)):
+            raise TypeError("adapter must implement execute(payload, context).")
         if not isinstance(approval_store, ApprovalStore):
             raise TypeError("approval_store must be an ApprovalStore.")
+        if not isinstance(agent_id, str) or not agent_id.strip():
+            raise ValueError("agent_id is required.")
         if not isinstance(lease_seconds, int) or isinstance(lease_seconds, bool) or not 30 <= lease_seconds <= 3600:
             raise ValueError("lease_seconds must be between 30 and 3600.")
         interval = heartbeat_interval_seconds if heartbeat_interval_seconds is not None else min(30.0, lease_seconds / 3)
@@ -27,6 +30,7 @@ class OpenCodeQueueAdapter:
             raise ValueError("heartbeat interval must be positive and shorter than the lease.")
         self.adapter = adapter
         self.approval_store = approval_store
+        self.agent_id = agent_id.strip()
         self.lease_seconds = lease_seconds
         self.heartbeat_interval_seconds = float(interval)
 
@@ -39,16 +43,17 @@ class OpenCodeQueueAdapter:
         task_id = payload.get("task_id")
         approval_id = payload.get("approval_id")
         if not all(isinstance(value, str) and value.strip() for value in (owner_id, task_id, approval_id)):
-            raise PermissionError("OpenCode execution requires an owner-bound approval ID.")
+            raise PermissionError(f"{self.agent_id} execution requires an owner-bound approval ID.")
         try:
             consumed = self.approval_store.consume_approved(
                 approval_id, owner_id=owner_id, action="execute_task",
-                summary=f"Execute task {task_id} with agent opencode",
+                summary=f"Execute task {task_id} with agent {self.agent_id}",
             )
         except ValueError as exc:
-            raise PermissionError("OpenCode execution approval is invalid or already consumed.") from exc
+            raise PermissionError(f"{self.agent_id} execution approval is invalid or already consumed.") from exc
         if consumed is None:
-            raise PermissionError("OpenCode execution approval was not found for this owner.")
+            raise PermissionError(f"{self.agent_id} execution approval was not found for this owner.")
+
         stop = threading.Event()
         lease_lost = threading.Event()
 
@@ -62,15 +67,44 @@ class OpenCodeQueueAdapter:
                     lease_lost.set()
                     return
 
-        thread = threading.Thread(target=maintain_lease, name="opencode-lease-heartbeat", daemon=True)
+        thread = threading.Thread(target=maintain_lease, name=f"{self.agent_id}-lease-heartbeat", daemon=True)
         thread.start()
         try:
-            result = self.adapter.execute(payload, {"lease_seconds": self.lease_seconds})
+            result = self.adapter.execute(payload, {
+                "lease_seconds": self.lease_seconds,
+                "owner_id": owner_id, "task_id": task_id, "agent_id": self.agent_id,
+            })
         finally:
             stop.set()
             thread.join(timeout=max(1.0, self.heartbeat_interval_seconds * 2))
         if lease_lost.is_set():
-            raise RuntimeError("OpenCode job lease was lost during execution.")
+            raise RuntimeError(f"{self.agent_id} job lease was lost during execution.")
         if not isinstance(result, dict):
-            raise TypeError("OpenCode adapter must return a dictionary.")
+            raise TypeError("Agent adapters must return a dictionary.")
         return result
+
+
+class OpenCodeQueueAdapter(ApprovedAgentQueueAdapter):
+    """Queue bridge for the loopback-only OpenCode HTTP adapter."""
+
+    def __init__(
+        self, adapter: OpenCodeHTTPAdapter, approval_store: ApprovalStore,
+        lease_seconds: int = 3600,
+        heartbeat_interval_seconds: float | None = None,
+    ):
+        if not isinstance(adapter, OpenCodeHTTPAdapter):
+            raise TypeError("adapter must be an OpenCodeHTTPAdapter.")
+        super().__init__(adapter, approval_store, "opencode", lease_seconds, heartbeat_interval_seconds)
+
+
+class HermesQueueAdapter(ApprovedAgentQueueAdapter):
+    """Queue bridge for the local Hermes CLI adapter."""
+
+    def __init__(
+        self, adapter: HermesCLIAdapter, approval_store: ApprovalStore,
+        lease_seconds: int = 3600,
+        heartbeat_interval_seconds: float | None = None,
+    ):
+        if not isinstance(adapter, HermesCLIAdapter):
+            raise TypeError("adapter must be a HermesCLIAdapter.")
+        super().__init__(adapter, approval_store, "hermes", lease_seconds, heartbeat_interval_seconds)
