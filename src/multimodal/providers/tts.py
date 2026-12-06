@@ -69,11 +69,11 @@ class MossTTSProvider:
                 rate = stream.getframerate()
                 frames = stream.getnframes()
                 channels = stream.getnchannels()
-                if rate <= 0 or frames <= 0 or channels <= 0:
+                if rate != 48000 or frames <= 0 or channels != 2:
                     raise ValueError
                 return frames / float(rate), rate, channels
         except (wave.Error, EOFError, ValueError, struct.error) as exc:
-            raise RuntimeError("MOSS-TTS returned an invalid or empty WAV file.") from exc
+            raise RuntimeError("MOSS-TTS must return a non-empty 48 kHz stereo WAV file.") from exc
 
     def synthesize(
         self,
