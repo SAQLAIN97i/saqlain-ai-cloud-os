@@ -47,6 +47,7 @@ class TaskMcpServerTests(unittest.TestCase):
             "list_pending_approval_requests", "enqueue_assigned_workspace_task",
             "list_workspace_jobs", "save_workspace_memory", "search_workspace_memory",
             "list_workspace_memories", "delete_workspace_memory", "save_workspace_file",
+            "list_workspace_files", "read_workspace_file", "delete_workspace_file", "save_workspace_file",
             "list_workspace_files", "read_workspace_file", "delete_workspace_file",
         })
 
