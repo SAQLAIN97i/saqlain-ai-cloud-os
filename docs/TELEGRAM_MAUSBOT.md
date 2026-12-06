@@ -10,7 +10,7 @@ Set:
 - TELEGRAM_ALLOWED_USER_IDS (comma-separated numeric Telegram user IDs)
 - TELEGRAM_MAUSBOT_ENABLED=1
 - SAQLAIN_ACTOR_ID for a single-owner deployment, or TELEGRAM_ACTOR_MAP_JSON for explicit per-user owner mapping
-- SAQLAIN_DATA_DIR and the same optional store paths used by the workspace API and workers
+- SAQLAIN_DATA_DIR and the same optional store paths used by the workspace API and workers, including MAUSBOT_PLAN_STORE_PATH
 
 Example multi-user mapping:
 
@@ -22,7 +22,7 @@ TELEGRAM_ACTOR_MAP_JSON={"123456789":"user:alice","987654321":"user:bob"}
 
 Every allowed Telegram user must map to exactly one owner ID. These IDs must match the authenticated workspace API and the dedicated agent worker's SAQLAIN_ACTOR_ID. The owner mapping is server configuration; a Telegram message cannot choose its owner.
 
-The deployment factory creates the same owner-scoped MausBot registry, task store, agent registry, SQLite queue and approval store used by the workspace API and workers. Keep the data directory and all configured store paths identical across these processes.
+The deployment factory creates the same owner-scoped MausBot registry, durable SQLite plan store, task store, agent registry, SQLite queue and approval store used by the workspace API and workers. Keep the data directory and all configured store paths identical across these processes. Use the unified worker factory `src.deployment.mausbot_multi_worker:build_supervisor` to host every explicitly enabled specialist behind one shared queue; run one process per actor and use unique worker IDs when scaling.
 
 ## Commands
 
@@ -47,7 +47,7 @@ Current executable agents are OpenCode, Hermes, Aider, OpenClaw and OpenHands. T
 
 ## Approval flow
 
-A `/task` or `/code` request creates a task and a pending approval; it does not start an agent. Review the task, then send `/approve <approval_id>`. Finally send `/enqueue <task_id> <approval_id>`. The bot verifies owner, task ID, agent assignment, worker readiness and exact approval summary. The worker consumes the approval once before execution.
+A `/task` or `/code` request creates a task and a pending approval; it does not start an agent. Review the task, then send `/approve <approval_id>`. Finally send `/enqueue <task_id> <approval_id>`. The bot verifies owner, task ID, agent assignment, worker readiness and exact approval summary. The worker consumes the approval once before execution. The approved queue payload carries the MausBot plan ID; the unified worker atomically claims it and marks the plan completed or failed. A worker crash after claim leaves it running for operator recovery and is not automatically replayed.
 
 MCP cannot approve its own requests. Telegram authorization is based on Telegram's numeric sender ID plus the server-side owner map; the webhook secret is checked before parsing the update.
 
@@ -59,7 +59,7 @@ MCP cannot approve its own requests. Telegram authorization is based on Telegram
 - Run OpenCode, Hermes, Aider, OpenClaw and OpenHands workers in separate unprivileged containers with only their project and persistent data mounts. Their adapters do not implement a kernel sandbox.
 - Hermes still reads its trusted local MCP/skill configuration; review those integrations separately.
 - Telegram accepts private-chat text commands plus supported photo, audio/voice, animation, video and media-document uploads. Media is fetched only from the fixed Telegram Bot API host, stored in the owner-scoped private media store, and analyzed with allow_remote=false. No public media URL is created. By default, analysis runs in a bounded background thread so the webhook can acknowledge quickly. Enable the local Qwen3-VL, Qwen3-ASR and/or Qwen3-Omni provider as appropriate.
-- The default media limit is 20 MB (TELEGRAM_MEDIA_MAX_BYTES can be configured up to 100 MB where the Telegram Bot API deployment permits it); TELEGRAM_MEDIA_MAX_CONCURRENT controls background concurrency (1–8). Large/long video requests remain subject to the selected model server's context and request limits. Background-thread processing requires a persistent WSGI process and is not durable across a process crash/restart; use a persistent host, not a short-lived serverless function, for this mode. TELEGRAM_MEDIA_BACKGROUND=0 switches to synchronous processing, which can exceed Telegram's webhook timeout.
+- The default media limit is 20 MB (TELEGRAM_MEDIA_MAX_BYTES can be configured up to 100 MB where the Telegram Bot API deployment permits it); TELEGRAM_MEDIA_MAX_CONCURRENT controls background concurrency (1–8). When `SAQLAIN_VIDEO_EXTRACTOR_ENABLED=1` and trusted FFmpeg/FFprobe are installed, large video uploads can use bounded-memory timestamped frame/audio sampling; otherwise the configured native video path is used. Large/long video requests remain subject to the selected model server's context and request limits. Background-thread processing requires a persistent WSGI process and is not durable across a process crash/restart; use a persistent host, not a short-lived serverless function, for this mode. TELEGRAM_MEDIA_BACKGROUND=0 switches to synchronous processing, which can exceed Telegram's webhook timeout.
 - If local chat inference is unavailable, /chat returns an explicit error rather than fabricating a response.
 
 The WSGI callable remains available at `src.telegram.wsgi:application`. Health checks remain available at `/health`; readiness reports configuration/initialization status at `/ready`.
