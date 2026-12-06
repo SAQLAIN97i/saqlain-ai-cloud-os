@@ -36,6 +36,26 @@ class AgentRegistryTests(unittest.TestCase):
     def test_unknown_agent(self):
         self.assertIsNone(self.registry.update_state("missing", "offline"))
 
+    def test_agent_records_are_isolated_by_owner(self):
+        alice = self.registry.register("research", "Alice Research", "Research", owner_id="user:alice")
+        bob = self.registry.register("research", "Bob Research", "Research", owner_id="user:bob")
+        self.assertNotEqual(alice["id"], bob["id"])
+        self.assertEqual([row["name"] for row in self.registry.list_agents(owner_id="user:alice")],
+                         ["Alice Research"])
+        self.assertEqual([row["name"] for row in self.registry.list_agents(owner_id="user:bob")],
+                         ["Bob Research"])
+        self.assertEqual(self.registry.list_agents(owner_id="user:carol"), [])
+
+    def test_agent_state_update_is_owner_scoped(self):
+        self.registry.register("research", "Alice Research", "Research", owner_id="user:alice")
+        self.assertIsNone(self.registry.update_state("research", "online", owner_id="user:bob"))
+        self.assertEqual(self.registry.list_agents(owner_id="user:alice")[0]["state"], "planned")
+
+    def test_legacy_agents_are_not_visible_to_user_tenants(self):
+        self.registry.register("legacy", "Legacy Agent", "Internal")
+        self.assertEqual(self.registry.list_agents(owner_id="user:alice"), [])
+        self.assertEqual(self.registry.list_agents(owner_id="system:legacy")[0]["id"], "legacy")
+
     def test_state_vocabulary(self):
         self.assertEqual(VALID_STATES, {"planned", "configured", "online", "offline", "error"})
 
