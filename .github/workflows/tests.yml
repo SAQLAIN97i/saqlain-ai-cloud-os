@@ -30,8 +30,5 @@ jobs:
         run: docker build --tag saqlain-ai-cloud-os:ci .
       - name: Validate Caddy reverse-proxy configuration
         run: |
-          docker run --rm \\
-            -e DOMAIN=example.com \\
-            -e ACME_EMAIL=admin@example.com \\
-            -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" \\
+          docker run --rm -e DOMAIN=example.com -e ACME_EMAIL=admin@example.com -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
             caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
