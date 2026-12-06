@@ -17,6 +17,7 @@ def create_app(
     *,
     http_open: Callable = urlopen,
     max_body_bytes: int = MAX_WEBHOOK_BODY_BYTES,
+    update_handler=None,
 ):
     """Create a WSGI app; HTTPS termination belongs to the hosting platform."""
     if not isinstance(max_body_bytes, int) or isinstance(max_body_bytes, bool) or max_body_bytes < 1:
@@ -75,6 +76,7 @@ def create_app(
             webhook_secret=config.webhook_secret,
             allowed_user_ids=config.allowed_user_ids,
             http_open=http_open,
+            update_handler=update_handler,
         )
         status_text = {
             200: "200 OK", 400: "400 Bad Request", 401: "401 Unauthorized",
@@ -93,8 +95,16 @@ def application(environ, start_response):
     global _default_app
     if _default_app is None:
         try:
-            _default_app = create_app(load_config())
-        except ValueError:
+            config = load_config()
+            enabled = os.environ.get("TELEGRAM_MAUSBOT_ENABLED", "0").strip().lower()
+            if enabled in {"1", "true", "yes", "on"}:
+                from src.deployment.telegram_mausbot import build_handler
+                _default_app = create_app(config, update_handler=build_handler(config).handle_update)
+            elif enabled in {"0", "false", "no", "off", ""}:
+                _default_app = create_app(config)
+            else:
+                raise ValueError("TELEGRAM_MAUSBOT_ENABLED must be a boolean value.")
+        except (ValueError, OSError):
             # Keep health checks available while readiness reports misconfiguration.
             _default_app = create_app(None)
     return _default_app(environ, start_response)
