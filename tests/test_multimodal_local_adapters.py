@@ -94,10 +94,10 @@ class LocalAdapterTests(unittest.TestCase):
     def make_wav():
         buffer = BytesIO()
         with wave.open(buffer, "wb") as stream:
-            stream.setnchannels(1)
+            stream.setnchannels(2)
             stream.setsampwidth(2)
             stream.setframerate(48000)
-            stream.writeframes(b"\x00\x00" * 4800)
+            stream.writeframes(b"\x00\x00\x00\x00" * 4800)
         return buffer.getvalue()
 
     def test_moss_tts_generates_hindi_wav_and_uses_owner_scoped_voice_reference(self):
@@ -118,6 +118,7 @@ class LocalAdapterTests(unittest.TestCase):
             self.assertEqual(result.mime_type, "audio/wav")
             self.assertAlmostEqual(result.duration_seconds, 0.1, places=2)
             self.assertEqual(result.sample_rate, 48000)
+            self.assertEqual(result.channels, 2)
             payload = json.loads(mocked.call_args.args[0].data.decode())
             self.assertEqual(payload["language"], "Hindi")
             self.assertEqual(payload["ref_text"], "Hello there.")
@@ -135,14 +136,16 @@ class LocalAdapterTests(unittest.TestCase):
             self.assertEqual(result["mime_type"], "audio/wav")
             self.assertAlmostEqual(result["duration_seconds"], 0.1, places=2)
 
-    def test_moss_tts_renderer_adapter_rejects_unmapped_voice_and_speed(self):
+    def test_moss_tts_renderer_adapter_rejects_unmapped_voice_and_supports_ffmpeg_speed(self):
         with tempfile.TemporaryDirectory() as temp:
             provider = MossTTSProvider(MediaAssetStore(Path(temp) / "assets"))
             adapter = MossTTSRendererAdapter(provider, "owner:a")
             with self.assertRaises(LookupError):
                 adapter.synthesize("Hello", voice="unmapped")
-            with self.assertRaises(ValueError):
-                adapter.synthesize("Hello", speed=1.25)
+            with patch("src.multimodal.providers.tts._open_local",
+                       return_value=FakeResponse(self.make_wav())):
+                generated = adapter.synthesize("Hello", speed=1.25)
+            self.assertEqual(generated["mime_type"], "audio/wav")
 
 
     def test_moss_renderer_resolves_named_voice_from_persistent_library(self):
@@ -158,10 +161,10 @@ class LocalAdapterTests(unittest.TestCase):
                 language="hi-IN", instructions="Calm voice",
             )
             provider = MossTTSProvider(assets)
-            adapter = MossTTSRendererAdapter(provider, "owner:a", voice_library=library)
+            adapter = MossTTSRendererAdapter(provider, None, voice_library=library)
             with patch("src.multimodal.providers.tts._open_local",
                        return_value=FakeResponse(self.make_wav())) as mocked:
-                adapter.synthesize("Namaste", voice=profile["id"])
+                adapter.synthesize("Namaste", voice=profile["id"], owner_id="owner:a")
             payload = json.loads(mocked.call_args.args[0].data.decode())
             self.assertEqual(payload["ref_text"], "A clear reference transcript.")
             self.assertEqual(payload["language"], "Hindi")
@@ -177,9 +180,9 @@ class LocalAdapterTests(unittest.TestCase):
             )
             library = VoiceLibraryStore(Path(temp) / "voices.json", assets)
             profile = library.create("owner:a", "Private", reference["id"], "Private transcript.")
-            adapter = MossTTSRendererAdapter(MossTTSProvider(assets), "owner:b", voice_library=library)
+            adapter = MossTTSRendererAdapter(MossTTSProvider(assets), None, voice_library=library)
             with self.assertRaises(LookupError):
-                adapter.synthesize("Hello", voice=profile["id"])
+                adapter.synthesize("Hello", voice=profile["id"], owner_id="owner:b")
 
     def test_moss_tts_rejects_voice_reference_from_another_owner(self):
         with tempfile.TemporaryDirectory() as temp:
