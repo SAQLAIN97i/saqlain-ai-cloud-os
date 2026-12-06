@@ -14,10 +14,13 @@ from src.jobs.supervisor import WorkerSupervisor
 from src.auth.identity import TokenAuthenticator
 from src.video.outputs import RenderOutputStore
 from src.video.projects import VideoProjectStore
+from src.video.assets import MediaAssetStore
+from src.multimodal.voice_library import VoiceLibraryStore
 from src.video.render_queue import enqueue_video_render, RENDER_AGENT_ID
 from .store import TaskStore
 
 MAX_BODY_BYTES = 16_384
+MAX_VOICE_UPLOAD_BODY_BYTES = 7_000_000
 TASK_ID_RE = re.compile(r"^[0-9a-f-]{36}$")
 APPROVAL_ID_RE = TASK_ID_RE
 
@@ -34,6 +37,8 @@ def create_app(
     render_output_store: RenderOutputStore | None = None,
     voicebox_client=None,
     video_project_store: VideoProjectStore | None = None,
+    media_asset_store: MediaAssetStore | None = None,
+    voice_library_store: VoiceLibraryStore | None = None,
 ) -> Callable:
     """Build a bearer-authenticated WSGI app.
 
@@ -54,14 +59,14 @@ def create_app(
         ])
         return [body]
 
-    def read_payload(environ):
+    def read_payload(environ, max_bytes: int = MAX_BODY_BYTES):
         try:
             length = int(environ.get("CONTENT_LENGTH") or "0")
         except ValueError:
             return None, ("400 Bad Request", "invalid_content_length")
         if length < 0:
             return None, ("400 Bad Request", "invalid_content_length")
-        if length > MAX_BODY_BYTES:
+        if length > max_bytes:
             return None, ("413 Payload Too Large", "body_too_large")
         try:
             raw = environ["wsgi.input"].read(length)
@@ -71,6 +76,14 @@ def create_app(
         if not isinstance(payload, dict):
             return None, ("400 Bad Request", "invalid_payload")
         return payload, None
+
+    def safe_voice_profile(row: dict) -> dict:
+        return {
+            "id": row["id"], "name": row["name"], "selection_value": row["id"],
+            "language": row.get("language", ""), "voice_type": "MOSS-TTS voice clone",
+            "source": "moss", "created_at": row.get("created_at"),
+            "updated_at": row.get("updated_at"),
+        }
 
     def app(environ, start_response):
         method = environ.get("REQUEST_METHOD", "GET").upper()
@@ -240,6 +253,12 @@ def create_app(
             return respond(start_response, "200 OK", {"ok": True, "project": project})
 
         if method == "GET" and path == "/video/voices/profiles":
+            if voice_library_store is not None:
+                try:
+                    profiles = [safe_voice_profile(row) for row in voice_library_store.list_profiles(actor_id)]
+                except (OSError, RuntimeError, ValueError):
+                    return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "voice_library_unavailable"})
+                return respond(start_response, "200 OK", {"ok": True, "profiles": profiles})
             if voicebox_client is None:
                 return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "voicebox_unavailable"})
             try:
@@ -247,6 +266,73 @@ def create_app(
             except (OSError, RuntimeError, ValueError):
                 return respond(start_response, "502 Bad Gateway", {"ok": False, "error": "voicebox_discovery_failed"})
             return respond(start_response, "200 OK", {"ok": True, "profiles": profiles})
+
+        if method == "POST" and path == "/video/voices/profiles":
+            if voice_library_store is None or media_asset_store is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "voice_library_unavailable"})
+            payload, error = read_payload(environ, max_bytes=MAX_VOICE_UPLOAD_BODY_BYTES)
+            if error:
+                return respond(start_response, error[0], {"ok": False, "error": error[1]})
+            if not isinstance(payload.get("mime_type"), str):
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_media_mime_type"})
+            asset = None
+
+            def cleanup_uploaded_asset() -> bool:
+                if asset is None:
+                    return True
+                try:
+                    return media_asset_store.delete(actor_id, asset["id"])
+                except (OSError, RuntimeError, ValueError):
+                    return False
+
+            try:
+                asset = media_asset_store.save_base64(
+                    actor_id, payload.get("filename", "voice-reference.wav"),
+                    payload.get("mime_type"), payload.get("content_base64"),
+                )
+                profile = voice_library_store.create(
+                    actor_id, payload.get("name"), asset["id"],
+                    payload.get("reference_transcript"),
+                    language=payload.get("language") or None,
+                    instructions=payload.get("instructions") or None,
+                    voice=payload.get("voice", "default"),
+                )
+            except ValueError as exc:
+                cleaned = cleanup_uploaded_asset()
+                if not cleaned:
+                    return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "voice_asset_cleanup_failed"})
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
+            except LookupError:
+                cleaned = cleanup_uploaded_asset()
+                if not cleaned:
+                    return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "voice_asset_cleanup_failed"})
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": "voice_reference_not_found"})
+            except (OSError, RuntimeError):
+                cleaned = cleanup_uploaded_asset()
+                if not cleaned:
+                    return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "voice_asset_cleanup_failed"})
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "voice_library_unavailable"})
+            return respond(start_response, "201 Created", {"ok": True, "profile": safe_voice_profile(profile)})
+
+        voice_profile_match = re.fullmatch(r"/video/voices/profiles/([0-9a-f-]{36})", path)
+        if method == "DELETE" and voice_profile_match:
+            profile_id = voice_profile_match.group(1)
+            if not TASK_ID_RE.fullmatch(profile_id):
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            if voice_library_store is None or video_project_store is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "voice_library_unavailable"})
+            try:
+                profile = voice_library_store.get(actor_id, profile_id)
+                if profile is None:
+                    return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+                projects = video_project_store.list_projects(actor_id)
+                if any(scene.get("voice_profile") == profile_id
+                       for project in projects for scene in project.get("scenes", [])):
+                    return respond(start_response, "409 Conflict", {"ok": False, "error": "voice_profile_in_use"})
+                deleted = voice_library_store.delete(actor_id, profile_id)
+            except (OSError, RuntimeError, ValueError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "voice_library_unavailable"})
+            return respond(start_response, "200 OK", {"ok": True, "deleted": deleted})
 
         preset_match = re.fullmatch(r"/video/voices/presets/([a-z0-9_]{1,50})", path)
         if method == "GET" and preset_match:
