@@ -144,3 +144,51 @@ class MossTTSProvider:
             self.provider_id, self.model_id, audio, "audio/wav",
             duration, sample_rate, channels,
         )
+
+
+class MossTTSRendererAdapter:
+    """Adapt MOSS-TTS to the existing FFmpegRenderer narration interface.
+
+    Named scene voice profiles are deployment-mapped to private reference audio
+    asset IDs and transcripts. Non-default speech-speed changes are rejected
+    until render-time audio tempo processing is configured.
+    """
+
+    handles_speed = False
+
+    def __init__(self, provider: MossTTSProvider, owner_id: str, *,
+                 voice_profiles: dict[str, dict] | None = None,
+                 default_language: str | None = None):
+        if not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 120:
+            raise ValueError("A valid renderer owner is required.")
+        if voice_profiles is not None and not isinstance(voice_profiles, dict):
+            raise ValueError("Voice profile mappings must be a dictionary.")
+        if voice_profiles is not None and len(voice_profiles) > 100:
+            raise ValueError("At most 100 MOSS voice profiles may be mapped.")
+        self.provider = provider
+        self.owner_id = owner_id
+        self.voice_profiles = voice_profiles or {}
+        self.default_language = default_language
+
+    def synthesize(self, text: str, *, voice: str | None = None, speed: float = 1.0) -> dict:
+        if not isinstance(speed, (int, float)) or isinstance(speed, bool) or speed != 1.0:
+            raise ValueError("MOSS-TTS scene speed changes require the render-time tempo adapter; use 1.0 for now.")
+        profile = {}
+        if voice and voice != "default":
+            profile = self.voice_profiles.get(voice)
+            if not isinstance(profile, dict):
+                raise LookupError("The selected scene voice profile is not mapped to a MOSS reference voice.")
+        result = self.provider.synthesize(
+            self.owner_id,
+            text,
+            voice=profile.get("voice", "default"),
+            language=profile.get("language", self.default_language),
+            instructions=profile.get("instructions"),
+            reference_asset_id=profile.get("reference_asset_id"),
+            reference_transcript=profile.get("reference_transcript"),
+        )
+        return {
+            "audio_bytes": result.audio_bytes,
+            "mime_type": result.mime_type,
+            "duration_seconds": result.duration_seconds,
+        }
