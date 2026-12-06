@@ -141,7 +141,7 @@ class MausBotTelegramHandler:
         user_id, chat_id = sender.get("id"), chat.get("id")
         if chat.get("type") != "private":
             return None
-        if not isinstance(user_id, int) or not isinstance(chat_id, int):
+        if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0 or not isinstance(chat_id, int) or isinstance(chat_id, bool) or chat_id <= 0:
             return None
         owner_id = self.owner_by_telegram_user.get(user_id)
         text = message.get("text")
