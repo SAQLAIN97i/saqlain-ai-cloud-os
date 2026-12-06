@@ -6,6 +6,7 @@ adapter is explicitly injected by the deployment.
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -14,7 +15,7 @@ import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 from urllib.parse import urlsplit
 
 
@@ -290,12 +291,17 @@ class MausBotCoordinator:
     def __init__(
         self, registry: MausBotRegistry,
         adapters: dict[str, AgentAdapter] | None = None,
+        approval_verifier: Callable[[dict[str, Any]], bool] | None = None,
     ):
         if adapters is not None and not isinstance(adapters, dict):
             raise ValueError("adapters must be a dictionary.")
+        if approval_verifier is not None and not callable(approval_verifier):
+            raise ValueError("approval_verifier must be callable.")
         self.registry = registry
         self.router = MausBotRouter(registry)
         self.adapters = dict(adapters or {})
+        self.approval_verifier = approval_verifier
+        self._issued_plans: dict[str, dict[str, Any]] = {}
 
     def plan(
         self, task: str, required_capabilities: list[str], *,
@@ -320,7 +326,7 @@ class MausBotCoordinator:
                 requested_model=requested_model,
             )
         approval_required = agent["requires_approval"] or risk in {"write", "external", "privileged"}
-        return {
+        plan = {
             "plan_id": str(uuid.uuid4()),
             "owner_id": owner_id,
             "task": task,
@@ -336,17 +342,23 @@ class MausBotCoordinator:
             "created_at": _now(),
             "execution_status": "planned",
         }
+        self._issued_plans[plan["plan_id"]] = copy.deepcopy(plan)
+        return plan
 
     def execute(
-        self, plan: dict[str, Any], payload: dict[str, Any], *,
-        approval_granted: bool = False,
+        self, plan: dict[str, Any], payload: dict[str, Any],
     ) -> dict[str, Any]:
         if not isinstance(plan, dict) or not isinstance(payload, dict):
             raise ValueError("plan and payload must be objects.")
+        plan_id = plan.get("plan_id")
+        issued = self._issued_plans.get(plan_id) if isinstance(plan_id, str) else None
+        if issued is None or plan != issued:
+            raise ValueError("Plan was not issued by this coordinator or has been modified.")
         if plan.get("execution_status") != "planned":
             raise ValueError("Only a newly planned task can be executed.")
-        if plan.get("approval_required") and not approval_granted:
-            return {"status": "waiting_approval", "plan_id": plan.get("plan_id")}
+        if plan.get("approval_required"):
+            if self.approval_verifier is None or not self.approval_verifier(copy.deepcopy(plan)):
+                return {"status": "waiting_approval", "plan_id": plan_id}
         agent_id = (plan.get("agent") or {}).get("id")
         agent = next((row for row in self.registry.list_agents(plan.get("owner_id", "")) if row["id"] == agent_id), None)
         if agent is None or not agent["enabled"] or agent["state"] not in {"configured", "online"}:
@@ -359,6 +371,8 @@ class MausBotCoordinator:
             "agent_id": agent_id, "model": plan.get("model"),
             "data_classification": plan.get("data_classification"),
         }
+        # Consume the plan before crossing the adapter boundary to prevent replay.
+        self._issued_plans.pop(plan_id, None)
         result = adapter.execute(dict(payload), context)
         if not isinstance(result, dict):
             raise TypeError("Agent adapters must return a dictionary.")
