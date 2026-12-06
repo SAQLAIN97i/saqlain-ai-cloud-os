@@ -20,8 +20,6 @@ from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.multimodal.voice_library import VoiceLibraryStore
 from src.multimodal.pipeline import PerceptionService
 from src.multimodal.config import build_local_provider_router
-from src.multimodal.pipeline import PerceptionService
-from src.multimodal.config import build_local_provider_router
 from src.tasks.api import create_app
 from src.tasks.store import TaskStore
 from src.video.assets import MediaAssetStore
