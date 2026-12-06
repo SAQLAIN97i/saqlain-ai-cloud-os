@@ -36,13 +36,16 @@ jobs:
             docker compose logs
             exit 1
           fi
-          for attempt in $(seq 1 45); do
-            if curl --fail --silent http://127.0.0.1:8000/health >/dev/null && curl --fail --silent http://127.0.0.1:8001/ready >/dev/null; then
+          for attempt in $(seq 1 30); do
+            api_status=$(docker compose exec -T api python -c 'import urllib.request; print(urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=3).status)' 2>/dev/null || true)
+            telegram_status=$(docker compose exec -T telegram python -c 'import urllib.request; print(urllib.request.urlopen("http://127.0.0.1:8001/ready", timeout=3).status)' 2>/dev/null || true)
+            if [ "$api_status" = "200" ] && [ "$telegram_status" = "200" ]; then
               echo "API and Telegram are ready"
               exit 0
             fi
             sleep 2
           done
+          echo "API status: $api_status; Telegram readiness status: $telegram_status"
           docker compose logs
           exit 1
       - name: Stop smoke-test containers
