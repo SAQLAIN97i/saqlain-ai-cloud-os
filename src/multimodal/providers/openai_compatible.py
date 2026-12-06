@@ -233,7 +233,14 @@ class OpenAICompatibleOmniProvider:
             "model": self.model_id,
             "messages": [{"role": "user", "content": content}],
             "modalities": ["text"],
-            "temperature": 0.2,
+            "sampling_params_list": [
+                {"temperature": 0.4, "top_p": 0.9, "top_k": 1, "max_tokens": 16384,
+                 "detokenize": True, "repetition_penalty": 1.05, "stop_token_ids": [151645]},
+                {"temperature": 0.9, "top_k": 50, "max_tokens": 4096,
+                 "detokenize": False, "repetition_penalty": 1.05, "stop_token_ids": [2150]},
+                {"temperature": 0.0, "top_p": 1.0, "top_k": -1, "max_tokens": 65536,
+                 "detokenize": True, "repetition_penalty": 1.1},
+            ],
             "mm_processor_kwargs": {"use_audio_in_video": True} if request.task_kind == "video" else {},
         }
         result = _post_json(self.base_url + "/chat/completions", payload,
