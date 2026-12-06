@@ -104,9 +104,8 @@ class MausBotControlTests(unittest.TestCase):
         reopened = MausBotRegistry(self.registry.path)
         self.assertEqual(len(reopened.list_agents("alice")), 2)
         self.assertEqual(reopened.list_agents("bob"), [])
-        self.assertEqual(reopened.list_models("alice"), [
-            row for row in reopened.list_models("alice") if row["owner_id"] == "alice"
-        ])
+        self.assertEqual(len(reopened.list_models("alice")), 1)
+        self.assertEqual(reopened.list_models("bob"), [])
 
     def test_rejects_non_loopback_local_endpoint_and_insecure_remote_endpoint(self):
         with self.assertRaises(ValueError):
@@ -124,6 +123,7 @@ class MausBotControlTests(unittest.TestCase):
 
     def test_registry_file_is_private_on_posix(self):
         if __import__("os").name == "posix":
+            self.registry.register_agent("private", "Private", "test", "test", ["general"], owner_id="alice")
             mode = self.registry.path.stat().st_mode & 0o777
             self.assertEqual(mode, 0o600)
 
