@@ -69,13 +69,16 @@ class TaskStore:
             except FileNotFoundError:
                 pass
 
-    def list_tasks(self) -> List[Dict[str, Any]]:
+    def list_tasks(self, owner_id: str | None = None) -> List[Dict[str, Any]]:
         with self._lock:
-            return self._read_all()
+            rows = self._read_all()
+            return rows if owner_id is None else [row for row in rows if row.get("owner_id", "system:legacy") == owner_id]
 
-    def create_task(self, title: str, description: str = "") -> Dict[str, Any]:
+    def create_task(self, title: str, description: str = "", owner_id: str = "system:legacy") -> Dict[str, Any]:
         title = title.strip() if isinstance(title, str) else ""
         description = description.strip() if isinstance(description, str) else ""
+        if not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 120:
+            raise ValueError("A valid task owner is required.")
         if not title or len(title) > MAX_TITLE_LENGTH:
             raise ValueError(f"Title must contain 1–{MAX_TITLE_LENGTH} characters.")
         if len(description) > MAX_DESCRIPTION_LENGTH:
@@ -83,7 +86,7 @@ class TaskStore:
         with self._lock:
             tasks = self._read_all()
             task = {
-                "id": str(uuid.uuid4()), "title": title, "description": description,
+                "id": str(uuid.uuid4()), "owner_id": owner_id.strip(), "title": title, "description": description,
                 "status": "queued", "assigned_agent_id": None,
                 "attempts": 0, "max_attempts": 3, "lease_owner": None,
                 "lease_expires_at": None, "last_error": None,
@@ -93,17 +96,18 @@ class TaskStore:
             self._write_all(tasks)
             return task
 
-    def get_task(self, task_id: str) -> Optional[Dict[str, Any]]:
+    def get_task(self, task_id: str, owner_id: str | None = None) -> Optional[Dict[str, Any]]:
         with self._lock:
-            return next((task for task in self._read_all() if task.get("id") == task_id), None)
+            return next((task for task in self._read_all() if task.get("id") == task_id and
+                         (owner_id is None or task.get("owner_id", "system:legacy") == owner_id)), None)
 
-    def update_status(self, task_id: str, status: str) -> Optional[Dict[str, Any]]:
+    def update_status(self, task_id: str, status: str, owner_id: str | None = None) -> Optional[Dict[str, Any]]:
         if status not in VALID_STATUSES:
             raise ValueError("Unsupported task status.")
         with self._lock:
             tasks = self._read_all()
             for task in tasks:
-                if task.get("id") == task_id:
+                if task.get("id") == task_id and (owner_id is None or task.get("owner_id", "system:legacy") == owner_id):
                     task["status"] = status
                     task["updated_at"] = _now()
                     if status != "running":
@@ -113,13 +117,13 @@ class TaskStore:
                     return task
             return None
 
-    def assign_agent(self, task_id: str, agent_id: str) -> Optional[Dict[str, Any]]:
+    def assign_agent(self, task_id: str, agent_id: str, owner_id: str | None = None) -> Optional[Dict[str, Any]]:
         if not isinstance(agent_id, str) or not agent_id.strip() or len(agent_id) > 64:
             raise ValueError("A valid agent ID is required.")
         with self._lock:
             tasks = self._read_all()
             for task in tasks:
-                if task.get("id") == task_id:
+                if task.get("id") == task_id and (owner_id is None or task.get("owner_id", "system:legacy") == owner_id):
                     if task.get("status") != "queued":
                         raise ValueError("Only queued tasks can be assigned.")
                     task["assigned_agent_id"] = agent_id.strip()
