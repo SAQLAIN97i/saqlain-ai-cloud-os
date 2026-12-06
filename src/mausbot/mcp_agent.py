@@ -82,7 +82,7 @@ class MCPToolAgentAdapter:
             [self.command, *self.args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, env=env, shell=False, start_new_session=(os.name == "posix"),
         )
-        lines: queue.Queue[bytes | None | Exception] = queue.Queue()
+        lines: queue.Queue[bytes | None | Exception] = queue.Queue(maxsize=128)
         stderr_bytes = bytearray()
 
         def read_stdout():
@@ -107,8 +107,10 @@ class MCPToolAgentAdapter:
                 if len(stderr_bytes) < self.max_output_bytes:
                     stderr_bytes.extend(chunk[: self.max_output_bytes - len(stderr_bytes)])
 
-        threading.Thread(target=read_stdout, daemon=True).start()
-        threading.Thread(target=drain_stderr, daemon=True).start()
+        stdout_thread = threading.Thread(target=read_stdout, daemon=True)
+        stderr_thread = threading.Thread(target=drain_stderr, daemon=True)
+        stdout_thread.start()
+        stderr_thread.start()
         deadline = time.monotonic() + self.timeout_seconds
         next_id = 0
 
@@ -209,6 +211,13 @@ class MCPToolAgentAdapter:
                 except (ProcessLookupError, OSError):
                     pass
                 process.wait()
+            stdout_thread.join(timeout=2)
+            stderr_thread.join(timeout=2)
+            for stream in (process.stdout, process.stderr):
+                try:
+                    stream.close()
+                except OSError:
+                    pass
 
     def execute(self, payload: dict[str, Any], context: dict[str, Any] | None = None) -> dict[str, Any]:
         if not isinstance(payload, dict) or (context is not None and not isinstance(context, dict)):
