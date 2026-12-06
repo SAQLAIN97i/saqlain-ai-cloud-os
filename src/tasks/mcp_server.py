@@ -24,6 +24,7 @@ from src.memory.store import MemoryStore
 from src.files.store import WorkspaceFileStore
 from src.browser.controller import BrowserController, BrowserPolicy
 from src.coding.workspace import CodingWorkspace
+from src.video.projects import VideoProjectStore
 from src.tasks.store import TaskStore, VALID_STATUSES
 
 server = MCPServer("saqlain-workspace")
@@ -294,6 +295,36 @@ def propose_project_edit(path: str, new_content: str) -> str:
         return json.dumps({"error": "coding_workspace_unavailable"})
     result = _coding_workspace.propose_edit(path, new_content)
     return json.dumps(result, ensure_ascii=False)
+
+
+@server.tool(title="Create video project",
+             annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False))
+def create_video_project(title: str, aspect_ratio: str, scenes_json: str) -> str:
+    """Create a validated storyboard. scenes_json is a JSON array of scene objects."""
+    try:
+        scenes = json.loads(scenes_json)
+    except (TypeError, json.JSONDecodeError):
+        return json.dumps({"error": "invalid_scenes_json"})
+    record = _video_projects().create(_actor_id(), title, aspect_ratio, scenes)
+    return json.dumps({"project": record}, ensure_ascii=False)
+
+
+@server.tool(title="List video projects",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def list_video_projects(limit: int = 50) -> str:
+    """List storyboard metadata owned by this workspace actor."""
+    rows = _video_projects().list_projects(_actor_id(), limit)
+    return json.dumps({"projects": rows}, ensure_ascii=False)
+
+
+@server.tool(title="Get video project",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def get_video_project(project_id: str) -> str:
+    """Retrieve one owner-scoped storyboard by opaque project ID."""
+    record = _video_projects().get(_actor_id(), project_id)
+    if record is None:
+        return json.dumps({"error": "video_project_not_found"})
+    return json.dumps({"project": record}, ensure_ascii=False)
 
 
 if __name__ == "__main__":
