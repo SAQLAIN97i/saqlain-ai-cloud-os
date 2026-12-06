@@ -5,6 +5,7 @@ path, URL, shell command, or model endpoint from a task payload.
 """
 from __future__ import annotations
 
+import base64
 import json
 from pathlib import Path
 from typing import Any, Callable
@@ -24,6 +25,7 @@ class OpenCodeHTTPAdapter:
     def __init__(
         self, base_url: str, workspace_dir: str | Path, *,
         agent: str | None = None, model: dict[str, str] | None = None,
+        password: str | None = None,
         timeout_seconds: int = 900, http_open: Callable | None = None,
         max_response_bytes: int = 8_000_000,
     ):
@@ -48,6 +50,8 @@ class OpenCodeHTTPAdapter:
             raise ValueError("workspace_dir must be an existing directory.")
         if agent is not None and (not isinstance(agent, str) or not agent.strip() or len(agent) > 100):
             raise ValueError("agent must be a non-empty name of at most 100 characters.")
+        if password is not None and (not isinstance(password, str) or not password or len(password) > 1024 or any(ord(ch) < 32 for ch in password)):
+            raise ValueError("password must be a non-empty secret of at most 1024 characters without control characters.")
         if model is not None:
             if not isinstance(model, dict) or set(model) != {"providerID", "modelID"}:
                 raise ValueError("model must contain providerID and modelID only.")
@@ -56,6 +60,7 @@ class OpenCodeHTTPAdapter:
         self.base_url = base_url.rstrip("/")
         self.workspace_dir = directory
         self.agent = agent.strip() if agent else None
+        self.password = password
         self.model = dict(model) if model else None
         self.timeout_seconds = timeout_seconds
         self.max_response_bytes = max_response_bytes
@@ -67,10 +72,13 @@ class OpenCodeHTTPAdapter:
 
     def _request(self, method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, bytes]:
         data = None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
-        request = Request(
-            self.base_url + path, data=data, method=method,
-            headers={"Accept": "application/json", **({"Content-Type": "application/json"} if data is not None else {})},
-        )
+        headers = {"Accept": "application/json"}
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        if self.password is not None:
+            token = base64.b64encode(("opencode:" + self.password).encode("utf-8")).decode("ascii")
+            headers["Authorization"] = "Basic " + token
+        request = Request(self.base_url + path, data=data, method=method, headers=headers)
         try:
             with self.http_open(request, timeout=self.timeout_seconds) as response:
                 status = getattr(response, "status", None)
