@@ -154,15 +154,20 @@ class FFmpegRendererTests(unittest.TestCase):
                     "reference_transcript": "Namaste, how are you?",
                 }},
             )
+            args_file = root / "args.txt"
             fake = root / "fake-ffmpeg"
             fake.write_text(
-                "#!/usr/bin/env python3\n"
-                "import pathlib, sys\n"
-                "pathlib.Path(sys.argv[-1]).write_bytes(bytes([0,0,0,24]) + b'ftypisom' + b'fake')\n",
+                "#!/usr/bin/env python3\\n"
+                "import pathlib, sys, shutil\\n"
+                f"pathlib.Path({str(args_file)!r}).write_text(' '.join(sys.argv[1:]) + '\\n', mode='a')\\n"
+                "if '-filter:a' in sys.argv:\\n"
+                "    shutil.copyfile(sys.argv[sys.argv.index('-i')+1], sys.argv[-1])\\n"
+                "else:\\n"
+                "    pathlib.Path(sys.argv[-1]).write_bytes(bytes([0,0,0,24]) + b'ftypisom' + b'fake')\\n",
                 encoding="utf-8",
             )
             fake.chmod(0o755)
-            renderer = FFmpegRenderer(str(fake), speech_synthesizer=adapter)
+            renderer = FFmpegRenderer(str(fake), heartbeat_interval=0.01, speech_synthesizer=adapter)
             with patch("src.multimodal.providers.tts._open_local", return_value=FakeResponse()) as mocked:
                 result = renderer.render(
                     {"title": "Hindi", "scenes": [{
