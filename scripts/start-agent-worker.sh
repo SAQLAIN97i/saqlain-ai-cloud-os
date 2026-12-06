@@ -20,7 +20,7 @@ if [[ "${MAUSBOT_OPENCLAW_ENABLED:-0}" =~ ^(1|true|yes|on)$ ]]; then
       --custom-compatibility openai \
       --custom-text-input \
       --accept-risk \
-      --skip-health
+      --skip-health >/dev/null
   fi
 
   # Keep the Gateway private to this worker container. The token is generated
@@ -29,7 +29,7 @@ if [[ "${MAUSBOT_OPENCLAW_ENABLED:-0}" =~ ^(1|true|yes|on)$ ]]; then
   openclaw config set gateway.port 18789
   openclaw config set gateway.bind loopback
   openclaw config set gateway.auth.mode token
-  openclaw config set gateway.auth.token "$MAUSBOT_OPENCLAW_API_TOKEN"
+  openclaw config set gateway.auth.token "$MAUSBOT_OPENCLAW_API_TOKEN" >/dev/null
   openclaw config set gateway.http.endpoints.chatCompletions.enabled true
   openclaw config set agents.defaults.workspace "$MAUSBOT_OPENCLAW_WORKSPACE_DIR"
 
