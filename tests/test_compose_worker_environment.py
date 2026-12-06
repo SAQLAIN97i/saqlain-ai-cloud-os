@@ -38,6 +38,8 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
         self.assertIn("node:26.14.0-bookworm-slim", dockerfile)
         self.assertIn("npm@12.2.3", dockerfile)
         self.assertIn("openclaw@2026.12.3", dockerfile)
+        self.assertIn("@opencode/cli@2.4.5", dockerfile)
+        self.assertIn("opencode --version", dockerfile)
         self.assertIn("hermes --version", dockerfile)
 
     def test_worker_receives_only_explicit_runtime_configuration(self):
