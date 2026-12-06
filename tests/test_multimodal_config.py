@@ -54,11 +54,13 @@ class LocalProviderConfigTests(unittest.TestCase):
             assets = MediaAssetStore(Path(temp) / "assets")
             adapter = build_local_tts_renderer_adapter(
                 assets, "owner:a",
-                {"SAQLAIN_TTS_ENABLED": "1", "SAQLAIN_TTS_DEFAULT_LANGUAGE": "Hindi"},
+                {"SAQLAIN_TTS_ENABLED": "1", "SAQLAIN_TTS_DEFAULT_LANGUAGE": "Hindi",
+                 "VOICE_LIBRARY_PATH": str(Path(temp) / "voices.json")},
             )
             self.assertIsInstance(adapter, MossTTSRendererAdapter)
             self.assertEqual(adapter.owner_id, "owner:a")
             self.assertEqual(adapter.default_language, "Hindi")
+            self.assertEqual(adapter.voice_library.path, Path(temp) / "voices.json")
 
     def test_invalid_enable_flag_rejected(self):
         with self.assertRaises(ValueError):
