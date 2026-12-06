@@ -27,7 +27,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Environment-based Telegram configuration.
 - JSON-backed task metadata store.
 - Authenticated, dependency-free WSGI workspace API with human approval decisions and gated task-to-agent assignment.
-- Multi-actor bearer credential identity foundation and owner-scoped task, approval, agent registry and job-monitoring APIs; worker agent resolution follows job ownership. MCP tools now scope operations to a server-configured `SAQLAIN_ACTOR_ID`; process-level identity is not end-user MCP authentication.
+- Multi-actor bearer credential identity foundation and owner-scoped task, approval, agent registry and job-monitoring APIs; worker agent resolution follows job ownership. MCP tools now scope operations to a server-configured SAQLAIN_ACTOR_ID; process-level identity is not end-user MCP authentication.
 - MCP task tools compatible with Hermes' documented MCP client.
 - MCP read access to the agent registry and safe creation/listing of human-approval requests (approval decisions are intentionally excluded).
 - Owner-scoped persistent workspace memory store with save, substring search, list and delete tools exposed through MCP.
@@ -37,6 +37,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Transactional SQLite job queue connected to authenticated task API and MCP enqueue/list tools, with one active job per task.
 - Synchronous queue worker framework with lease heartbeats, agent readiness checks, explicitly injected adapters, retry-aware acknowledgements, and optional task lifecycle synchronization; no live execution adapters included.
 - In-process polling supervisor with idle backoff, graceful stop, bounded runs and basic health counters.
+- Standalone worker process entrypoint with trusted factory injection, SIGINT/SIGTERM graceful-stop handling and fail-fast startup validation; real adapters remain deployment-provided.
 - Authenticated worker health and queue summary API with redacted recent-job metadata.
 - Persistent specialist-agent registry and approval-request lifecycle stores.
 - Responsive web workspace with server-backed task CRUD integration and a polling cloud-runtime monitor panel (secure backend session/proxy still required).
