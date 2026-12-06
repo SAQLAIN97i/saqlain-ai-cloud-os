@@ -137,3 +137,32 @@ Voicebox must be running and reachable by the worker; this repository does not
 install or launch it. The worker also needs FFmpeg with libx264 and AAC support.
 CI uses fake executables and synthetic WAV data, so it validates orchestration
 and synchronization logic, not perceptual output quality.
+
+## Per-scene narration controls
+
+Each storyboard scene may optionally define:
+
+- `voice_profile`: Voicebox profile name; overrides the client's default voice.
+- `speech_speed`: numeric playback rate from 0.25 to 4.0; defaults to 1.0.
+- `language`: BCP-47-style language tag such as `hi-IN` or `en-US`.
+- `delivery_style`: short descriptive label for the intended performance.
+
+The renderer passes the selected profile and speed to the Voicebox-compatible
+speech client for that scene. Language and delivery style are retained as
+validated project metadata to help select a matching Voicebox profile/engine;
+the generic OpenAI-compatible request used here does not currently translate
+those two metadata fields into engine-specific controls. For language and
+expressive delivery, choose a Voicebox profile/model that supports the target
+language and style. Model-specific instructions and paralinguistic tags need
+a future engine-aware adapter rather than being guessed by this generic client.
+
+Example scene:
+
+    {
+        "narration": "Namaste! Aaj ki kahani shuru hoti hai.",
+        "voice_profile": "Asha",
+        "language": "hi-IN",
+        "speech_speed": 1.1,
+        "delivery_style": "Warm, cheerful storyteller"
+    }
+
