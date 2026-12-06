@@ -16,6 +16,7 @@ from src.telegram.config import load_config
 
 _SECRET = re.compile(r"^[A-Za-z0-9_-]{1,256}$")
 _TOKEN = re.compile(r"^[0-9]+:[A-Za-z0-9_-]{20,}$")
+_HOST = re.compile(r"^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*$")
 
 
 def build_webhook_url(domain: str) -> str:
@@ -25,8 +26,14 @@ def build_webhook_url(domain: str) -> str:
     if "://" in domain or any(char in domain for char in "/?#@"):
         raise ValueError("DOMAIN must contain only a DNS name and optional port.")
     parsed = urlsplit("https://" + domain)
-    if not parsed.netloc or parsed.path or parsed.query or parsed.fragment or parsed.username or parsed.password:
-        raise ValueError("DOMAIN is invalid.")
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("DOMAIN has an invalid port.") from exc
+    if (not parsed.netloc or parsed.path or parsed.query or parsed.fragment
+            or parsed.username or parsed.password or port not in {None, 443}
+            or not _HOST.fullmatch(parsed.hostname or "")):
+        raise ValueError("DOMAIN must be a valid DNS hostname on HTTPS port 443.")
     return f"https://{parsed.netloc}/telegram/webhook"
 
 
