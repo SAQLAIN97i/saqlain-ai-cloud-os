@@ -52,7 +52,7 @@ for key in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_ALLOWED_USER_IDS"):
     if supplied:
         set_value(key, supplied)
 
-# New Codespaces start with a no-hosted-key local model and Hermes worker.
+# New Codespaces start with a no-hosted-key local model and the bundled OpenCode/Hermes/OpenClaw worker.
 # Existing .env choices are preserved on normal stop/start and rebuilds.
 if os.environ.get("MAUSBOT_CODESPACES_FRESH_ENV") == "1":
     defaults = {
