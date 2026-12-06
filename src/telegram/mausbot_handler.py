@@ -201,7 +201,7 @@ class MausBotTelegramHandler:
             reply = self._dispatch(owner_id, argument, ["coding"], requested_agent="opencode")
         elif command == "/approvals":
             rows = self.approval_store.list_pending(owner_id=owner_id)
-            reply = "\\n".join(f"{row['id']} — {row.get('summary', '')}" for row in rows) or "No pending approvals."
+            reply = "\n".join(f"{row['id']} — {row.get('summary', '')}" for row in rows) or "No pending approvals."
         elif command == "/approve":
             reply = self._approve(owner_id, argument) if argument else "Usage: /approve <approval_id>"
         elif command == "/reject":
