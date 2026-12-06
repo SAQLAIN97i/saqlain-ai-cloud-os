@@ -4,7 +4,8 @@ from .opencode import OpenCodeHTTPAdapter
 from .models import OpenAICompatibleChatAdapter
 from .hermes import HermesCLIAdapter
 from .aider import AiderCLIAdapter
-from .queue_adapter import HermesQueueAdapter, AiderQueueAdapter
+from .openclaw import OpenClawHTTPAdapter
+from .queue_adapter import HermesQueueAdapter, AiderQueueAdapter, OpenClawQueueAdapter
 from .control import (
     AGENT_CATALOG,
     MODEL_CATALOG,
@@ -16,5 +17,5 @@ from .control import (
 
 __all__ = [
     "AGENT_CATALOG", "MODEL_CATALOG", "AgentAdapter",
-    "MausBotCoordinator", "MausBotRegistry", "MausBotRouter", "OpenCodeHTTPAdapter", "OpenAICompatibleChatAdapter", "HermesCLIAdapter", "HermesQueueAdapter", "AiderCLIAdapter", "AiderQueueAdapter",
+    "MausBotCoordinator", "MausBotRegistry", "MausBotRouter", "OpenCodeHTTPAdapter", "OpenAICompatibleChatAdapter", "HermesCLIAdapter", "HermesQueueAdapter", "AiderCLIAdapter", "AiderQueueAdapter", "OpenClawHTTPAdapter", "OpenClawQueueAdapter",
 ]
