@@ -14,8 +14,8 @@ RUN python -m pip install --no-cache-dir --upgrade pip \
     && python -m pip install --no-cache-dir -r requirements-runtime.txt
 
 RUN useradd --system --create-home --uid 10001 app \
-    && mkdir -p /var/lib/saqlain-ai-cloud-os \
-    && chown -R app:app /var/lib/saqlain-ai-cloud-os /app
+    && mkdir -p /var/lib/saqlain-ai-cloud-os /workspace \
+    && chown -R app:app /var/lib/saqlain-ai-cloud-os /workspace /app
 
 COPY --chown=app:app src ./src
 COPY --chown=app:app web ./web
