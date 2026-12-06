@@ -1,0 +1,71 @@
+services:
+  api:
+    build: .
+    image: saqlain-ai-cloud-os:local
+    command: ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "8", "--timeout", "120", "src.deployment.workspace_api:application"]
+    env_file: .env
+    environment:
+      SAQLAIN_DATA_DIR: /var/lib/saqlain-ai-cloud-os
+    volumes:
+      - app-data:/var/lib/saqlain-ai-cloud-os
+      - ./workspaces:/workspaces
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+
+  telegram:
+    image: saqlain-ai-cloud-os:local
+    command: ["gunicorn", "--bind", "0.0.0.0:8001", "--workers", "1", "--threads", "8", "--timeout", "120", "src.telegram.wsgi:application"]
+    env_file: .env
+    environment:
+      SAQLAIN_DATA_DIR: /var/lib/saqlain-ai-cloud-os
+      TELEGRAM_MAUSBOT_ENABLED: "1"
+    volumes:
+      - app-data:/var/lib/saqlain-ai-cloud-os
+      - ./workspaces:/workspaces
+    ports:
+      - "127.0.0.1:8001:8001"
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    depends_on:
+      - api
+
+  # Opt-in only. Build a reviewed derived image containing the selected agent
+  # CLIs and their sandbox/runtime dependencies before enabling this profile.
+  agent-worker:
+    image: ${SAQLAIN_WORKER_IMAGE:-saqlain-ai-cloud-os:local}
+    profiles: ["agent-worker"]
+    command: ["python", "-m", "src.jobs.worker_service"]
+    env_file: .env
+    environment:
+      SAQLAIN_DATA_DIR: /var/lib/saqlain-ai-cloud-os
+      SAQLAIN_WORKER_FACTORY: src.deployment.mausbot_multi_worker:build_supervisor
+    volumes:
+      - app-data:/var/lib/saqlain-ai-cloud-os
+      - ./workspaces:/workspaces
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    depends_on:
+      - api
+
+volumes:
+  app-data:
