@@ -73,7 +73,9 @@ def build_supervisor() -> WorkerSupervisor:
     adapter = HermesCLIAdapter(
         workspace, model,
         executable=os.environ.get("MAUSBOT_HERMES_EXECUTABLE", "hermes"),
-        provider=provider, base_url=base_url, toolsets=toolsets,
+        provider=provider, base_url=base_url,
+        api_key=os.environ.get("MAUSBOT_HERMES_API_KEY") or None,
+        toolsets=toolsets,
         max_turns=int(os.environ.get("MAUSBOT_HERMES_MAX_TURNS", "40")),
         timeout_seconds=int(os.environ.get("MAUSBOT_HERMES_TIMEOUT_SECONDS", "1800")),
         env_allowlist=env_allowlist,
