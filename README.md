@@ -4,7 +4,8 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 
 ## Project direction
 
-- **Primary orchestrator:** Hermes Agent (planned; integration subject to runtime compatibility)
+- **Product-level central controller:** MausBot (planned coordinator for every agent and interface)
+- **Execution runtime:** Hermes Agent (planned; runs behind MausBot after runtime compatibility validation)
 - **Specialist agents:** coding, research, browser, file and video workflows
 - **Shared services:** task coordination, memory, files and tool adapters
 - **User interface:** custom responsive web workspace
@@ -100,8 +101,9 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 
 The optional FLUX.1-schnell storyboard image generator requires a trusted local ComfyUI API workflow. Follow the [ComfyUI deployment runbook](docs/COMFYUI_DEPLOYMENT.md) for installation, workflow export, node-ID configuration and loopback-only networking.
 
-## Architecture decision
+## Architecture decisions
 
+- [MausBot central multi-agent control plane](docs/MAUSBOT_CONTROL_PLANE.md)
 - [Hermes orchestrator evaluation decision](docs/ADR-001-hermes-orchestrator.md)
 
 ## Important limitation
