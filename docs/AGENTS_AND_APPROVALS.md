@@ -126,3 +126,16 @@ An adapter implements `execute(payload, heartbeat)` and returns a dictionary of 
 Run one processing pass from a trusted host application by constructing `Worker(queue, agents, adapters, worker_id)` and calling `run_once()`. A host may schedule repeated calls, but no daemon/service runner is bundled.
 
 **Limitations:** this is a synchronous worker framework, not a production sandbox. Adapter code is trusted host code and can perform arbitrary actions; only inject adapters you control. A lease can expire while an adapter is performing an external side effect, so adapters must implement their own idempotency. A process crash may leave a job running until lease expiry. Task lifecycle status is not yet synchronized automatically with queue job status. There is no worker authentication protocol, process supervisor, distributed queue, resource isolation, or live specialist-agent adapter.
+
+
+## Worker-to-task lifecycle synchronization
+
+The worker accepts an optional `TaskStore` dependency. When supplied, it mirrors queue state into the corresponding workspace task:
+
+- On claim: task becomes `running`.
+- On successful job acknowledgement: task becomes `completed`.
+- On a retryable adapter failure: job is requeued and task returns to `queued`.
+- On exhausted retries: task becomes `failed`.
+- If the lease has been lost, the worker reads the current job state and mirrors that state rather than claiming success.
+
+This is best-effort synchronization across two separate stores (SQLite job queue and JSON task store), not a distributed transaction. A process crash between queue and task writes can leave them temporarily inconsistent. A future migration should put task and job lifecycle records in one transactional database or use a durable reconciliation process. The worker does not automatically execute again after a retry; the host must call `run_once()` again.
