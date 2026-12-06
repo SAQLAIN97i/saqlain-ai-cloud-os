@@ -12,6 +12,7 @@ import socket
 from pathlib import Path
 
 from src.agents.registry import AgentRegistry
+from src.approvals.store import ApprovalStore
 from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.jobs.supervisor import WorkerSupervisor
 from src.jobs.worker import Worker
@@ -57,6 +58,7 @@ def build_supervisor() -> WorkerSupervisor:
     queue = SQLiteJobQueue(_path("JOB_QUEUE_PATH", "jobs.sqlite3", root))
     agents = AgentRegistry(_path("AGENT_REGISTRY_PATH", "agents.json", root))
     tasks = TaskStore(_path("TASK_STORE_PATH", "tasks.json", root))
+    approvals = ApprovalStore(_path("APPROVAL_STORE_PATH", "approvals.json", root))
     mausbot_registry = MausBotRegistry(_path("MAUSBOT_REGISTRY_PATH", "mausbot-registry.json", root))
 
     base_url = os.environ.get("MAUSBOT_OPENCODE_BASE_URL", "http://127.0.0.1:4096")
@@ -77,7 +79,7 @@ def build_supervisor() -> WorkerSupervisor:
         agent=os.environ.get("MAUSBOT_OPENCODE_AGENT") or None,
         model=model, timeout_seconds=timeout,
     )
-    job_adapter = OpenCodeQueueAdapter(adapter, lease_seconds=lease_seconds)
+    job_adapter = OpenCodeQueueAdapter(adapter, approvals, lease_seconds=lease_seconds)
 
     registered = next(
         (row for row in agents.list_agents(owner_id=actor_id) if row.get("id") == "opencode"),
@@ -95,6 +97,8 @@ def build_supervisor() -> WorkerSupervisor:
             ["coding", "repository", "terminal"], owner_id=actor_id,
             state="configured", requires_approval=True, endpoint=base_url,
         )
+    else:
+        mausbot_registry.update_agent_state("opencode", "configured", owner_id=actor_id)
 
     worker_id = os.environ.get("SAQLAIN_WORKER_ID", socket.gethostname() or "opencode-worker")
     worker = Worker(
