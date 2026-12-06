@@ -97,6 +97,26 @@ def create_app(
             "updated_at": row.get("updated_at"),
         }
 
+    def media_reference_error(actor_id: str, scenes) -> str | None:
+        if not isinstance(scenes, list):
+            return None
+        references = []
+        for scene in scenes:
+            if isinstance(scene, dict):
+                asset_ids = scene.get("asset_ids", [])
+                if isinstance(asset_ids, list):
+                    references.extend(asset_ids)
+        if not references:
+            return None
+        if media_asset_store is None:
+            return "media_assets_unavailable"
+        try:
+            if any(media_asset_store.get_metadata(actor_id, asset_id) is None for asset_id in references):
+                return "media_asset_not_found_or_not_owned"
+        except (OSError, RuntimeError, ValueError):
+            return "media_assets_unavailable"
+        return None
+
     def app(environ, start_response):
         method = environ.get("REQUEST_METHOD", "GET").upper()
         path = environ.get("PATH_INFO", "/")
@@ -233,6 +253,10 @@ def create_app(
             payload, error = read_payload(environ)
             if error:
                 return respond(start_response, error[0], {"ok": False, "error": error[1]})
+            media_error = media_reference_error(actor_id, payload.get("scenes"))
+            if media_error:
+                status = "503 Service Unavailable" if media_error == "media_assets_unavailable" else "404 Not Found"
+                return respond(start_response, status, {"ok": False, "error": media_error})
             try:
                 project = video_project_store.create(actor_id, payload.get("title"), payload.get("aspect_ratio"), payload.get("scenes"))
             except ValueError as exc:
@@ -291,6 +315,10 @@ def create_app(
             payload, error = read_payload(environ)
             if error:
                 return respond(start_response, error[0], {"ok": False, "error": error[1]})
+            media_error = media_reference_error(actor_id, payload.get("scenes"))
+            if media_error:
+                status = "503 Service Unavailable" if media_error == "media_assets_unavailable" else "404 Not Found"
+                return respond(start_response, status, {"ok": False, "error": media_error})
             try:
                 project = video_project_store.update(actor_id, project_id, payload.get("title"),
                                                       payload.get("aspect_ratio"), payload.get("scenes"))
