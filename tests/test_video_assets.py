@@ -119,7 +119,7 @@ class MediaAssetStoreTests(unittest.TestCase):
         self.assertEqual({row["filename"] for row in rows}, {"first.png", "second.png"})
 
     def test_materialize_copies_large_owned_asset_with_bounded_memory(self):
-        raw = b"\\x89PNG\\r\\n\\x1a\\n" + b"x" * 5_000_100
+        raw = b"\x89PNG\r\n\x1a\n" + b"x" * 5_000_100
         record = self.store.save_stream(
             "user:alice", "large.png", "image/png", io.BytesIO(raw),
             content_length=len(raw),
