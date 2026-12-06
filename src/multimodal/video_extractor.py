@@ -12,7 +12,6 @@ import subprocess
 import tempfile
 import wave
 from pathlib import Path
-from typing import Any
 
 from src.multimodal.pipeline import (
     ExtractedFrame,
