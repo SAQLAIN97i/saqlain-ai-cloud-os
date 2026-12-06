@@ -1,9 +1,18 @@
 import base64
+import multiprocessing
 import tempfile
 import unittest
 from pathlib import Path
 
 from src.video.assets import MediaAssetStore
+
+
+def _save_concurrent_stream(root, filename):
+    raw = b"\\x89PNG\\r\\n\\x1a\\n" + filename.encode("ascii")
+    MediaAssetStore(root).save_stream(
+        "user:alice", filename + ".png", "image/png", __import__("io").BytesIO(raw),
+        content_length=len(raw),
+    )
 
 
 class MediaAssetStoreTests(unittest.TestCase):
@@ -99,6 +108,20 @@ class MediaAssetStoreTests(unittest.TestCase):
                 content_length=12,
             )
         self.assertEqual(list(self.store.root.rglob(".asset-stream-*.tmp")), [])
+
+    def test_concurrent_process_uploads_preserve_both_index_records(self):
+        context = multiprocessing.get_context("fork")
+        processes = [
+            context.Process(target=_save_concurrent_stream, args=(str(self.store.root), "first")),
+            context.Process(target=_save_concurrent_stream, args=(str(self.store.root), "second")),
+        ]
+        for process in processes:
+            process.start()
+        for process in processes:
+            process.join(15)
+        self.assertEqual([process.exitcode for process in processes], [0, 0])
+        rows = self.store.list_assets("user:alice", limit=10)
+        self.assertEqual({row["filename"] for row in rows}, {"first.png", "second.png"})
 
     def test_invalid_index_is_not_overwritten(self):
         self.store.root.mkdir(parents=True, exist_ok=True)
