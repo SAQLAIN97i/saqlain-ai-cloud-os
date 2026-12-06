@@ -409,7 +409,9 @@ def update_video_project(project_id: str, title: str, aspect_ratio: str, scenes_
     except (TypeError, json.JSONDecodeError):
         return json.dumps({"error": "invalid_scenes_json"})
     owner_id = _actor_id()
-    if not isinstance(scenes, list) or not _voice_profiles_owned(owner_id, scenes):
+    if not isinstance(scenes, list):
+        return json.dumps({"error": "invalid_scenes_json"})
+    if not _voice_profiles_owned(owner_id, scenes):
         return json.dumps({"error": "voice_profile_not_found_or_not_owned"})
     try:
         project = _video_projects().update(owner_id, project_id, title, aspect_ratio, scenes)
