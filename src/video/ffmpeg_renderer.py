@@ -39,6 +39,29 @@ class FFmpegRenderer:
         except (wave.Error, EOFError, ValueError) as exc:
             raise ValueError("Narration provider must return a valid non-empty WAV file.") from exc
 
+    @staticmethod
+    def _atempo_filters(speed: float) -> str:
+        if not isinstance(speed, (int, float)) or isinstance(speed, bool) or not 0.25 <= speed <= 4.0:
+            raise ValueError("Speech speed must be between 0.25 and 4.0.")
+        remaining = float(speed)
+        factors = []
+        while remaining < 0.5:
+            factors.append(0.5)
+            remaining /= 0.5
+        while remaining > 2.0:
+            factors.append(2.0)
+            remaining /= 2.0
+        factors.append(remaining)
+        return ",".join(f"atempo={factor:.8g}" for factor in factors)
+
+    def _apply_audio_speed(self, binary: str, source: Path, target: Path,
+                           speed: float, heartbeat: Callable[[], bool]) -> None:
+        self._run([
+            binary, "-hide_banner", "-loglevel", "error", "-y",
+            "-i", str(source), "-filter:a", self._atempo_filters(speed),
+            "-c:a", "pcm_s16le", str(target),
+        ], heartbeat)
+
     def _run(self, args, heartbeat):
         process = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         try:
@@ -81,13 +104,17 @@ class FFmpegRenderer:
                         voice = scene.get("voice_profile") or None
                         speed = float(scene.get("speech_speed", 1.0))
                         if getattr(self.speech_synthesizer, "supports_scene_metadata", False):
-                            generated = self.speech_synthesizer.synthesize(
-                                narration,
-                                voice=voice,
-                                speed=speed,
-                                language=scene.get("language") or None,
-                                instructions=scene.get("delivery_style") or None,
-                            )
+                            options = {
+                                "voice": voice,
+                                "speed": speed,
+                                "language": scene.get("language") or None,
+                                "instructions": scene.get("delivery_style") or None,
+                            }
+                            if getattr(self.speech_synthesizer, "supports_owner_context", False):
+                                # The project is fetched by the queue adapter using
+                                # the authoritative queue owner, not payload owner data.
+                                options["owner_id"] = project.get("owner_id")
+                            generated = self.speech_synthesizer.synthesize(narration, **options)
                         elif voice is not None or speed != 1.0:
                             generated = self.speech_synthesizer.synthesize(narration, voice=voice, speed=speed)
                         else:
@@ -101,6 +128,12 @@ class FFmpegRenderer:
                             raise ValueError("Speech synthesizer audio duration metadata is inconsistent.")
                         audio_path = root / f"narration-{index}.wav"
                         audio_path.write_bytes(raw)
+                        if speed != 1.0 and not getattr(self.speech_synthesizer, "handles_speed", True):
+                            adjusted_path = root / f"narration-{index}-tempo.wav"
+                            self._apply_audio_speed(binary, audio_path, adjusted_path, speed, heartbeat)
+                            speech_duration = self._wav_duration(adjusted_path.read_bytes())
+                            audio_path.unlink(missing_ok=True)
+                            audio_path = adjusted_path
                         if not heartbeat():
                             raise RuntimeError("Render job lease was lost after narration generation.")
                     durations.append(max(base, speech_duration + (0.25 if speech_duration else 0)))
