@@ -9,7 +9,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - **Shared services:** task coordination, memory, files and tool adapters
 - **User interface:** custom responsive web workspace
 - **Remote control:** Telegram bot
-- **Deployment target:** Telegram Serverless when access is granted and its runtime limits are verified
+- **Deployment topology:** Telegram/serverless webhook control plane plus a separate persistent worker; GPU model inference must run on a compatible private compute host
 
 ## Architecture principles
 
