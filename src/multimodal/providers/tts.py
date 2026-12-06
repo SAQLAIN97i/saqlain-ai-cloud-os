@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import json
+import struct
 import wave
 from dataclasses import dataclass
 from io import BytesIO
@@ -70,7 +71,7 @@ class MossTTSProvider:
                 if rate <= 0 or frames <= 0 or channels <= 0:
                     raise ValueError
                 return frames / float(rate), rate, channels
-        except (wave.Error, EOFError, ValueError) as exc:
+        except (wave.Error, EOFError, ValueError, struct.error) as exc:
             raise RuntimeError("MOSS-TTS returned an invalid or empty WAV file.") from exc
 
     def synthesize(
@@ -84,6 +85,8 @@ class MossTTSProvider:
         reference_asset_id: str | None = None,
         reference_transcript: str | None = None,
     ) -> SpeechSynthesisResult:
+        if not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 120:
+            raise ValueError("A valid speech synthesis owner is required.")
         if not isinstance(text, str) or not text.strip() or len(text) > _MAX_TTS_TEXT_LENGTH:
             raise ValueError(f"Speech text must contain 1–{_MAX_TTS_TEXT_LENGTH} characters.")
         if not isinstance(voice, str) or not voice.strip() or len(voice) > 100:
