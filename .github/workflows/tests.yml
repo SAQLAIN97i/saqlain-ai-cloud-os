@@ -25,6 +25,7 @@ jobs:
           python -m json.tool .devcontainer/devcontainer.json >/dev/null
           bash -n .devcontainer/setup.sh
           bash -n .devcontainer/start.sh
+          bash -n scripts/start-agent-worker.sh
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Validate Docker Compose configuration
