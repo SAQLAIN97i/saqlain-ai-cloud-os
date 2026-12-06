@@ -184,6 +184,8 @@ services:
       - ./workspaces:/workspaces
       - hermes-data:/app/.hermes
       - openclaw-data:/app/.openclaw
+      - opencode-config:/app/.config/opencode
+      - opencode-data:/app/.local/share/opencode
     restart: unless-stopped
     init: true
     security_opt:
@@ -203,3 +205,5 @@ volumes:
   model-cache:
   hermes-data:
   openclaw-data:
+  opencode-config:
+  opencode-data:
