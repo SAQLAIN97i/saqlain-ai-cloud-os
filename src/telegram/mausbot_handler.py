@@ -229,7 +229,9 @@ class MausBotTelegramHandler:
             data=body, headers={"Content-Type": "application/json"},
         )
         with self.http_open(request, timeout=20) as response:
-            response.read(1_000_000)
+            result = json.loads(response.read(1_000_000).decode("utf-8"))
+        if not isinstance(result, dict) or result.get("ok") is not True:
+            raise RuntimeError("Telegram rejected the follow-up message.")
 
     def _run_media_background(self, owner_id: str, chat_id: int, message: dict[str, Any]) -> None:
         try:
