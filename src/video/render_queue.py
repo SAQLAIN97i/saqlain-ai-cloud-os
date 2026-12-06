@@ -70,6 +70,5 @@ class QueuedVideoRenderAdapter:
             raise ValueError("Renderer output byte count does not match its data.")
         record = self.outputs.save(
             owner_id, project_id, filename, mime_type, raw,
-            max_bytes=budget["max_output_bytes"],
         )
         return {"output": record}
