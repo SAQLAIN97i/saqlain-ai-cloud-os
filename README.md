@@ -31,6 +31,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - MCP task tools compatible with Hermes' documented MCP client.
 - MCP read access to the agent registry and safe creation/listing of human-approval requests (approval decisions are intentionally excluded).
 - Owner-scoped persistent workspace memory store with save, substring search, list and delete tools exposed through MCP.
+- Private-root workspace text-file storage with per-owner isolation, opaque IDs, bounded UTF-8 content and MCP save/list/read/delete tools.
 - Injectable task-dispatch prototype with agent readiness checks and adapter-failure handling; no real execution adapter is bundled.
 - Persistent single-process queue operations with worker leases, heartbeats, retry limits and expired-lease recovery.
 - Transactional SQLite job queue connected to authenticated task API and MCP enqueue/list tools, with one active job per task.
@@ -39,6 +40,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Authenticated worker health and queue summary API with redacted recent-job metadata.
 - Persistent specialist-agent registry and approval-request lifecycle stores.
 - Responsive web workspace with server-backed task CRUD integration and a polling cloud-runtime monitor panel (secure backend session/proxy still required).
+- Controlled browser controller and MCP tools for HTTPS navigation, bounded page reading, selector-based click/fill, and fail-closed behavior until a trusted browser runtime is injected.
 - Automated unit tests through GitHub Actions.
 
 ## Planned milestones
@@ -60,7 +62,8 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Enforce actor ownership for task, approval, agent registry and job-monitoring HTTP API operations (internal MCP tenant context pending)
 - [x] Scope MCP task, agent, approval and job tools to a server-configured tenant identity (separate process per tenant required)\n- [x] Add owner-scoped persistent workspace memory store and MCP tools (explicit notes; substring search)
 - [x] Add managed text-file storage with per-owner metadata, opaque IDs and safe MCP access
-- [ ] Add browser and coding tools
+- [x] Add browser policy/controller and MCP adapter contract (live browser runtime still pending)
+- [ ] Add coding tools
 - [ ] Add video workflow integration
 - [ ] Connect Telegram bot to a deployed backend
 - [ ] Evaluate Telegram Serverless deployment compatibility
