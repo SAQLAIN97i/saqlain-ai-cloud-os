@@ -107,7 +107,7 @@ services:
       context: .
       dockerfile: Dockerfile.worker
     profiles: ["agent-worker"]
-    command: ["python", "-m", "src.jobs.worker_service"]
+    command: ["bash", "/app/scripts/start-agent-worker.sh"]
     # Deliberately do NOT load the full .env file here. The worker process
     # must never inherit Telegram/API credentials or unrelated model secrets.
     # Only explicitly allowlisted worker settings are passed into this service.
@@ -182,6 +182,7 @@ services:
       - app-data:/var/lib/saqlain-ai-cloud-os
       - ./workspaces:/workspaces
       - hermes-data:/app/.hermes
+      - openclaw-data:/app/.openclaw
     restart: unless-stopped
     init: true
     security_opt:
@@ -200,3 +201,4 @@ volumes:
   caddy-config:
   model-cache:
   hermes-data:
+  openclaw-data:
