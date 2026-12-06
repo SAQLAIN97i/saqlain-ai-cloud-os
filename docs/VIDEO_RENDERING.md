@@ -29,14 +29,9 @@ so the worker can renew its queue lease. Unlimited application duration does
 not override infrastructure timeouts, storage quotas, or operational safety
 controls.
 
-## Production adapter still required
+## Runtime and deployment boundary
 
-A trusted host must inject a concrete Remotion/FFmpeg adapter and provide its
-runtime dependencies. The adapter must not accept arbitrary commands or paths,
-must heartbeat during long work, and must return output bytes and a supported
-MIME type. This repository does not install Remotion or FFmpeg, launch a
-renderer, expose a render endpoint, or provide a cloud runtime. CI uses a fake
-renderer only; it does not validate real video output.
+The repository includes a concrete opt-in FFmpeg storyboard renderer and queue adapter. A trusted host must install FFmpeg with libx264 and AAC support, persist private stores, configure a worker factory and inject the renderer. The code does not install FFmpeg, launch a renderer, expose a public render service or provide a cloud runtime. CI uses fake executables and does not validate real video output.
 
 ## Authenticated output downloads
 
@@ -61,13 +56,7 @@ required.
 
 ## FFmpeg renderer integration
 
-`src/video/ffmpeg_renderer.py` now contains an opt-in `FFmpegRenderer`.
-It invokes a discovered FFmpeg executable with an argument array (never a
-shell command), stages referenced image assets in a temporary directory, and
-builds an MP4 slideshow from storyboard scenes. Scenes without an image use
-simple alternating background cards. The initial renderer produces silent
-video: narration text is not synthesized into speech, and visual prompts do
-not generate images. Each scene currently uses its first referenced asset.
+`src/video/ffmpeg_renderer.py` contains an opt-in `FFmpegRenderer`. It invokes a discovered FFmpeg executable with an argument array (never a shell command), stages referenced image assets in a temporary directory, and builds an MP4 slideshow from storyboard scenes. Scenes without an image use simple alternating background cards. Narration can be synthesized through an injected Voicebox-compatible or MOSS-TTS adapter, muxed per scene, and allowed to extend the scene rather than truncating speech. For adapters that do not implement speed controls, FFmpeg atempo filters support 0.25×–4× playback speed. Visual prompts do not yet generate images. Each scene currently uses its first referenced asset.
 
 The renderer polls the process and renews the queue lease through the supplied
 heartbeat callback. If the lease is lost, it terminates FFmpeg. It writes the
@@ -118,13 +107,12 @@ This is a client adapter and connectivity/test foundation; it does not install
 or launch Voicebox, download voice models, or make a local desktop service
 reachable from a remote worker. Keep the Voicebox API bound to a trusted
 interface; do not expose it publicly without authentication and network
-controls. Actual scene-level audio muxing and automatic duration extension
-remain the next renderer integration step. Voice/model availability and
+controls. Actual audio muxing and automatic duration extension are implemented; a live speech server and deployment remain required. Voice/model availability and
 licensing depend on the selected Voicebox engine and model weights.
 
-## Voicebox narration synchronized rendering
+## Narration synchronized rendering
 
-The FFmpeg renderer accepts an optional Voicebox-compatible speech synthesizer.
+The FFmpeg renderer accepts an optional Voicebox-compatible or MOSS-TTS speech synthesizer.
 When configured, it generates one WAV narration clip per narrated scene,
 inserts silence for scenes without narration, and muxes synchronized audio and
 video. Scenes extend automatically to fit the full spoken clip rather than
@@ -145,8 +133,7 @@ Example worker construction:
     renderer = FFmpegRenderer(speech_synthesizer=tts)
     adapter = QueuedVideoRenderAdapter(projects, assets, outputs, renderer)
 
-Voicebox must be running and reachable by the worker; this repository does not
-install or launch it. The worker also needs FFmpeg with libx264 and AAC support.
+The selected speech server must be running and reachable by the worker; this repository does not install or launch it. The worker also needs FFmpeg with libx264 and AAC support.
 CI uses fake executables and synthetic WAV data, so it validates orchestration
 and synchronization logic, not perceptual output quality.
 
@@ -165,8 +152,7 @@ validated project metadata to help select a matching Voicebox profile/engine;
 the generic OpenAI-compatible request used here does not currently translate
 those two metadata fields into engine-specific controls. For language and
 expressive delivery, choose a Voicebox profile/model that supports the target
-language and style. Model-specific instructions and paralinguistic tags need
-a future engine-aware adapter rather than being guessed by this generic client.
+language and style. Model-specific instructions and paralinguistic tags require an engine-aware adapter rather than being guessed by this generic client. MOSS-TTS receives the scene language and delivery style directly.
 
 Example scene:
 
@@ -267,3 +253,22 @@ actor's files. The dashboard polls a queued render job, reports completion or
 failure, then lists the matching project's exports with authenticated
 download links. Downloads continue through the existing integrity-checked
 `GET /video/outputs/{output_id}/download` endpoint.
+
+
+## MOSS-TTS storyboard narration
+
+The local MOSS-TTS adapter uses the SGLang-Omni OpenAI-compatible /v1/audio/speech endpoint. It supports Hindi language hints, style instructions, and reference-audio voice cloning using owner-scoped asset IDs. The renderer receives the authoritative project owner from the queue-fetched project record; it does not bind a shared worker to one user's media. Deployment voice-profile resolution can be injected as a callback keyed by owner ID.
+
+A shared worker can assemble the renderer with:
+
+```python
+from src.multimodal.config import build_local_ffmpeg_renderer
+
+renderer = build_local_ffmpeg_renderer(
+    assets,
+    ffmpeg_binary="ffmpeg",
+    voice_profiles=load_owner_voice_profiles,  # trusted resolver(owner_id) -> profile map
+)
+```
+
+The resolver must return only that owner's saved profile mappings. Each mapping may contain reference_asset_id, reference_transcript, language and instructions; the adapter re-reads the referenced audio through the private asset store for the current owner. FFmpeg applies scene speech speed after synthesis, so the model endpoint does not receive an unsupported speed parameter. The deployment still needs to configure SAQLAIN_TTS_ENABLED=1 and run SGLang-Omni on the private worker network.
