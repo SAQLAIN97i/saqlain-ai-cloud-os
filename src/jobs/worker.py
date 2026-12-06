@@ -72,7 +72,7 @@ class Worker:
             self.tasks.update_status(task["id"], "running")
 
         agent = next(
-            (row for row in self.agents.list_agents()
+            (row for row in self.agents.list_agents(owner_id=job.get("owner_id", "system:legacy"))
              if row.get("id") == job.get("agent_id")),
             None,
         )
