@@ -7,6 +7,8 @@ from wsgiref.util import setup_testing_defaults
 
 from src.agents.registry import AgentRegistry
 from src.approvals.store import ApprovalStore
+from src.jobs.sqlite_queue import SQLiteJobQueue
+from src.jobs.supervisor import WorkerSupervisor
 from src.tasks.api import create_app
 from src.tasks.store import TaskStore
 
@@ -18,8 +20,14 @@ class TaskApiTests(unittest.TestCase):
         self.store = TaskStore(root / "tasks.json")
         self.approvals = ApprovalStore(root / "approvals.json")
         self.agents = AgentRegistry(root / "agents.json")
+        self.queue = SQLiteJobQueue(root / "jobs.sqlite3")
+        class IdleWorker:
+            def run_once(self):
+                return None
+        self.supervisor = WorkerSupervisor(IdleWorker())
         self.app = create_app(self.store, "test-secret", self.approvals, self.agents,
-                              authenticated_actor="human:saqlain")
+                              authenticated_actor="human:saqlain", job_queue=self.queue,
+                              worker_supervisor=self.supervisor)
 
     def tearDown(self):
         self.temp_dir.cleanup()
@@ -50,6 +58,28 @@ class TaskApiTests(unittest.TestCase):
         response, body = self.request()
         self.assertTrue(response["status"].startswith("200"))
         self.assertEqual(body["service"], "workspace")
+
+    def test_worker_health_endpoint(self):
+        response, body = self.request("GET", "/worker/health")
+        self.assertTrue(response["status"].startswith("200"))
+        self.assertEqual(body["worker"]["state"], "idle")
+        self.assertFalse(body["worker"]["stop_requested"])
+
+    def test_queue_summary_endpoint_redacts_payload(self):
+        job = self.queue.enqueue("task-safe", "research", {"secret_prompt": "do not expose"})
+        response, body = self.request("GET", "/jobs/summary")
+        self.assertTrue(response["status"].startswith("200"))
+        self.assertEqual(body["queue"]["counts"]["queued"], 1)
+        self.assertEqual(body["queue"]["total"], 1)
+        self.assertEqual(body["queue"]["recent"][0]["id"], job["id"])
+        self.assertNotIn("payload", body["queue"]["recent"][0])
+        self.assertNotIn("secret_prompt", json.dumps(body))
+
+    def test_monitoring_endpoints_require_auth(self):
+        response, _ = self.request("GET", "/jobs/summary", token="")
+        self.assertTrue(response["status"].startswith("401"))
+        response, _ = self.request("GET", "/worker/health", token="")
+        self.assertTrue(response["status"].startswith("401"))
 
     def test_create_and_list_task(self):
         response, created = self.request("POST", "/tasks", {"title": "Research"})
