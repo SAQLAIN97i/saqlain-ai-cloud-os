@@ -8,6 +8,8 @@ from unittest.mock import patch
 
 from mcp import Client
 
+from src.agents.registry import AgentRegistry
+from src.tasks.store import TaskStore
 from src.tasks.mcp_server import server
 
 
@@ -19,6 +21,7 @@ class TaskMcpServerTests(unittest.TestCase):
             "TASK_STORE_PATH": str(root / "tasks.json"),
             "AGENT_REGISTRY_PATH": str(root / "agents.json"),
             "APPROVAL_STORE_PATH": str(root / "approvals.json"),
+            "JOB_QUEUE_PATH": str(root / "jobs.sqlite3"),
         })
         self.env_patch.start()
 
@@ -38,7 +41,8 @@ class TaskMcpServerTests(unittest.TestCase):
             "list_workspace_tasks", "get_workspace_task",
             "create_workspace_task", "update_workspace_task_status",
             "list_workspace_agents", "create_approval_request",
-            "list_pending_approval_requests",
+            "list_pending_approval_requests", "enqueue_assigned_workspace_task",
+            "list_workspace_jobs",
         })
 
     def test_task_lifecycle_tools(self):
@@ -84,6 +88,24 @@ class TaskMcpServerTests(unittest.TestCase):
         self.assertEqual(created["approval"]["status"], "pending")
         self.assertEqual(listed["approvals"][0]["id"], created["approval"]["id"])
         self.assertNotIn("decide_approval", names)
+
+    def test_mcp_can_enqueue_assigned_task_and_list_job(self):
+        root = Path(self.temp_dir.name)
+        tasks = TaskStore(root / "tasks.json")
+        agents = AgentRegistry(root / "agents.json")
+        agents.register("research", "Research Agent", "Research")
+        agents.update_state("research", "configured")
+        task = tasks.create_task("Research with MCP")
+        tasks.assign_agent(task["id"], "research")
+
+        async def scenario():
+            async with Client(server) as client:
+                enqueued = await client.call_tool("enqueue_assigned_workspace_task", {"task_id": task["id"]})
+                listed = await client.call_tool("list_workspace_jobs", {})
+                return json.loads(enqueued.content[0].text), json.loads(listed.content[0].text)
+        enqueued, listed = self.run_async(scenario())
+        self.assertEqual(enqueued["job"]["task_id"], task["id"])
+        self.assertEqual(len(listed["jobs"]), 1)
 
     def test_rejects_invalid_status_without_mutating_task(self):
         async def scenario():
