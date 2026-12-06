@@ -586,7 +586,7 @@ async function loadMediaAssets() {
       }
     }));
     if (status && !status.textContent.startsWith("Uploaded")) {
-      status.textContent = assets.length + " private asset(s) loaded. Video/audio IDs can be passed to Hermes perception tools.";
+      status.textContent = assets.length + " private asset(s) loaded. Use Analyze to run an enabled local model, or copy an ID for Hermes.";
     }
   } catch {
     target.innerHTML = "<p>Media library unavailable. Inject a MediaAssetStore into the authenticated workspace API.</p>";
