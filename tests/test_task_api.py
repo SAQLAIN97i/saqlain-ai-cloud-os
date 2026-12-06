@@ -61,6 +61,22 @@ class TaskApiTests(unittest.TestCase):
         return captured, json.loads(result.decode())
 
 
+    def test_media_asset_listing_returns_safe_owner_scoped_metadata(self):
+        asset = self.media_assets.save_base64(
+            "human:saqlain", "photo.png", "image/png",
+            base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\nimage").decode(),
+        )
+        self.media_assets.save_base64(
+            "user:other", "private.png", "image/png",
+            base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\nprivate").decode(),
+        )
+        response, body = self.request("GET", "/media/assets")
+        self.assertTrue(response["status"].startswith("200"))
+        self.assertEqual(len(body["assets"]), 1)
+        self.assertEqual(body["assets"][0]["id"], asset["id"])
+        self.assertNotIn("owner_id", body["assets"][0])
+        self.assertNotIn("content_base64", body["assets"][0])
+
     def test_raw_streaming_media_upload_accepts_large_video_and_is_owner_scoped(self):
         raw = b"\\x00\\x00\\x00\\x18ftypisom" + b"v" * 5_100_000
         environ = {}
