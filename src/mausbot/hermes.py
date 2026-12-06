@@ -25,7 +25,8 @@ class HermesCLIAdapter:
     def __init__(
         self, workspace_dir: str | Path, model: str, *,
         executable: str = "hermes", provider: str = "lmstudio",
-        base_url: str | None = None, toolsets: list[str] | None = None,
+        base_url: str | None = None, api_key: str | None = None,
+        toolsets: list[str] | None = None,
         max_turns: int = 40, timeout_seconds: int = 1800,
         max_output_bytes: int = 8_000_000,
         env_allowlist: tuple[str, ...] | list[str] | None = None,
@@ -50,6 +51,8 @@ class HermesCLIAdapter:
             raise ValueError("model must be a non-empty string of at most 200 characters.")
         if provider not in {"lmstudio", "custom"}:
             raise ValueError("Only local Hermes providers lmstudio and custom are enabled by default.")
+        if api_key is not None and (not isinstance(api_key, str) or not api_key or len(api_key) > 1024 or any(ord(ch) < 32 for ch in api_key)):
+            raise ValueError("api_key must be a non-empty secret of at most 1024 characters.")
         if provider == "custom":
             parsed = urlsplit(base_url or "")
             if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"} or parsed.username or parsed.password or parsed.query or parsed.fragment:
@@ -75,6 +78,7 @@ class HermesCLIAdapter:
         self.model = model.strip()
         self.provider = provider
         self.base_url = base_url
+        self.api_key = api_key
         self.toolsets = toolsets
         self.max_turns = max_turns
         self.timeout_seconds = timeout_seconds
@@ -87,6 +91,8 @@ class HermesCLIAdapter:
         env.setdefault("PATH", str(Path(self.executable).parent) + os.pathsep + os.defpath)
         env.setdefault("HOME", str(Path.home()))
         env.setdefault("LANG", "C.UTF-8")
+        if self.api_key:
+            env["OPENAI_API_KEY"] = self.api_key
         return env
 
     def _command(self) -> list[str]:
