@@ -49,3 +49,11 @@ Supported statuses: `queued`, `running`, `waiting_approval`, `completed`, `faile
 - The endpoint requires `media_asset_store` to be injected into `create_app(...)`. The owner comes from bearer-token authentication, never from request data.
 - There is no default application-level byte ceiling for the streaming route. Set `MEDIA_ASSET_MAX_BYTES` to a positive integer to configure one; `0` means no application-level cap. WSGI server, reverse proxy, filesystem quota and worker limits still apply.
 - The older MCP base64 upload tool remains capped at 5 MB and is intended for small media. See [MEDIA_UPLOADS.md](MEDIA_UPLOADS.md) for the request contract and security details.
+
+
+## Queued storyboard media jobs
+
+- `POST /video/projects/{project_id}/render` queues a render after owner-scoped project and render-budget validation. The reserved `video-renderer` adapter is configured by the trusted worker factory; the API no longer requires a synthetic per-owner agent-registry entry.
+- `POST /video/projects/{project_id}/scenes/{scene_number}/image` queues ComfyUI image generation when `SAQLAIN_IMAGE_ENABLED=1`. The JSON body may contain `prompt_override`, `negative_prompt` and an optional `seed`; the workflow graph and node mappings are deployment-owned and never accepted from the client. The route returns `202 Accepted` with safe job metadata. Poll `GET /jobs/{job_id}` for status.
+
+Both endpoints derive the owner from the authenticated bearer token, not request JSON. Media jobs are background work; the request does not block for model inference or FFmpeg rendering.
