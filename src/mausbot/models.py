@@ -29,9 +29,9 @@ class OpenAICompatibleChatAdapter:
         if data_policy not in {"local", "remote"}:
             raise ValueError("data_policy must be local or remote.")
         if data_policy == "local" and (
-            parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+            parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1", "llama"}
         ):
-            raise ValueError("Local model endpoints must use HTTP loopback addresses.")
+            raise ValueError("Local model endpoints must use HTTP loopback or trusted in-network service addresses.")
         if data_policy == "remote" and (parsed.scheme != "https" or allow_remote is not True):
             raise ValueError("Remote model endpoints require HTTPS and explicit deployment consent.")
         if not isinstance(model_name, str) or not model_name.strip() or len(model_name) > 200:
