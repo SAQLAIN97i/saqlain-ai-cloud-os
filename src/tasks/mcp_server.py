@@ -1,4 +1,4 @@
-"""MCP server exposing narrowly scoped Saqlain workspace task operations.
+"""MCP server exposing narrowly scoped Saqlain workspace metadata tools.
 
 Run from the repository root with: python -m src.tasks.mcp_server
 The server uses stdio. Do not print to stdout; it is the MCP protocol stream.
@@ -17,29 +17,38 @@ if str(_REPO_ROOT) not in sys.path:
 from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 
+from src.agents.registry import AgentRegistry
+from src.approvals.store import ApprovalStore
 from src.tasks.store import TaskStore, VALID_STATUSES
 
-server = MCPServer("saqlain-workspace-tasks")
+server = MCPServer("saqlain-workspace")
+
+
+def _path(env_name: str, default_name: str) -> str:
+    return os.environ.get(env_name, str(_REPO_ROOT / "data" / default_name))
 
 
 def _store() -> TaskStore:
-    path = os.environ.get("TASK_STORE_PATH", str(_REPO_ROOT / "data" / "tasks.json"))
-    return TaskStore(path)
+    return TaskStore(_path("TASK_STORE_PATH", "tasks.json"))
 
 
-@server.tool(
-    title="List workspace tasks",
-    annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
-)
+def _agents() -> AgentRegistry:
+    return AgentRegistry(_path("AGENT_REGISTRY_PATH", "agents.json"))
+
+
+def _approvals() -> ApprovalStore:
+    return ApprovalStore(_path("APPROVAL_STORE_PATH", "approvals.json"))
+
+
+@server.tool(title="List workspace tasks",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
 def list_workspace_tasks() -> str:
     """List task records from the Saqlain AI Cloud OS workspace."""
     return json.dumps({"tasks": _store().list_tasks()}, ensure_ascii=False)
 
 
-@server.tool(
-    title="Get workspace task",
-    annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
-)
+@server.tool(title="Get workspace task",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
 def get_workspace_task(task_id: str) -> str:
     """Retrieve one workspace task using its exact task ID."""
     task = _store().get_task(task_id)
@@ -48,28 +57,46 @@ def get_workspace_task(task_id: str) -> str:
     return json.dumps({"task": task}, ensure_ascii=False)
 
 
-@server.tool(
-    title="Create workspace task",
-    annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False),
-)
+@server.tool(title="Create workspace task",
+             annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False))
 def create_workspace_task(title: str, description: str = "") -> str:
     """Create a queued task record. This does not execute an agent or command."""
     task = _store().create_task(title, description)
     return json.dumps({"task": task}, ensure_ascii=False)
 
 
-@server.tool(
-    title="Update workspace task status",
-    annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=True, open_world_hint=False),
-)
+@server.tool(title="Update workspace task status",
+             annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=True, open_world_hint=False))
 def update_workspace_task_status(task_id: str, status: str) -> str:
-    """Update a task's lifecycle status; this does not start or stop execution."""
+    """Update a task lifecycle label; this does not start or stop execution."""
     if status not in VALID_STATUSES:
         return json.dumps({"error": "invalid_status", "allowed_statuses": sorted(VALID_STATUSES)})
     task = _store().update_status(task_id, status)
     if task is None:
         return json.dumps({"error": "task_not_found"})
     return json.dumps({"task": task}, ensure_ascii=False)
+
+
+@server.tool(title="List registered agents",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def list_workspace_agents() -> str:
+    """List agent metadata and recorded states; no live health probe is performed."""
+    return json.dumps({"agents": _agents().list_agents()}, ensure_ascii=False)
+
+
+@server.tool(title="Create approval request",
+             annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False))
+def create_approval_request(action: str, summary: str, requested_by: str, ttl_minutes: int = 30) -> str:
+    """Create a pending human-approval record; this does not execute the requested action."""
+    record = _approvals().create(action, summary, requested_by, ttl_minutes)
+    return json.dumps({"approval": record}, ensure_ascii=False)
+
+
+@server.tool(title="List pending approval requests",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def list_pending_approval_requests() -> str:
+    """List unexpired pending approvals. Decisions remain a separate human-authenticated operation."""
+    return json.dumps({"approvals": _approvals().list_pending()}, ensure_ascii=False)
 
 
 if __name__ == "__main__":
