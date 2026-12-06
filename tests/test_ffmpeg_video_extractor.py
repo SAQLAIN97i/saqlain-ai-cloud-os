@@ -96,7 +96,7 @@ class FFmpegVideoExtractorTests(unittest.TestCase):
     def test_oversized_frames_are_not_sent_to_model(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            ffmpeg, ffprobe = self.make_tools(root, frame_bytes=b"\\xff\\xd8\\xff" + b"x" * 20000)
+            ffmpeg, ffprobe = self.make_tools(root, frame_bytes=bytes([255, 216, 255]) + b"x" * 20000)
             source = root / "video.mp4"
             source.write_bytes(b"video")
             extractor = FFmpegVideoExtractor(
