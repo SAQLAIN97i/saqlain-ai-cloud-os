@@ -22,3 +22,9 @@ jobs:
         run: node --check web/app.js
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
+      - name: Validate Docker Compose configuration
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+      - name: Build deployment image
+        run: docker build --tag saqlain-ai-cloud-os:ci .
