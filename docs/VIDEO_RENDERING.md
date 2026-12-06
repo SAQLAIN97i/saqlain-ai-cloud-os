@@ -245,3 +245,13 @@ with `QueuedVideoRenderAdapter`, a trusted FFmpeg renderer, private asset and
 output stores, FFmpeg codecs, and periodic lease heartbeats. If the renderer
 agent is not configured, the API returns `409 video_renderer_not_ready`
 instead of accepting work that cannot be processed.
+
+## Render job status and export downloads
+
+The authenticated API provides `GET /jobs/{job_id}` with owner-scoped,
+redacted job metadata and `GET /video/outputs` with the current actor's
+completed export metadata. Neither endpoint exposes queue payloads or another
+actor's files. The dashboard polls a queued render job, reports completion or
+failure, then lists the matching project's exports with authenticated
+download links. Downloads continue through the existing integrity-checked
+`GET /video/outputs/{output_id}/download` endpoint.
