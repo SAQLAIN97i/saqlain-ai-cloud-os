@@ -556,6 +556,28 @@ function formatBytes(value) {
   if (bytes < 1073741824) return (bytes / 1048576).toFixed(1) + " MB";
   return (bytes / 1073741824).toFixed(2) + " GB";
 }
+let multimodalAssets = [];
+function multimodalKindForMime(mime) {
+  return mime.startsWith("image/") ? "image" : mime.startsWith("audio/") ? "audio" : mime.startsWith("video/") ? "video" : "";
+}
+function updateMultimodalAssetSelector(assets) {
+  const select = document.querySelector("#multimodal-asset");
+  if (!select) return;
+  const previous = select.value;
+  select.innerHTML = assets.length
+    ? assets.map(asset => '<option value="' + escapeHTML(asset.id) + '">' + escapeHTML(asset.filename) + ' · ' + escapeHTML(asset.mime_type) + '</option>').join("")
+    : '<option value="">Upload a file in Media library first</option>';
+  if (assets.some(asset => asset.id === previous)) select.value = previous;
+  updateMultimodalAssetKind();
+}
+function updateMultimodalAssetKind() {
+  const assetId = document.querySelector("#multimodal-asset")?.value;
+  const asset = multimodalAssets.find(item => item.id === assetId);
+  if (!asset) return;
+  const kind = multimodalKindForMime(asset.mime_type);
+  if (kind) document.querySelector("#multimodal-kind").value = kind;
+  document.querySelector("#multimodal-transcribe-wrap").hidden = kind !== "audio";
+}
 async function loadMediaAssets() {
   const target = document.querySelector("#media-assets");
   const status = document.querySelector("#media-upload-status");
@@ -563,6 +585,8 @@ async function loadMediaAssets() {
   try {
     const response = await apiRequest("/media/assets");
     const assets = Array.isArray(response.assets) ? response.assets : [];
+    multimodalAssets = assets;
+    updateMultimodalAssetSelector(assets);
     target.innerHTML = assets.length ? assets.map(asset =>
       '<article class="media-asset-card"><div class="media-asset-icon">' +
       (asset.mime_type.startsWith("image/") ? "▧" : asset.mime_type.startsWith("video/") ? "▶" : "♫") +
@@ -571,19 +595,21 @@ async function loadMediaAssets() {
       '</small><code>' + escapeHTML(asset.id) + '</code></div><div class="media-asset-actions">' +
       (asset.mime_type.startsWith("image/") ?
         '<button class="secondary-btn" type="button" data-attach-media="' + escapeHTML(asset.id) + '">Attach image</button>' : "") +
-      '<button class="secondary-btn" type="button" data-copy-media="' + escapeHTML(asset.id) + '">Copy ID</button></div></article>'
+      '<button class="secondary-btn" type="button" data-copy-media="' + escapeHTML(asset.id) + '">Copy ID</button>' +
+      '<button class="secondary-btn" type="button" data-delete-media="' + escapeHTML(asset.id) + '">Delete</button></div></article>'
     ).join("") : "<p>No media uploaded yet.</p>";
     target.querySelectorAll("[data-attach-media]").forEach(button => button.addEventListener("click", () => attachMediaToScene(button.dataset.attachMedia)));
+    target.querySelectorAll("[data-delete-media]").forEach(button => button.addEventListener("click", () => deleteMediaAsset(button.dataset.deleteMedia)));
     target.querySelectorAll("[data-copy-media]").forEach(button => button.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(button.dataset.copyMedia);
-        status.textContent = "Asset ID copied. Use the matching Hermes image/audio/video analysis tool.";
+        status.textContent = "Asset ID copied. Select it in Multimodal Studio or use a Hermes perception tool.";
       } catch {
         status.textContent = "Asset ID: " + button.dataset.copyMedia;
       }
     }));
     if (status && !status.textContent.startsWith("Uploaded")) {
-      status.textContent = assets.length + " private asset(s) loaded. Video/audio IDs can be passed to Hermes perception tools.";
+      status.textContent = assets.length + " private asset(s) loaded. Select any asset in Multimodal Studio to analyse it.";
     }
   } catch {
     target.innerHTML = "<p>Media library unavailable. Inject a MediaAssetStore into the authenticated workspace API.</p>";
@@ -637,6 +663,79 @@ async function uploadMediaAsset() {
     button.disabled = false;
   }
 }
+async function deleteMediaAsset(assetId) {
+  if (!window.confirm("Delete this private media asset? Referenced storyboard and voice assets are protected.")) return;
+  const status = document.querySelector("#media-upload-status");
+  try {
+    await apiRequest("/media/assets/" + encodeURIComponent(assetId), {method:"DELETE"});
+    status.textContent = "Private media asset deleted.";
+    await loadMediaAssets();
+  } catch (error) {
+    status.textContent = "Could not delete asset: " + error.message;
+  }
+}
+async function loadMultimodalProviders() {
+  const target = document.querySelector("#multimodal-model-status");
+  if (!target) return;
+  target.textContent = "Checking configured local models…";
+  try {
+    const response = await apiRequest("/multimodal/providers");
+    const providers = Array.isArray(response.providers) ? response.providers : [];
+    target.textContent = providers.length
+      ? providers.map(provider => provider.provider_id + " · " + provider.model_id +
+          " · " + provider.capabilities.join(", ") + " · configured (connection not yet probed)").join("\n")
+      : "No local multimodal models are enabled. Enable the required providers in the private worker environment.";
+  } catch (error) {
+    target.textContent = "Model discovery unavailable: " + error.message;
+  }
+}
+async function analyzeMultimodal() {
+  const status = document.querySelector("#multimodal-analysis-status");
+  const resultTarget = document.querySelector("#multimodal-result");
+  const button = document.querySelector("#analyze-multimodal");
+  const assetId = document.querySelector("#multimodal-asset").value;
+  const kind = document.querySelector("#multimodal-kind").value;
+  if (!assetId) {
+    status.textContent = "Upload a media file in the Media library and select it here.";
+    return;
+  }
+  button.disabled = true;
+  resultTarget.textContent = "Sending the private media asset to the configured local model…";
+  try {
+    const response = await apiRequest("/multimodal/analyze", {
+      method: "POST",
+      body: JSON.stringify({
+        kind,
+        asset_id: assetId,
+        prompt: document.querySelector("#multimodal-prompt").value.trim(),
+        transcribe: document.querySelector("#multimodal-transcribe").checked
+      })
+    });
+    const value = response.result;
+    const sections = [
+      "Provider: " + value.provider_id + " · Model: " + value.model_id,
+      value.analysis ? "Analysis:\n" + value.analysis : "",
+      value.transcript ? "Transcript:\n" + value.transcript : "",
+      value.warnings?.length ? "Warnings:\n" + value.warnings.join("\n") : "",
+      "Private asset ID: " + assetId
+    ].filter(Boolean);
+    resultTarget.textContent = sections.join("\n\n");
+    status.textContent = "Analysis complete. The source media remains private in your workspace.";
+  } catch (error) {
+    resultTarget.textContent = "Analysis failed: " + error.message;
+    status.textContent = "Check local model configuration and worker availability. The uploaded asset remains private.";
+  } finally {
+    button.disabled = false;
+  }
+}
 document.querySelector("#upload-media")?.addEventListener("click", uploadMediaAsset);
 document.querySelector("#refresh-media")?.addEventListener("click", loadMediaAssets);
+document.querySelector("#refresh-multimodal-models")?.addEventListener("click", loadMultimodalProviders);
+document.querySelector("#multimodal-asset")?.addEventListener("change", updateMultimodalAssetKind);
+document.querySelector("#multimodal-kind")?.addEventListener("change", () => {
+  document.querySelector("#multimodal-transcribe-wrap").hidden =
+    document.querySelector("#multimodal-kind").value !== "audio";
+});
+document.querySelector("#analyze-multimodal")?.addEventListener("click", analyzeMultimodal);
 loadMediaAssets();
+loadMultimodalProviders();
