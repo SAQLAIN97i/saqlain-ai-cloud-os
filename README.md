@@ -18,6 +18,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [MausBot production readiness and deployment gates](docs/MAUSBOT_PRODUCTION_READINESS.md)
 - [Hermes MCP workspace setup](docs/HERMES_MCP_SETUP.md)
 - [Telegram MausBot control](docs/TELEGRAM_MAUSBOT.md)
+- [Docker deployment template](docs/DOCKER_DEPLOYMENT.md)
 
 ## Architecture principles
 
@@ -46,7 +47,8 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Transactional SQLite job queue connected to authenticated task API and MCP enqueue/list tools, with one active job per task.
 - Synchronous queue worker framework with lease heartbeats, agent readiness checks, explicitly injected adapters, adapter-filtered atomic job claims, retry-aware acknowledgements, and optional task lifecycle synchronization; dedicated workers leave unrelated agent jobs untouched.
 - In-process polling supervisor with idle backoff, graceful stop, bounded runs and basic health counters.
-- Standalone worker process entrypoint with trusted factory injection, SIGINT/SIGTERM graceful-stop handling and fail-fast startup validation; real adapters remain deployment-provided.
+- Standalone worker process entrypoint (`python -m src.jobs.worker_service`) with trusted factory injection, SIGINT/SIGTERM graceful-stop handling and fail-fast startup validation; real adapters remain deployment-provided.
+- Dockerfile and Compose deployment template for the authenticated workspace API, Telegram webhook and opt-in unified agent-worker process; agent CLIs and model services remain separately installed and pinned.
 - Authenticated worker health and queue summary API with redacted recent-job metadata.
 - Persistent specialist-agent registry and approval-request lifecycle stores.
 - Responsive web workspace with server-backed task CRUD integration and a polling cloud-runtime monitor panel (secure backend session/proxy still required).
