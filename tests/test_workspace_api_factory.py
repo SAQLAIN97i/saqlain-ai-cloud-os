@@ -31,6 +31,7 @@ class WorkspaceApiFactoryTests(unittest.TestCase):
                 "SAQLAIN_DATA_DIR": temp,
                 "SAQLAIN_API_TOKEN": token,
                 "SAQLAIN_ACTOR_ID": "owner:saqlain",
+                "SAQLAIN_OMNI_ENABLED": "1",
             })
             status, created = request(app, "POST", "/video/voices/profiles", token, {
                 "name": "Narrator", "filename": "voice.wav", "mime_type": "audio/wav",
@@ -44,6 +45,10 @@ class WorkspaceApiFactoryTests(unittest.TestCase):
             status, listed = request(app, "GET", "/video/voices/profiles", token)
             self.assertTrue(status.startswith("200"))
             self.assertEqual(listed["profiles"][0]["id"], profile_id)
+            status, providers = request(app, "GET", "/multimodal/providers", token)
+            self.assertTrue(status.startswith("200"))
+            self.assertEqual(providers["providers"][0]["provider_id"], "local-qwen3-omni")
+            self.assertEqual(providers["providers"][0]["runtime_status"], "configured_not_probed")
 
     def test_multiple_actor_tokens_are_mapped_to_distinct_private_owners(self):
         with tempfile.TemporaryDirectory() as temp:
