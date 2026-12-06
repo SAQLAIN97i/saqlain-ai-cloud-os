@@ -131,7 +131,7 @@ class OpenAICompatibleASRProvider:
         if not isinstance(model_id, str) or not model_id.strip() or len(model_id) > 200:
             raise ValueError("A model identifier is required.")
         if not isinstance(timeout_seconds, int) or isinstance(timeout_seconds, bool) or not 1 <= timeout_seconds <= _MAX_TIMEOUT_SECONDS:
-            raise ValueError("Timeout must be between 1 and 180 seconds.")
+            raise ValueError("Timeout must be between 1 and 1800 seconds.")
         self.provider_id = "local-openai-compatible-asr"
         self.model_id = model_id.strip()
         self.capabilities = frozenset({Capability.SPEECH_TO_TEXT})
