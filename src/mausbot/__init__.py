@@ -1,6 +1,7 @@
 """MausBot's provider-neutral multi-agent control plane."""
 
 from .opencode import OpenCodeHTTPAdapter
+from .models import OpenAICompatibleChatAdapter
 from .control import (
     AGENT_CATALOG,
     MODEL_CATALOG,
@@ -12,5 +13,5 @@ from .control import (
 
 __all__ = [
     "AGENT_CATALOG", "MODEL_CATALOG", "AgentAdapter",
-    "MausBotCoordinator", "MausBotRegistry", "MausBotRouter", "OpenCodeHTTPAdapter",
+    "MausBotCoordinator", "MausBotRegistry", "MausBotRouter", "OpenCodeHTTPAdapter", "OpenAICompatibleChatAdapter",
 ]
