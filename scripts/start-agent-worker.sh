@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+openclaw_enabled=0
+gateway_pid=""
 if [[ "${MAUSBOT_OPENCLAW_ENABLED:-0}" =~ ^(1|true|yes|on)$ ]]; then
+  openclaw_enabled=1
   : "${MAUSBOT_OPENCLAW_API_TOKEN:?MAUSBOT_OPENCLAW_API_TOKEN is required when OpenClaw is enabled}"
   : "${MAUSBOT_OPENCLAW_WORKSPACE_DIR:?OpenClaw workspace directory is required}"
   export OPENCLAW_STATE_DIR="${OPENCLAW_STATE_DIR:-/app/.openclaw}"
@@ -61,4 +64,24 @@ PY
   fi
 fi
 
-exec python -m src.jobs.worker_service
+python -m src.jobs.worker_service &
+worker_pid=$!
+cleanup() {
+  kill -TERM "$worker_pid" 2>/dev/null || true
+  if [[ -n "$gateway_pid" ]]; then
+    kill -TERM "$gateway_pid" 2>/dev/null || true
+  fi
+}
+trap cleanup TERM INT
+
+while kill -0 "$worker_pid" 2>/dev/null; do
+  if [[ "$openclaw_enabled" == "1" ]] && ! kill -0 "$gateway_pid" 2>/dev/null; then
+    echo "OpenClaw Gateway stopped unexpectedly; stopping the worker for a clean restart."
+    kill -TERM "$worker_pid" 2>/dev/null || true
+    wait "$worker_pid" 2>/dev/null || true
+    exit 1
+  fi
+  sleep 5
+done
+
+wait "$worker_pid"
