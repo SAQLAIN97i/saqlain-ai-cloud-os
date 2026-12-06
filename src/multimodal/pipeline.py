@@ -147,7 +147,7 @@ class PerceptionService:
         required = {Capability.VISION, Capability.VIDEO_UNDERSTANDING}
         audio_included = extracted.audio is not None
         extra_warnings = list(extracted.warnings)
-        if audio_included and not self._has_provider({Capability.AUDIO_UNDERSTANDING}, allow_remote):
+        if audio_included and not self._has_provider(visual_required | {Capability.AUDIO_UNDERSTANDING}, allow_remote):
             audio_included = False
             extra_warnings.append("Audio sample was omitted because no configured provider supports audio understanding.")
         if audio_included:
