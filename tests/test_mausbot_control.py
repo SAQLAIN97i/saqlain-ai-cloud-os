@@ -120,7 +120,7 @@ class MausBotControlTests(unittest.TestCase):
         reopened = MausBotRegistry(self.registry.path)
         self.assertEqual(len(reopened.list_agents("alice")), 2)
         self.assertEqual(reopened.list_agents("bob"), [])
-        self.assertEqual(len(reopened.list_models("alice")), 1)
+        self.assertEqual(len(reopened.list_models("alice")), 3)
         self.assertEqual(reopened.list_models("bob"), [])
 
     def test_rejects_non_loopback_local_endpoint_and_insecure_remote_endpoint(self):
