@@ -187,7 +187,7 @@ class MossTTSRendererAdapter:
                 raise LookupError("The selected scene voice profile is not mapped to a MOSS reference voice.")
         selected_language = profile.get("language") or language or self.default_language
         if selected_language:
-            selected_language = self._LANGUAGE_NAMES.get(selected_language.lower(), selected_language)
+            selected_language = self._LANGUAGE_NAMES.get(selected_language.lower().split("-", 1)[0], selected_language)
         selected_instructions = profile.get("instructions") or instructions
         result = self.provider.synthesize(
             self.owner_id,
