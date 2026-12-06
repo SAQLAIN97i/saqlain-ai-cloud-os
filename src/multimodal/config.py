@@ -83,6 +83,7 @@ def build_local_video_extractor(environ: Mapping[str, str] | None = None) -> FFm
         ffprobe_binary=env.get("SAQLAIN_FFPROBE_BINARY", "ffprobe"),
         max_frames=int(env.get("SAQLAIN_VIDEO_MAX_FRAMES", "12")),
         frame_width=int(env.get("SAQLAIN_VIDEO_FRAME_WIDTH", "640")),
+        max_total_bytes=int(env.get("SAQLAIN_VIDEO_MAX_TOTAL_BYTES", "12000000")),
         audio_sample_seconds=int(env.get("SAQLAIN_VIDEO_AUDIO_SAMPLE_SECONDS", "30")),
         timeout_seconds=int(env.get("SAQLAIN_VIDEO_EXTRACTION_TIMEOUT_SECONDS", "300")),
     )
