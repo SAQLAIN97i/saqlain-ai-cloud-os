@@ -46,6 +46,22 @@ class PerceptionService:
             raise LookupError("Media asset not found.")
         return found
 
+    def _has_provider(self, capabilities: set[Capability], allow_remote: bool) -> bool:
+        required = {capability.value for capability in capabilities}
+        return any(
+            required.issubset(set(item["capabilities"]))
+            and (item["data_policy"] == "local" or allow_remote)
+            for item in self.router.available()
+        )
+
+    @staticmethod
+    def _missing_provider_error(capabilities: set[Capability]) -> RuntimeError:
+        required = ", ".join(sorted(capability.value for capability in capabilities))
+        return RuntimeError(
+            f"No configured provider supports all required capabilities ({required}). "
+            "Connect a compatible open model adapter; remote media sharing requires explicit consent."
+        )
+
     def analyze_image(self, owner_id: str, asset_id: str, prompt: str, *, allow_remote: bool = False) -> PerceptionResult:
         record, raw = self._asset(owner_id, asset_id)
         if not record["mime_type"].startswith("image/"):
@@ -72,6 +88,11 @@ class PerceptionService:
                 raise ValueError("The selected asset is not a video.")
 
         if self.video_extractor is None:
+            native_required = {
+                Capability.VISION, Capability.VIDEO_UNDERSTANDING, Capability.AUDIO_UNDERSTANDING,
+            }
+            if not self._has_provider(native_required, allow_remote):
+                raise self._missing_provider_error(native_required)
             record, raw = self._asset(owner_id, asset_id)
             if not record["mime_type"].startswith("video/"):
                 raise ValueError("The selected asset is not a video.")
@@ -85,6 +106,10 @@ class PerceptionService:
                 {"native_video_input": True},
             )
             return self.router.analyze(request, allow_remote=allow_remote)
+
+        visual_required = {Capability.VISION, Capability.VIDEO_UNDERSTANDING}
+        if not self._has_provider(visual_required, allow_remote):
+            raise self._missing_provider_error(visual_required)
 
         if callable(getattr(self.video_extractor, "extract_file", None)):
             with tempfile.TemporaryDirectory(prefix="saqlain-video-source-") as directory:
@@ -120,7 +145,12 @@ class PerceptionService:
                 raise ValueError("Video extractor returned an unsupported frame MIME type.")
             media.append(MediaPart(frame.mime_type, frame.data, frame.timestamp_seconds, "video frame"))
         required = {Capability.VISION, Capability.VIDEO_UNDERSTANDING}
-        if extracted.audio is not None:
+        audio_included = extracted.audio is not None
+        extra_warnings = list(extracted.warnings)
+        if audio_included and not self._has_provider({Capability.AUDIO_UNDERSTANDING}, allow_remote):
+            audio_included = False
+            extra_warnings.append("Audio sample was omitted because no configured provider supports audio understanding.")
+        if audio_included:
             if not isinstance(extracted.audio, bytes) or not extracted.audio or len(extracted.audio) > MAX_EXTRACTED_AUDIO_BYTES:
                 raise ValueError("Video extractor returned an invalid or oversized audio track.")
             if extracted.audio_mime_type not in {"audio/wav", "audio/mpeg", "audio/ogg", "audio/mp4"}:
@@ -131,9 +161,9 @@ class PerceptionService:
             f"Source video duration is {extracted.duration_seconds:.1f} seconds. "
             "Visual keyframes are sampled across the source at their attached timestamps."
         )
-        if extracted.audio is None:
-            sampling_context += " No audio sample was available; do not infer soundtrack details."
-        elif any("sampled the first" in warning for warning in extracted.warnings):
+        if not audio_included:
+            sampling_context += " No audio sample was provided; do not infer soundtrack details."
+        elif any("sampled the first" in warning for warning in extra_warnings):
             sampling_context += " The attached audio is only an opening excerpt, not the full soundtrack."
         else:
             sampling_context += " The attached audio covers the available source audio."
@@ -143,9 +173,9 @@ class PerceptionService:
             {"duration_seconds": extracted.duration_seconds, "frame_count": len(extracted.frames)},
         )
         result = self.router.analyze(request, allow_remote=allow_remote)
-        if extracted.warnings:
+        if extra_warnings:
             return PerceptionResult(
                 result.provider_id, result.model_id, result.text, result.transcript,
-                result.structured, result.warnings + extracted.warnings,
+                result.structured, result.warnings + tuple(extra_warnings),
             )
         return result
