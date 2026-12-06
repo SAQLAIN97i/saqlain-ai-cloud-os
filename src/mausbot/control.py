@@ -16,6 +16,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Protocol
+
+from .models import OpenAICompatibleChatAdapter
 from urllib.parse import urlsplit
 
 
@@ -292,15 +294,19 @@ class MausBotCoordinator:
         self, registry: MausBotRegistry,
         adapters: dict[str, AgentAdapter] | None = None,
         approval_verifier: Callable[[dict[str, Any]], bool] | None = None,
+        model_adapters: dict[str, Any] | None = None,
     ):
         if adapters is not None and not isinstance(adapters, dict):
             raise ValueError("adapters must be a dictionary.")
         if approval_verifier is not None and not callable(approval_verifier):
             raise ValueError("approval_verifier must be callable.")
+        if model_adapters is not None and not isinstance(model_adapters, dict):
+            raise ValueError("model_adapters must be a dictionary.")
         self.registry = registry
         self.router = MausBotRouter(registry)
         self.adapters = dict(adapters or {})
         self.approval_verifier = approval_verifier
+        self.model_adapters = dict(model_adapters or {})
         self._issued_plans: dict[str, dict[str, Any]] = {}
 
     def plan(
@@ -349,6 +355,38 @@ class MausBotCoordinator:
         }
         self._issued_plans[plan["plan_id"]] = copy.deepcopy(plan)
         return plan
+
+    def complete_with_model(
+        self, messages: list[dict[str, str]], required_capabilities: list[str], *,
+        owner_id: str = "system:default", requested_model: str | None = None,
+        allow_remote: bool = False, data_classification: str = "internal",
+        temperature: float = 0.2, max_tokens: int = 2048,
+    ) -> dict[str, Any]:
+        """Generate a text response using a capability-compatible registered model."""
+        model = self.router.select_model(
+            set(_capabilities(required_capabilities)), owner_id,
+            allow_remote=allow_remote, data_classification=data_classification,
+            requested_model=requested_model,
+        )
+        adapter = self.model_adapters.get(model["id"])
+        if adapter is None and model["data_policy"] == "local" and model.get("endpoint"):
+            adapter = OpenAICompatibleChatAdapter(
+                model["endpoint"], model["model_name"], data_policy="local",
+            )
+            self.model_adapters[model["id"]] = adapter
+        if adapter is None or not callable(getattr(adapter, "complete", None)):
+            raise LookupError("No trusted inference adapter is configured for the selected model.")
+        result = adapter.complete(
+            messages, allow_remote=allow_remote,
+            data_classification=data_classification,
+            temperature=temperature, max_tokens=max_tokens,
+        )
+        if not isinstance(result, dict):
+            raise TypeError("Model adapters must return a dictionary.")
+        return {
+            "model_id": model["id"], "provider": model["provider"],
+            "data_policy": model["data_policy"], **result,
+        }
 
     def execute(
         self, plan: dict[str, Any], payload: dict[str, Any],
