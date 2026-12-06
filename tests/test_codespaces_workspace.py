@@ -17,6 +17,7 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertEqual(config["forwardPorts"], [8000, 8001])
         self.assertEqual(config["portsAttributes"]["8000"]["visibility"], "private")
         self.assertEqual(config["portsAttributes"]["8001"]["visibility"], "public")
+        self.assertIn("workspaces/", (ROOT / ".gitignore").read_text())
 
     def test_startup_runs_core_and_unified_worker_together(self):
         script = (ROOT / ".devcontainer" / "start.sh").read_text()
