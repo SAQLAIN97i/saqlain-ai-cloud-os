@@ -94,6 +94,41 @@ class ApprovalStore:
             return [row for row in rows if row.get("status") == "pending" and
                     (owner_id is None or row.get("owner_id", "system:legacy") == owner_id)]
 
+    def get(self, approval_id: str, owner_id: str | None = None) -> dict[str, Any] | None:
+        """Return one approval record, optionally constrained to its owner."""
+        with self._lock:
+            for row in self._read():
+                if row.get("id") == approval_id and (
+                    owner_id is None or row.get("owner_id", "system:legacy") == owner_id
+                ):
+                    return dict(row)
+        return None
+
+    def consume_approved(
+        self, approval_id: str, *, owner_id: str,
+        action: str, summary: str, consumed_by: str = "system:worker",
+    ) -> dict[str, Any] | None:
+        """Atomically consume one approved, owner-scoped, exactly-bound approval."""
+        if not all(isinstance(value, str) and value.strip() for value in (
+            approval_id, owner_id, action, summary, consumed_by
+        )):
+            raise ValueError("Approval consumption requires exact non-empty identifiers.")
+        with self._lock:
+            rows = self._read()
+            for row in rows:
+                if row.get("id") != approval_id or row.get("owner_id", "system:legacy") != owner_id:
+                    continue
+                if row.get("status") != "approved":
+                    raise ValueError("Approval is not approved or has already been consumed.")
+                if row.get("action") != action or row.get("summary") != summary:
+                    raise ValueError("Approval does not authorize this exact action.")
+                row["status"] = "consumed"
+                row["consumed_at"] = _iso(_now())
+                row["consumed_by"] = consumed_by[:120]
+                self._write(rows)
+                return dict(row)
+        return None
+
     def decide(self, approval_id: str, decision: str, decided_by: str, owner_id: str | None = None) -> dict[str, Any] | None:
         if decision not in VALID_DECISIONS:
             raise ValueError("Decision must be approved or rejected.")
