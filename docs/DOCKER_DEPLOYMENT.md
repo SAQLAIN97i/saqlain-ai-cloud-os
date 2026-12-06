@@ -58,4 +58,4 @@ FFmpeg/FFprobe are included in the base image for bounded media sampling. A full
 
 ## Known limitations
 
-This template does not provision a VPS, DNS, TLS certificates, Telegram bot, API secrets, model weights, GPU drivers, agent CLIs, isolated per-agent sandboxes, browser runtime or production video renderer. It does not make the application publicly reachable by itself. Complete the production acceptance gates in [MausBot production readiness](MAUSBOT_PRODUCTION_READINESS.md) before enabling real agent execution.
+This template does not provision a VPS, DNS/domain, Telegram bot or API secrets, model weights, GPU drivers, agent CLIs, isolated per-agent sandboxes, browser runtime or production video renderer. Caddy can obtain TLS certificates automatically after DNS and DOMAIN/ACME_EMAIL are configured. It does not make the application publicly reachable by itself. Complete the production acceptance gates in [MausBot production readiness](MAUSBOT_PRODUCTION_READINESS.md) before enabling real agent execution.
