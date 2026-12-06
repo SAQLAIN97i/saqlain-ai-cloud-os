@@ -166,3 +166,11 @@ Example scene:
         "delivery_style": "Warm, cheerful storyteller"
     }
 
+## Voicebox voice discovery
+
+The Voicebox adapter can query the local service's documented profile endpoints:
+
+- `GET /profiles` lists saved profiles and returns stable profile IDs plus names and metadata.
+- `GET /profiles/presets/{engine}` lists built-in preset voices for supported engines (the current upstream route explicitly implements Kokoro and Qwen Custom Voice presets).
+
+Use `VoiceboxTTS.list_profiles()` and `VoiceboxTTS.list_preset_voices("kokoro")` to populate a future voice selector. Saved profiles expose their profile ID separately from the display name; preset voices expose their engine-specific voice ID. The adapter returns `selection_value` as a convenience, but callers must use the selection format expected by the chosen synthesis route. The existing OpenAI-compatible `/v1/audio/speech` integration has not yet been proven to accept every profile ID or preset ID, so discovery must not be treated as proof of synthesis compatibility. The API is queried only when the configured Voicebox host is reachable. No profile list is bundled or hard-coded.
