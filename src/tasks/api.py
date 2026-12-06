@@ -94,6 +94,30 @@ def create_app(
                 return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "job_queue_unavailable"})
             return respond(start_response, "200 OK", {"ok": True, "queue": snapshot})
 
+        if method == "GET" and path == "/agents":
+            if agent_registry is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "agent_registry_unavailable"})
+            try:
+                return respond(start_response, "200 OK", {"ok": True, "agents": agent_registry.list_agents(owner_id=actor_id)})
+            except RuntimeError:
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "agent_registry_unavailable"})
+
+        if method == "POST" and path == "/agents":
+            if agent_registry is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "agent_registry_unavailable"})
+            payload, error = read_payload(environ)
+            if error:
+                return respond(start_response, error[0], {"ok": False, "error": error[1]})
+            try:
+                agent = agent_registry.register(payload.get("agent_id"), payload.get("name"),
+                                                payload.get("role"), payload.get("protocol", "internal"),
+                                                owner_id=actor_id)
+            except ValueError as exc:
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
+            except RuntimeError:
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "agent_registry_unavailable"})
+            return respond(start_response, "201 Created", {"ok": True, "agent": agent})
+
         if method == "GET" and path == "/tasks":
             try:
                 return respond(start_response, "200 OK", {"ok": True, "tasks": store.list_tasks(owner_id=actor_id)})
@@ -126,7 +150,7 @@ def create_app(
                 if task.get("status") != "queued":
                     return respond(start_response, "409 Conflict", {"ok": False, "error": "task_not_queued"})
                 agent_id = task.get("assigned_agent_id")
-                agent = next((row for row in agent_registry.list_agents() if row.get("id") == agent_id), None)
+                agent = next((row for row in agent_registry.list_agents(owner_id=actor_id) if row.get("id") == agent_id), None)
                 if agent is None:
                     return respond(start_response, "409 Conflict", {"ok": False, "error": "task_agent_not_registered"})
                 if agent.get("state") not in {"configured", "online"}:
