@@ -179,3 +179,58 @@ class VideoProjectStore:
                     self._write(rows)
                     return updated
         return None
+
+
+    def attach_scene_asset(
+        self,
+        owner_id: str,
+        project_id: str,
+        scene_number: int,
+        asset_id: str,
+        *,
+        replace_existing: bool = True,
+    ) -> dict[str, Any] | None:
+        """Atomically attach an owner-owned opaque media ID to a storyboard scene."""
+        owner = self._owner(owner_id)
+        if not isinstance(project_id, str) or not re.fullmatch(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", project_id
+        ):
+            return None
+        if not isinstance(scene_number, int) or isinstance(scene_number, bool) or scene_number < 1:
+            raise ValueError("scene_number must be a positive one-based integer.")
+        if not isinstance(asset_id, str) or not re.fullmatch(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", asset_id
+        ):
+            raise ValueError("asset_id must be an opaque media UUID.")
+        if not isinstance(replace_existing, bool):
+            raise ValueError("replace_existing must be boolean.")
+        with self._lock:
+            rows = self._read(self.path)
+            for index, row in enumerate(rows):
+                if row.get("owner_id") != owner or row.get("id") != project_id:
+                    continue
+                scenes = [dict(scene) for scene in row.get("scenes", [])]
+                if scene_number > len(scenes):
+                    raise IndexError("Storyboard scene number is out of range.")
+                current = list(scenes[scene_number - 1].get("asset_ids", []))
+                if replace_existing:
+                    # Keep the newly generated image first for the renderer while
+                    # retaining up to 19 previous alternates for manual selection.
+                    updated_assets = ([asset_id] + [item for item in current if item != asset_id])[:20]
+                else:
+                    updated_assets = current if asset_id in current else current + [asset_id]
+                if len(updated_assets) > 20:
+                    raise ValueError("A scene cannot reference more than 20 media assets.")
+                scenes[scene_number - 1]["asset_ids"] = updated_assets
+                normalized = self._validate(row["title"], row["aspect_ratio"], scenes)
+                updated = {
+                    **row,
+                    "scenes": normalized,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }
+                if len(json.dumps(updated, ensure_ascii=False).encode("utf-8")) > MAX_PROJECT_BYTES:
+                    raise ValueError("Video project exceeds the storage size limit.")
+                rows[index] = updated
+                self._write(rows)
+                return updated
+        return None
