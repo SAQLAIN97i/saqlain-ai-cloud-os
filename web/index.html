@@ -69,6 +69,20 @@
             <article class="agent-card"><div class="agent-icon orange">▶</div><div><b>Video agent</b><small>Video production</small></div><span class="status-dot"></span><p>Prepare scripts and future rendering workflows.</p><small class="agent-state">Planned integration</small></article>
           </div>
         </section>
+        <section class="section" id="voice-library">
+          <div class="section-heading"><div><h2>Voice library</h2><p>Browse saved Voicebox profiles and built-in preset voices.</p></div><button class="secondary-btn" id="refresh-voices">↻ Refresh voices</button></div>
+          <div class="voice-toolbar">
+            <label for="voice-engine">Preset engine</label>
+            <select id="voice-engine"><option value="kokoro">Kokoro</option><option value="qwen_custom_voice">Qwen Custom Voice</option></select>
+            <button class="secondary-btn" id="load-presets">Load presets</button>
+            <span id="voice-status" role="status">Voicebox is not connected.</span>
+          </div>
+          <div class="voice-columns">
+            <div class="voice-list-panel"><h3>Saved profiles</h3><div id="saved-voices" class="voice-list"><p>Connect Voicebox to load profiles.</p></div></div>
+            <div class="voice-list-panel"><h3>Preset voices</h3><div id="preset-voices" class="voice-list"><p>Choose an engine and load its voices.</p></div></div>
+          </div>
+          <div class="selected-voice" id="selected-voice" aria-live="polite">Select a voice to view its details.</div>
+        </section>
         <section class="section" id="activity">
           <div class="section-heading"><div><h2>Recent activity</h2><p>Latest changes in this browser workspace.</p></div></div>
           <div class="activity-list" id="activity-list"><p class="activity-empty">No activity yet. Creating or updating tasks will appear here.</p></div>
