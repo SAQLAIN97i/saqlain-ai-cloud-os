@@ -179,3 +179,10 @@ If the corresponding dependency is not configured, the endpoint returns HTTP 503
 `src.auth.identity.TokenAuthenticator` can map multiple high-entropy bearer credentials to server-defined `Actor` identities and roles. The WSGI API accepts this authenticator through its optional `token_authenticator` argument; when supplied, unknown credentials are rejected and approval decisions record the actor resolved from the credential rather than a caller-provided identity.
 
 This is only an authentication primitive for trusted server-side integration. It is not a browser login, cookie session, token-issuance or revocation service. **It does not yet isolate task, job, agent or approval reads/writes by tenant.** Existing task and queue stores remain shared across authenticated actors. Do not issue multiple user credentials for production access until tenant ownership checks and storage isolation are implemented. The legacy single-token mode remains available for existing deployments and tests.
+
+
+## Task tenant ownership
+
+Task records now carry an `owner_id`. The authenticated WSGI API supplies the server-resolved actor ID for task creation, listing, retrieval, status changes, agent assignment and enqueue lookup. A user requesting another actor's task receives the same not-found response as for a missing task. Older task records without an owner are treated as `system:legacy` and are not visible through actor-scoped API requests. Internal store calls may omit `owner_id` for trusted worker/MCP operations; those internal interfaces must not be exposed directly to untrusted clients.
+
+**Isolation is currently task-API scoped, not full workspace multi-tenancy.** Approval listing/decisions, agent registry, worker/queue monitoring and job listing are still shared/global surfaces. The current queue schema does not persist a tenant owner, and the dashboard monitor returns global aggregate metadata. Do not grant untrusted users access to those endpoints until ownership is enforced there too. A single bearer credential still maps to one actor unless the multi-actor authenticator is configured.
