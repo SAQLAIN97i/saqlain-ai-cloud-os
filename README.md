@@ -20,18 +20,26 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 5. Treat terminal execution and browser automation as privileged capabilities.
 6. Make backend and compute requirements explicit; GitHub stores source code but does not provide a persistent agent runtime.
 
+## Implemented
+
+- Telegram update handler with user allowlisting.
+- Telegram webhook request validation.
+- Environment-based Telegram configuration.
+- JSON-backed task metadata store.
+- Authenticated, dependency-free WSGI task API.
+- Automated unit tests through GitHub Actions.
+
 ## Planned milestones
 
-- [ ] Define interfaces and deployment constraints
 - [ ] Build responsive workspace UI
 - [ ] Implement agent orchestration adapter
-- [ ] Add task and approval management
+- [ ] Add task approval workflow and agent assignment
 - [ ] Add persistent memory and file storage
 - [ ] Add browser and coding tools
 - [ ] Add video workflow integration
-- [ ] Connect Telegram bot
+- [ ] Connect Telegram bot to a deployed backend
 - [ ] Evaluate Telegram Serverless deployment compatibility
 
-## Current status
+## Important limitation
 
-Project scaffold only. No agents, cloud execution, memory store or video rendering service are connected yet.
+The task API and task store are code components, not a deployed cloud service. No agent runtime, browser automation, terminal execution or video rendering service is connected yet. A persistent runtime and secure deployment endpoint are still required.
