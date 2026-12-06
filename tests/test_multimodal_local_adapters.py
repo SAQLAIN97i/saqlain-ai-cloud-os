@@ -83,6 +83,22 @@ class LocalAdapterTests(unittest.TestCase):
         self.assertTrue(sent["messages"][0]["content"][0]["video_url"]["url"].startswith("data:video/mp4;base64,"))
 
 
+
+    def test_qwen_omni_audio_event_understanding_adapter(self):
+        provider = OpenAICompatibleOmniProvider()
+        request = PerceptionRequest(
+            "owner:a", "Describe the sounds",
+            frozenset({Capability.AUDIO_UNDERSTANDING}),
+            (MediaPart("audio/wav", b"RIFF....WAVE"),), "audio",
+        )
+        payload = {"choices": [{"message": {"content": "A dog is barking."}}]}
+        with patch("src.multimodal.providers.openai_compatible._open_local",
+                   return_value=FakeResponse(json.dumps(payload).encode())) as mocked:
+            result = provider.analyze(request)
+        self.assertIn("dog", result.text)
+        sent = json.loads(mocked.call_args.args[0].data.decode())
+        self.assertEqual(sent["messages"][0]["content"][0]["type"], "audio_url")
+
     def test_local_http_client_disables_redirects(self):
         with patch("src.multimodal.providers.openai_compatible.build_opener") as build:
             build.return_value.open.return_value = FakeResponse(b"ok")
