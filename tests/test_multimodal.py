@@ -85,6 +85,39 @@ class MultimodalTests(unittest.TestCase):
         self.assertEqual(len(request.media), 2)
         self.assertIn(Capability.AUDIO_UNDERSTANDING, request.required_capabilities)
 
+    def test_video_pipeline_omits_audio_when_provider_does_not_support_it(self):
+        class VisualProvider:
+            provider_id = "visual-only"
+            model_id = "vision-video-test"
+            capabilities = frozenset({Capability.VISION, Capability.VIDEO_UNDERSTANDING})
+            def __init__(self):
+                self.requests = []
+            def analyze(self, request):
+                self.requests.append(request)
+                return PerceptionResult(self.provider_id, self.model_id, "Visual events described.")
+
+        class FileExtractor:
+            def extract_file(self, source_path, *, max_frames):
+                return ExtractedVideo(
+                    20.0, (ExtractedFrame(10.0, bytes([255, 216, 255]) + b"frame"),),
+                    b"RIFF0000WAVEaudio", "audio/wav",
+                )
+
+        raw = b"\\x00\\x00\\x00\\x18ftypisom" + b"video"
+        asset = self.assets.save_base64(
+            "user:a", "clip.mp4", "video/mp4", base64.b64encode(raw).decode(),
+        )
+        provider = VisualProvider()
+        service = PerceptionService(
+            self.assets, ProviderRouter([ProviderRegistration(provider)]), FileExtractor(),
+        )
+        result = service.analyze_video("user:a", asset["id"], "Describe the events")
+        request = provider.requests[0]
+        self.assertEqual(len(request.media), 1)
+        self.assertNotIn(Capability.AUDIO_UNDERSTANDING, request.required_capabilities)
+        self.assertIn("No audio sample was provided", request.prompt)
+        self.assertTrue(any("no configured provider supports audio" in warning for warning in result.warnings))
+
     def test_owner_isolation(self):
         asset_id = self.save("photo.png", "image/png", b"\x89PNG\r\n\x1a\nimage")
         with self.assertRaises(LookupError): self.service.analyze_image("user:b", asset_id, "Describe")
