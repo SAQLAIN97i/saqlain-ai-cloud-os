@@ -39,8 +39,8 @@ class FFmpegVideoExtractor:
         for name, value in (("ffmpeg_binary", ffmpeg_binary), ("ffprobe_binary", ffprobe_binary)):
             if not isinstance(value, str) or not value.strip() or len(value) > 500:
                 raise ValueError(f"{name} must be a trusted executable name or path.")
-        if not isinstance(max_frames, int) or isinstance(max_frames, bool) or not 1 <= max_frames <= 96:
-            raise ValueError("Video frame sample count must be between 1 and 96.")
+        if not isinstance(max_frames, int) or isinstance(max_frames, bool) or not 1 <= max_frames <= 31:
+            raise ValueError("Video frame sample count must be between 1 and 31 (the Omni adapter allows 32 media parts including audio).")
         if not isinstance(frame_width, int) or isinstance(frame_width, bool) or not 160 <= frame_width <= 1920:
             raise ValueError("Video frame width must be between 160 and 1920 pixels.")
         if not isinstance(max_frame_bytes, int) or isinstance(max_frame_bytes, bool) or not 16_384 <= max_frame_bytes <= 8_000_000:
