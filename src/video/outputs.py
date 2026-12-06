@@ -12,8 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-MAX_OUTPUT_BYTES = 250_000_000
-OUTPUT_TYPES = {"video/mp4": (".mp4", b"ftyp"), "video/webm": (".webm", b"\x1aE\xdf\xa3")}
+OUTPUT_TYPES = {"video/mp4": (".mp4", b"ftyp"), "video/webm": (".webm", b"\\x1aE\\xdf\\xa3")}
 
 
 class RenderOutputStore:
@@ -59,17 +58,16 @@ class RenderOutputStore:
             r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", output_id
         ):
             raise ValueError("Invalid render output ID.")
-        import hashlib
         folder = self.root / hashlib.sha256(owner.encode("utf-8")).hexdigest()
         return folder / (output_id + extension)
 
     def save(self, owner_id: str, project_id: str, filename: str,
-             mime_type: str, content: bytes, max_bytes: int = MAX_OUTPUT_BYTES) -> dict[str, Any]:
+             mime_type: str, content: bytes) -> dict[str, Any]:
         owner = self._owner(owner_id)
         if mime_type not in OUTPUT_TYPES:
             raise ValueError("Unsupported render output type.")
-        if not isinstance(content, bytes) or not content or len(content) > min(max_bytes, MAX_OUTPUT_BYTES):
-            raise ValueError("Render output is empty or exceeds its byte limit.")
+        if not isinstance(content, bytes) or not content:
+            raise ValueError("Render output must contain non-empty bytes.")
         extension, marker = OUTPUT_TYPES[mime_type]
         if mime_type == "video/mp4":
             valid = len(content) >= 12 and content[4:8] == marker
@@ -79,7 +77,7 @@ class RenderOutputStore:
             raise ValueError("Rendered bytes do not match the declared media type.")
         if not isinstance(project_id, str) or not project_id.strip() or len(project_id) > 128:
             raise ValueError("A valid project ID is required.")
-        if not isinstance(filename, str) or not filename.strip() or len(filename) > 120 or "/" in filename or "\\" in filename:
+        if not isinstance(filename, str) or not filename.strip() or len(filename) > 120 or "/" in filename or "\\\\" in filename:
             raise ValueError("Invalid output filename.")
         output_id = str(uuid.uuid4())
         path = self._path(owner, output_id, extension)
