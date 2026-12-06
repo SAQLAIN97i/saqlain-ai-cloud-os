@@ -1,0 +1,76 @@
+# Multimodal Perception Engine
+
+## Goal
+
+Provide one owner-scoped interface for understanding images, audio and uploaded video while keeping model providers interchangeable. The application does not assume one model is best at every modality.
+
+## Model selection policy
+
+- Prefer genuinely open-source releases where the complete source and relevant training components are available; otherwise label the model accurately as **open-weight**.
+- Prefer permissive, clearly documented licenses (Apache-2.0 or MIT) when capability and quality are comparable. Review model, tokenizer, processor, dataset and runtime licenses separately before production use.
+- Select models by measured task quality, latency, memory/VRAM, language coverage, serving compatibility and total cost—not parameter count or marketing claims alone.
+- Maintain a capability-specific shortlist: general reasoning/tool use, image/document understanding, video understanding/grounding, speech recognition, audio event understanding, and natural speech generation.
+- Recheck official model cards, release dates, licenses and supported serving runtimes before pinning a model. Keep provider adapters and model IDs configurable; never bake a paid API or a single vendor into the core.
+- Initial evaluation shortlist (not yet installed or connected):
+  - **Unified vision + audio + video + speech output:** Qwen3-Omni-30B-A3B-Instruct is the first integrated-model candidate. Its upstream project documents image, audio, video and text input with text and speech output; its open weights are Apache-2.0. It lists 19 speech-input and 10 speech-output languages; neither list includes Hindi, so pair it with Qwen3-ASR for Hindi transcription and MOSS-TTS for Hindi speech generation. For analysis-only deployments, the Thinking checkpoint can avoid loading the speech-generation stages.
+  - **Image/document understanding:** Qwen3-VL-8B-Instruct is the generic vision adapter default. Its model card is Apache-2.0 and upstream documents a vLLM OpenAI-compatible serving path. Benchmark OCR, charts, screenshots and document QA against the omni model.
+  - **Video grounding, pointing and tracking:** Ai2 Molmo2-8B is a specialist candidate with image/video grounding and tracking. Its model card lists Apache-2.0 weights, but the model card also notes third-party dataset terms that may be academic/non-commercial only. Review dataset and Responsible Use terms before any commercial use; keep it an optional specialist, not the default.
+  - **Hindi speech recognition:** Qwen3-ASR 0.6B/1.7B explicitly lists Hindi among 30 languages plus 22 Chinese dialects and is Apache-2.0. The 0.6B model is the initial efficiency candidate; compare 1.7B accuracy on noisy Indian-accented speech.
+  - **Hindi natural speech generation:** MOSS-TTS-Local-Transformer-v1.5 is the initial choice: a 4B model with 48 kHz stereo output, Hindi among 31 languages, zero-shot voice cloning and Apache-2.0 project licensing. It has a documented OpenAI-compatible `/v1/audio/speech` endpoint on SGLang-Omni. Evaluate Hindi pronunciation, prosody, speaker similarity and long-form stability with native-speaker listening tests. The larger 8B MOSS-TTS-v1.5 remains a quality comparison candidate.
+  - **Additional small omni candidate:** MiniCPM-o 2.6 is documented as an 8B end-to-end image/video/audio model, but upstream documentation lists approximately 8 GB RAM for its CPU GGUF and substantially more GPU memory for other variants. Keep it as a comparison candidate, not a claim that a newer 4.5 release is verified.
+  - Verify the exact model-card license, tokenizer/processor terms, datasets, code dependencies and serving support before pinning weights. Open-weight is not automatically equivalent to fully open-source.
+- Official references: [Qwen3-Omni](https://github.com/QwenLM/Qwen3-Omni), [Qwen3-VL](https://github.com/QwenLM/Qwen3-VL), [Molmo2](https://github.com/allenai/molmo2), [Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR), [MOSS-TTS](https://github.com/OpenMOSS/MOSS-TTS), and [MiniCPM-o](https://github.com/wittech/MiniCPM-o).
+
+## Compute reality
+
+Qwen3-Omni is a large cloud-worker model, not an Android-phone model. The upstream BF16 Transformers memory table reports approximately 78.85 GB minimum for a 15-second video and 144.81 GB for a 120-second video for the Instruct checkpoint; the Thinking checkpoint is lower but still requires substantial GPU memory. These are model-specific theoretical figures, not universal vLLM sizing guarantees. The deployment must benchmark the exact vLLM-Omni version, GPU topology, quantization and clip lengths before accepting jobs. The Android device remains a Telegram/dashboard remote control; inference runs on a separate GPU host.
+
+A documented local server launch is:
+
+`vllm serve Qwen/Qwen3-Omni-30B-A3B-Instruct --omni --port 8091`
+
+The Qwen3-Omni vLLM-Omni example uses the OpenAI-compatible Chat Completions endpoint and `video_url`; its UI example sets `mm_processor_kwargs.use_audio_in_video=true` to include the video's audio track. The adapter follows that request shape. Keep the server bound to loopback behind the private worker process; do not expose the inference endpoint publicly.
+
+For Hindi TTS, the documented SGLang-Omni launch is:
+
+`sgl-omni serve --model-path OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5 --port 8002`
+
+The TTS adapter sends to `http://127.0.0.1:8002/v1/audio/speech`. The example ports are intentionally distinct: Qwen3-VL on 8000, Qwen3-ASR on 8001, MOSS-TTS on 8002, and Qwen3-Omni on 8091. The model accepts an optional language hint and reference audio/transcript for voice cloning; reference audio is read from the user's private asset store and sent only to this local endpoint.
+
+## Implemented in this milestone
+
+- Typed capability/request/result contracts.
+- Capability-aware provider routing and local-first data policy.
+- Remote providers are excluded unless the caller explicitly sets `allow_remote=True`.
+- Image understanding and speech-to-text orchestration over existing private, owner-scoped media assets. Transcription-only requests can use a specialist ASR provider without falsely requiring audio-event understanding.
+- Uploaded-video orchestration using native Qwen3-Omni video input (including the documented embedded-audio option) or an injected trusted decoder that returns timestamped frames and optional audio.
+- Bounded frame count, frame size, audio size and video duration validation.
+- Local OpenAI-compatible vision and ASR HTTP adapters with loopback-only endpoint validation, bounded timeouts/responses and no default hosted-service access.
+- Local Qwen3-Omni adapter for mixed image/audio/video requests through the documented vLLM-Omni Chat Completions format; native video input can request embedded-audio processing and bypass a separate FFmpeg decoder.
+- Local MOSS-TTS-Local-Transformer-v1.5 adapter for Hindi-capable WAV generation, optional style/language hints and owner-scoped reference-audio voice cloning; WAV headers and duration are validated.
+- MOSS-TTS renderer adapter matches the existing FFmpeg storyboard narration interface, passes each scene's language and delivery style, and supports deployment-mapped private voice profiles; non-default speech speed is explicitly rejected until render-time tempo processing is implemented.
+- Environment-based provider factory with all model integrations disabled by default; it only permits loopback HTTP endpoints and can enable Omni, ASR and specialist vision independently.
+- Dedicated Hindi-capable Qwen3-ASR route is kept separate from Qwen3-Omni because the latter's published speech-input list does not include Hindi.
+- Fake-adapter tests; no model weights, provider SDK, decoder or remote endpoint is bundled.
+
+## Not yet connected
+
+No model weights, inference server, ASR/TTS runtime, FFmpeg decoder, streaming input, live camera or microphone service is installed or enabled by this package. The adapters are ready to connect to separately deployed local inference servers. A trusted video extractor is required only for fallback frame/audio extraction; the native Qwen3-Omni video path does not require that separate decoder. A provider must declare every capability it actually supports. An absent provider fails closed with an actionable error; the code does not return pretend analysis.
+
+## Security and privacy
+
+- Callers provide only opaque asset IDs; bytes are fetched through `MediaAssetStore` with owner checks and integrity verification.
+- No arbitrary URLs, filesystem paths or shell commands enter the perception API.
+- Remote media transmission requires explicit consent at the call boundary.
+- Production adapters must implement TLS, bounded timeouts, response-size limits, secret redaction, retry policy and provider-side retention review.
+- The production video extractor must use a host-configured executable/runtime with argument arrays, isolated temporary storage, resource quotas and network disabled. Do not execute user-supplied FFmpeg arguments.
+
+## Next integration gates
+
+1. Benchmark shortlisted open models on image QA/OCR, long-video event questions, speech transcription (including Indian English/Hindi), audio event recognition and multilingual TTS.
+2. Confirm exact model/runtime license and hardware needs.
+3. Deploy a compatible vLLM-Omni build with Qwen3-Omni-30B-A3B-Instruct and run live image/audio/video adapter contract tests.
+4. Deploy Qwen3-ASR separately for Hindi transcription and verify accuracy on Indian-accented/noisy speech.
+5. Deploy SGLang-Omni with MOSS-TTS-Local-Transformer-v1.5 and run the local TTS adapter tests; then connect its reference-audio cloning to the dashboard Voice Library and implement render-time speech tempo processing.
+6. Add trusted FFmpeg extraction only for fallback models that need frame sampling; verify malformed media handling/resource limits.
+7. Only then expose perception tools to Hermes and the Telegram/dashboard interfaces.

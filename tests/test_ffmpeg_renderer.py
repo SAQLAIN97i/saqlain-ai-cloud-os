@@ -115,6 +115,66 @@ class FFmpegRendererTests(unittest.TestCase):
             self.assertEqual(renderer.speech_synthesizer.options, {"voice": "Asha", "speed": 1.25})
             Path(result["output_path"]).unlink()
 
+
+    def test_moss_tts_adapter_receives_scene_language_and_style(self):
+        import base64
+        import json
+        import wave
+        from io import BytesIO
+        from unittest.mock import patch
+        from src.multimodal.providers.tts import MossTTSProvider, MossTTSRendererAdapter
+        from src.video.assets import MediaAssetStore
+
+        audio_buffer = BytesIO()
+        with wave.open(audio_buffer, "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(48000)
+            wav.writeframes(bytes(9600))
+        audio = audio_buffer.getvalue()
+
+        class FakeResponse:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, size=-1): return audio[:size]
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            assets = MediaAssetStore(root / "assets")
+            reference = assets.save_base64("owner:a", "asha.wav", "audio/wav",
+                                           base64.b64encode(audio).decode())
+            provider = MossTTSProvider(assets)
+            adapter = MossTTSRendererAdapter(
+                provider, "owner:a",
+                voice_profiles={"asha": {
+                    "reference_asset_id": reference["id"],
+                    "reference_transcript": "Namaste, how are you?",
+                }},
+            )
+            fake = root / "fake-ffmpeg"
+            fake.write_text(
+                "#!/usr/bin/env python3\n"
+                "import pathlib, sys\n"
+                "pathlib.Path(sys.argv[-1]).write_bytes(bytes([0,0,0,24]) + b'ftypisom' + b'fake')\n",
+                encoding="utf-8",
+            )
+            fake.chmod(0o755)
+            renderer = FFmpegRenderer(str(fake), speech_synthesizer=adapter)
+            with patch("src.multimodal.providers.tts._open_local", return_value=FakeResponse()) as mocked:
+                result = renderer.render(
+                    {"title": "Hindi", "scenes": [{
+                        "narration": "Namaste dosto", "duration_seconds": 1.0,
+                        "asset_ids": [], "voice_profile": "asha", "language": "hi-IN",
+                        "speech_speed": 1.0, "delivery_style": "Warm documentary narration",
+                    }]},
+                    lambda _: b"", {"width": 720, "height": 1280, "fps": 24}, lambda: True,
+                )
+            payload = json.loads(mocked.call_args.args[0].data.decode())
+            self.assertEqual(payload["language"], "Hindi")
+            self.assertEqual(payload["instructions"], "Warm documentary narration")
+            self.assertEqual(payload["ref_text"], "Namaste, how are you?")
+            Path(result["output_path"]).unlink()
+
     def test_narration_requires_voicebox_and_respects_duration_budget(self):
         with tempfile.TemporaryDirectory() as directory:
             fake = Path(directory) / "fake-ffmpeg"

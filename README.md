@@ -9,7 +9,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - **Shared services:** task coordination, memory, files and tool adapters
 - **User interface:** custom responsive web workspace
 - **Remote control:** Telegram bot
-- **Deployment target:** Telegram Serverless when access is granted and its runtime limits are verified
+- **Deployment topology:** Telegram/serverless webhook control plane plus a separate persistent worker; GPU model inference must run on a compatible private compute host
 
 ## Architecture principles
 
@@ -46,6 +46,9 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Owner-scoped video storyboard store and MCP tools with scene narration, visual prompts, aspect ratios, duration totals and opaque asset references; authenticated REST CRUD and dashboard scene editor with per-scene Voicebox voice assignment.
 - Private media asset manager with owner isolation, opaque IDs, base64 upload/read, MIME/signature checks, SHA-256 integrity verification and storyboard ownership validation; no public asset URLs or CDN.
 - Bounded video render orchestration contract connected to owner-scoped SQLite render jobs, private MP4/WebM output storage, SHA-256 verification and MCP enqueue/output-metadata tools; authenticated storyboard CRUD, per-scene voice editor, guarded render enqueue, job monitoring and private export downloads; a trusted renderer remains injectable and no rendering runtime is bundled.
+- Provider-neutral multimodal perception contracts and capability-aware routing for owner-scoped image, audio/transcription and uploaded-video analysis; remote media sharing is disabled unless explicitly allowed.
+- Local OpenAI-compatible vision, Qwen3-Omni multimodal, Qwen3-ASR and MOSS-TTS adapters for separately hosted open-weight models; MOSS-TTS also has an owner-scoped storyboard-renderer adapter.
+- Hermes MCP tools for listing configured models and analysing owned image, audio and uploaded-video assets; local model services remain opt-in. No model weights or inference server are bundled.
 - Automated unit tests through GitHub Actions.
 
 ## Planned milestones
@@ -60,6 +63,12 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Expose authenticated worker health and queue monitoring endpoints
 - [x] Add dashboard runtime monitor UI for worker state, queue totals and recent jobs (backend session/proxy pending)
 - [x] Connect dashboard task loading, creation and status updates to the authenticated task API (session/proxy deployment and multi-user authorization pending)
+- [x] Add provider-neutral multimodal perception contracts, capability routing and image/audio/video orchestration
+- [x] Add local OpenAI-compatible vision, Qwen3-Omni multimodal, Hindi ASR and MOSS-TTS synthesis adapters (inference servers and model weights must be deployed separately)
+- [x] Expose owner-scoped image, audio, transcription and video perception tools through Hermes MCP
+- [ ] Deploy and validate the selected local inference servers on a private GPU worker
+- [ ] Connect MOSS-TTS voice profiles to the deployed storyboard render worker
+- [ ] Benchmark and pin Qwen3-Omni, Molmo2, Qwen3-ASR and MOSS-TTS per capability after hardware/license/quality validation
 - [ ] Install and validate a pinned Hermes Agent runtime
 - [ ] Verify the MCP workspace adapter against a live Hermes process
 - [x] Add foundational agent registry and approval records (execution/auth integration still pending)

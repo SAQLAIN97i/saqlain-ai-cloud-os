@@ -1,0 +1,67 @@
+import tempfile
+import unittest
+from pathlib import Path
+from src.multimodal.config import build_local_provider_router, build_local_tts_provider, build_local_tts_renderer_adapter
+from src.multimodal.providers.tts import MossTTSRendererAdapter
+from src.video.assets import MediaAssetStore
+
+class LocalProviderConfigTests(unittest.TestCase):
+    def test_all_providers_disabled_by_default(self):
+        self.assertEqual(build_local_provider_router({}).available(), [])
+
+    def test_enables_only_selected_local_providers(self):
+        router = build_local_provider_router({
+            "SAQLAIN_OMNI_ENABLED": "true",
+            "SAQLAIN_OMNI_BASE_URL": "http://127.0.0.1:8091/v1",
+            "SAQLAIN_ASR_ENABLED": "1",
+            "SAQLAIN_ASR_BASE_URL": "http://127.0.0.1:8000/v1",
+        })
+        available = router.available()
+        self.assertEqual([item["provider_id"] for item in available], [
+            "local-qwen3-omni", "local-openai-compatible-asr"
+        ])
+        self.assertEqual([item["data_policy"] for item in available], ["local", "local"])
+
+
+    def test_specialist_vision_has_priority_for_image_requests(self):
+        router = build_local_provider_router({
+            "SAQLAIN_OMNI_ENABLED": "1",
+            "SAQLAIN_VISION_ENABLED": "1",
+        })
+        available = router.available()
+        self.assertEqual(available[0]["provider_id"], "local-openai-compatible-vision")
+        self.assertEqual(available[0]["model_id"], "Qwen/Qwen3-VL-8B-Instruct")
+
+    def test_remote_model_endpoint_rejected_even_when_enabled(self):
+        with self.assertRaises(ValueError):
+            build_local_provider_router({
+                "SAQLAIN_OMNI_ENABLED": "1",
+                "SAQLAIN_OMNI_BASE_URL": "https://hosted.example/v1",
+            })
+
+
+    def test_moss_tts_factory_is_opt_in(self):
+        with tempfile.TemporaryDirectory() as temp:
+            assets = MediaAssetStore(Path(temp) / "assets")
+            self.assertIsNone(build_local_tts_provider(assets, {}))
+            provider = build_local_tts_provider(assets, {"SAQLAIN_TTS_ENABLED": "1"})
+            self.assertEqual(provider.provider_id, "local-moss-tts")
+            self.assertEqual(provider.model_id, "OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5")
+
+
+    def test_renderer_factory_binds_owner_and_hindi_language(self):
+        with tempfile.TemporaryDirectory() as temp:
+            assets = MediaAssetStore(Path(temp) / "assets")
+            adapter = build_local_tts_renderer_adapter(
+                assets, "owner:a",
+                {"SAQLAIN_TTS_ENABLED": "1", "SAQLAIN_TTS_DEFAULT_LANGUAGE": "Hindi"},
+            )
+            self.assertIsInstance(adapter, MossTTSRendererAdapter)
+            self.assertEqual(adapter.owner_id, "owner:a")
+            self.assertEqual(adapter.default_language, "Hindi")
+
+    def test_invalid_enable_flag_rejected(self):
+        with self.assertRaises(ValueError):
+            build_local_provider_router({"SAQLAIN_ASR_ENABLED": "sometimes"})
+
+if __name__ == "__main__": unittest.main()
