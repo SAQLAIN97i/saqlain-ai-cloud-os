@@ -38,22 +38,23 @@ read_flag() {
 local_model_enabled="$(read_flag SAQLAIN_LOCAL_MODEL_ENABLED)"
 hermes_enabled="$(read_flag MAUSBOT_HERMES_ENABLED)"
 openclaw_enabled="$(read_flag MAUSBOT_OPENCLAW_ENABLED)"
+opencode_enabled="$(read_flag MAUSBOT_OPENCODE_ENABLED)"
 other_agents_enabled="$(awk -F= '
-  /^MAUSBOT_(OPENCODE|AIDER|OPENHANDS|MCP_AGENT)_ENABLED=/ {
+  /^MAUSBOT_(AIDER|OPENHANDS|MCP_AGENT)_ENABLED=/ {
     value=tolower($2)
     if (value=="1" || value=="true" || value=="yes" || value=="on") found=1
   }
   END { if (found) print "yes"; else print "no" }
 ' .env)"
 
-if [[ "$other_agents_enabled" == "yes" ]] && { [[ "$hermes_enabled" == "yes" ]] || [[ "$openclaw_enabled" == "yes" ]]; }; then
+if [[ "$other_agents_enabled" == "yes" ]] && { [[ "$hermes_enabled" == "yes" ]] || [[ "$openclaw_enabled" == "yes" || "$opencode_enabled" == "yes" ]]; }; then
   docker compose --profile agent-worker stop agent-worker >/dev/null 2>&1 || true
-  echo "Unsupported agent flags are enabled. This Codespaces image includes Hermes and OpenClaw only; disable OpenCode, Aider, OpenHands and MCP_AGENT until their runtimes are installed."
+  echo "Unsupported agent flags are enabled. This Codespaces image includes OpenCode, Hermes and OpenClaw only; disable Aider, OpenHands and MCP_AGENT until their runtimes are installed."
   exit 1
 fi
 if [[ "$local_model_enabled" != "yes" ]] && { [[ "$hermes_enabled" == "yes" ]] || [[ "$openclaw_enabled" == "yes" ]]; }; then
   docker compose --profile agent-worker stop agent-worker >/dev/null 2>&1 || true
-  echo "Hermes/OpenClaw is enabled but SAQLAIN_LOCAL_MODEL_ENABLED is off. Enable the local model or disable both agents."
+  echo "An agent runtime is enabled but SAQLAIN_LOCAL_MODEL_ENABLED is off. Enable the local model or disable OpenCode, Hermes and OpenClaw."
   exit 1
 fi
 
@@ -85,12 +86,12 @@ fi
 # registry never advertises an endpoint that is still downloading its weights.
 docker compose up -d --build api
 
-if [[ "$hermes_enabled" == "yes" || "$openclaw_enabled" == "yes" ]]; then
+if [[ "$hermes_enabled" == "yes" || "$openclaw_enabled" == "yes" || "$opencode_enabled" == "yes" ]]; then
   docker compose --profile agent-worker --profile local-model up -d --build agent-worker
   echo "MausBot Core, local Qwen3-4B and configured agent worker services are running together."
 else
   docker compose --profile agent-worker stop agent-worker >/dev/null 2>&1 || true
-  echo "MausBot Core is running. Hermes and OpenClaw are disabled."
+  echo "MausBot Core is running. OpenCode, Hermes and OpenClaw are disabled."
 fi
 
 telegram_token="$(sed -n 's/^TELEGRAM_BOT_TOKEN=//p' .env | tail -n 1)"
