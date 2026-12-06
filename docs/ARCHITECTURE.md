@@ -82,4 +82,4 @@ If a requirement is unsupported, record it as a blocker rather than silently swi
 
 ## 9. Current implementation status
 
-This repository currently contains planning documentation only. Hermes is not vendored, installed, configured or connected. No bot backend, agent runtime, database, browser worker or video renderer is running.
+This repository contains tested architectural foundations and injectable adapters, not a deployed cloud service. The multimodal package now includes local OpenAI-compatible vision, Qwen3-Omni and ASR adapters plus opt-in configuration, but no model weights or inference server are installed or connected. Hermes is not vendored, installed, configured or connected. No bot backend, production database, trusted browser worker, GPU worker or video renderer is running.
