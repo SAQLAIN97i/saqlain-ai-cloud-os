@@ -32,6 +32,7 @@ class FFmpegVideoExtractor:
         max_frames: int = 12,
         frame_width: int = 640,
         max_frame_bytes: int = 1_000_000,
+        max_total_bytes: int = 12_000_000,
         audio_sample_seconds: int = 30,
         timeout_seconds: int = 300,
     ):
@@ -44,6 +45,8 @@ class FFmpegVideoExtractor:
             raise ValueError("Video frame width must be between 160 and 1920 pixels.")
         if not isinstance(max_frame_bytes, int) or isinstance(max_frame_bytes, bool) or not 16_384 <= max_frame_bytes <= 8_000_000:
             raise ValueError("Maximum extracted frame size must be between 16 KiB and 8 MB.")
+        if not isinstance(max_total_bytes, int) or isinstance(max_total_bytes, bool) or not 256_000 <= max_total_bytes <= 16_000_000:
+            raise ValueError("Total extracted media budget must be between 256 KB and 16 MB.")
         if not isinstance(audio_sample_seconds, int) or isinstance(audio_sample_seconds, bool) or not 0 <= audio_sample_seconds <= 60:
             raise ValueError("Audio sample duration must be between 0 and 60 seconds.")
         if not isinstance(timeout_seconds, int) or isinstance(timeout_seconds, bool) or not 1 <= timeout_seconds <= 1800:
@@ -53,6 +56,7 @@ class FFmpegVideoExtractor:
         self.max_frames = max_frames
         self.frame_width = frame_width
         self.max_frame_bytes = max_frame_bytes
+        self.max_total_bytes = max_total_bytes
         self.audio_sample_seconds = audio_sample_seconds
         self.timeout_seconds = timeout_seconds
 
@@ -112,6 +116,7 @@ class FFmpegVideoExtractor:
         frame_count = min(self.max_frames, max_frames)
         frames = []
         warnings = []
+        total_bytes = 0
 
         with tempfile.TemporaryDirectory(prefix="saqlain-video-samples-") as directory:
             root = Path(directory)
@@ -133,7 +138,12 @@ class FFmpegVideoExtractor:
                     if size <= 0 or size > self.max_frame_bytes:
                         warnings.append(f"Frame at {timestamp:.1f}s exceeded the frame-size budget.")
                         continue
-                    frames.append(ExtractedFrame(timestamp, output.read_bytes(), "image/jpeg"))
+                    if total_bytes + size > self.max_total_bytes:
+                        warnings.append("Additional frames were skipped to stay within the model media budget.")
+                        continue
+                    frame_data = output.read_bytes()
+                    frames.append(ExtractedFrame(timestamp, frame_data, "image/jpeg"))
+                    total_bytes += len(frame_data)
                 except RuntimeError:
                     warnings.append(f"Frame at {timestamp:.1f}s could not be decoded.")
 
@@ -141,26 +151,31 @@ class FFmpegVideoExtractor:
                 raise RuntimeError("FFmpeg could not extract any usable video frames.")
 
             audio = None
-            if self.audio_sample_seconds:
+            remaining_bytes = max(0, self.max_total_bytes - total_bytes)
+            sample_seconds = min(self.audio_sample_seconds, remaining_bytes // 32_000)
+            if self.audio_sample_seconds and sample_seconds > 0:
                 audio_path = root / "audio-sample.wav"
                 audio_args = [
                     ffmpeg, "-nostdin", "-protocol_whitelist", "file,pipe", "-hide_banner", "-loglevel", "error", "-y",
-                    "-ss", "0", "-i", str(source), "-t", str(self.audio_sample_seconds),
+                    "-ss", "0", "-i", str(source), "-t", str(sample_seconds),
                     "-map", "0:a:0?", "-vn", "-ac", "1", "-ar", "16000",
                     "-c:a", "pcm_s16le", str(audio_path),
                 ]
                 try:
                     self._run(audio_args)
-                    if audio_path.is_file() and audio_path.stat().st_size <= MAX_EXTRACTED_AUDIO_BYTES and self._valid_wav(audio_path):
+                    if audio_path.is_file() and audio_path.stat().st_size <= min(MAX_EXTRACTED_AUDIO_BYTES, remaining_bytes) and self._valid_wav(audio_path):
                         audio = audio_path.read_bytes()
-                        if duration > self.audio_sample_seconds:
+                        total_bytes += len(audio)
+                        if duration > sample_seconds:
                             warnings.append(
-                                f"Audio understanding sampled the first {self.audio_sample_seconds} seconds only."
+                                f"Audio understanding sampled the first {sample_seconds} seconds only."
                             )
                     else:
                         warnings.append("No valid audio sample was available in the video.")
                 except RuntimeError:
                     warnings.append("The video audio track could not be decoded.")
+            elif self.audio_sample_seconds:
+                warnings.append("Audio sampling was skipped because the extracted frames used the media budget.")
 
         return ExtractedVideo(
             duration, tuple(frames), audio, "audio/wav", tuple(warnings),
