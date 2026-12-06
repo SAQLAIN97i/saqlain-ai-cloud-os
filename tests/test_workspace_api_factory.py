@@ -85,6 +85,9 @@ class WorkspaceApiFactoryTests(unittest.TestCase):
                 "owner:saqlain", "photo.png", "image/png",
                 base64.b64encode(b"\x89PNG\r\n\x1a\nimage").decode(),
             )
+            status, providers = request(app, "GET", "/multimodal/providers", token)
+            self.assertTrue(status.startswith("200"))
+            self.assertEqual(providers["providers"], [])
             status, result = request(
                 app, "POST", f"/media/assets/{asset['id']}/analyze", token, {},
             )
