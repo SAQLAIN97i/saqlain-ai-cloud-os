@@ -38,3 +38,5 @@
 .multimodal-actions span{font-size:11px;color:#929bb0;flex:1 1 220px}
 .multimodal-result{white-space:pre-wrap;overflow-wrap:anywhere;background:#111827;border:1px solid var(--line);border-radius:8px;padding:14px;margin-top:14px;min-height:80px;color:var(--text);font-size:12px;line-height:1.7}
 @media(max-width:720px){.multimodal-form{grid-template-columns:1fr}.multimodal-wide,.multimodal-actions{grid-column:auto}.multimodal-actions button{width:100%}}
+
+.multimodal-transcribe[hidden]{display:none!important}
