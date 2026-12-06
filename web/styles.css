@@ -59,3 +59,24 @@
 .media-analysis-warning{display:block;margin-top:12px}
 .media-analysis-error{color:#ffb3b3!important}
 @media(max-width:720px){.media-analysis-controls{grid-template-columns:1fr}.media-analysis-card header{display:grid}}
+
+
+.media-preview-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid var(--border, #2d3748);
+  border-radius: 14px;
+  background: var(--panel, #111827);
+  color: var(--muted, #94a3b8);
+}
+.media-preview-panel img {
+  display: block;
+  max-width: 100%;
+  max-height: 520px;
+  object-fit: contain;
+  border-radius: 10px;
+}
