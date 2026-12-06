@@ -1,0 +1,55 @@
+import json
+import unittest
+from unittest.mock import patch
+
+from src.multimodal.models import Capability, MediaPart, PerceptionRequest
+from src.multimodal.providers.openai_compatible import (
+    OpenAICompatibleASRProvider,
+    OpenAICompatibleVisionProvider,
+)
+
+class FakeResponse:
+    def __init__(self, payload): self.payload = payload
+    def __enter__(self): return self
+    def __exit__(self, *args): return False
+    def read(self, size=-1): return self.payload[:size]
+
+class LocalAdapterTests(unittest.TestCase):
+    def test_vision_posts_image_as_data_uri_to_local_model(self):
+        provider = OpenAICompatibleVisionProvider("molmo2-local")
+        request = PerceptionRequest("owner:a", "Read the sign", frozenset({Capability.VISION}),
+                                    (MediaPart("image/png", b"pngbytes"),), "image")
+        payload = {"choices": [{"message": {"content": "A stop sign."}}]}
+        with patch("src.multimodal.providers.openai_compatible.urlopen", return_value=FakeResponse(json.dumps(payload).encode())) as mocked:
+            result = provider.analyze(request)
+        self.assertEqual(result.text, "A stop sign.")
+        sent = json.loads(mocked.call_args.args[0].data.decode())
+        self.assertEqual(sent["model"], "molmo2-local")
+        self.assertIn("data:image/png;base64,", sent["messages"][0]["content"][1]["image_url"]["url"])
+        self.assertTrue(mocked.call_args.args[0].full_url.startswith("http://127.0.0.1:8000/"))
+
+    def test_asr_sends_multipart_audio_and_returns_transcript(self):
+        provider = OpenAICompatibleASRProvider("qwen3-asr-0.6b")
+        request = PerceptionRequest("owner:a", "Transcribe Hindi speech", frozenset({Capability.SPEECH_TO_TEXT}),
+                                    (MediaPart("audio/wav", b"RIFF....WAVE"),), "audio")
+        with patch("src.multimodal.providers.openai_compatible.urlopen", return_value=FakeResponse(b'{"text":"Namaste"}')) as mocked:
+            result = provider.analyze(request)
+        self.assertEqual(result.transcript, "Namaste")
+        req = mocked.call_args.args[0]
+        self.assertIn(b"multipart/form-data", req.get_header("Content-type").encode())
+        self.assertIn(b"qwen3-asr-0.6b", req.data)
+        self.assertIn(b"RIFF....WAVE", req.data)
+
+    def test_remote_endpoint_rejected_by_default(self):
+        for url in ("https://example.com/v1", "http://192.168.1.10:8000/v1", "http://127.0.0.1:8080/v1"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                OpenAICompatibleVisionProvider("model", base_url=url)
+
+    def test_vision_adapter_rejects_non_vision_capabilities(self):
+        provider = OpenAICompatibleVisionProvider("model")
+        request = PerceptionRequest("owner:a", "Analyse video",
+                                    frozenset({Capability.VISION, Capability.VIDEO_UNDERSTANDING}),
+                                    (MediaPart("image/jpeg", b"jpeg"),), "video")
+        with self.assertRaises(ValueError): provider.analyze(request)
+
+if __name__ == "__main__": unittest.main()
