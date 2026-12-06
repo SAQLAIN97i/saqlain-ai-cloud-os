@@ -25,8 +25,8 @@ class OpenClawWorkerFactoryTests(unittest.TestCase):
             "SAQLAIN_DATA_DIR": str(self.root),
             "MAUSBOT_OPENCLAW_API_TOKEN": "test-token",
             "MAUSBOT_OPENCLAW_BASE_URL": "http://127.0.0.1:18789/v1",
-            "MAUSBOT_OPENCLAW_AGENT_ID": "main",
-            "MAUSBOT_OPENCLAW_MODEL": "openclaw/default",
+            "MAUSBOT_OPENCLAW_AGENT_ID": "mausbot",
+            "MAUSBOT_OPENCLAW_MODEL": "openclaw/mausbot",
             "SAQLAIN_WORKER_LEASE_SECONDS": "60",
         }
 
