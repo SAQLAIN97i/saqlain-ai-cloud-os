@@ -16,7 +16,10 @@ DEFAULT_FACTORY = "src.deployment.mausbot_multi_worker:build_supervisor"
 
 def load_supervisor(factory_path: str | None = None) -> Any:
     """Load the configured trusted factory and validate its supervisor contract."""
-    path = (factory_path or os.environ.get("SAQLAIN_WORKER_FACTORY") or DEFAULT_FACTORY).strip()
+    configured = factory_path if factory_path is not None else os.environ.get("SAQLAIN_WORKER_FACTORY", DEFAULT_FACTORY)
+    if not isinstance(configured, str) or not configured.strip():
+        raise ValueError("SAQLAIN_WORKER_FACTORY must be a non-empty module:function path.")
+    path = configured.strip()
     module_name, separator, attribute = path.partition(":")
     if not separator or not module_name or not attribute or ":" in attribute:
         raise ValueError("SAQLAIN_WORKER_FACTORY must be module:function.")
