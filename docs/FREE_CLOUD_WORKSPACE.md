@@ -31,7 +31,7 @@ The generated API token is stored in .env inside the Codespace. Do not print it 
 1. The devcontainer marks port 8001 public automatically; keep port 8000 private.
 2. On startup, MausBot derives the HTTPS forwarded hostname from Codespaces and runs `python -m src.telegram.register_webhook` for you.
 3. Confirm the bot receives a private message and that only the configured numeric user ID is accepted.
-4. If the Codespace hostname changes or you need to re-register manually, copy the HTTPS hostname for port 8001 and run `DOMAIN=YOUR-CODESPACES-HTTPS-HOST python -m src.telegram.register_webhook` from the Codespace terminal.
+4. If the Codespace hostname changes, restart the devcontainer so it refreshes `DOMAIN` and re-registers the webhook. To re-register manually after updating `DOMAIN` in `.env`, run `docker compose exec -T telegram python -m src.telegram.register_webhook`.
 
 The forwarded hostname may change when a Codespace is recreated. Re-register the webhook whenever the public port URL changes. The webhook is unavailable while the Codespace is stopped.
 
