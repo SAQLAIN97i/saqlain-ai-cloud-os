@@ -34,6 +34,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Transactional SQLite job queue connected to authenticated task API and MCP enqueue/list tools, with one active job per task.
 - Synchronous queue worker framework with lease heartbeats, agent readiness checks, explicitly injected adapters, retry-aware acknowledgements, and optional task lifecycle synchronization; no live execution adapters included.
 - In-process polling supervisor with idle backoff, graceful stop, bounded runs and basic health counters.
+- Authenticated worker health and queue summary API with redacted recent-job metadata.
 - Persistent specialist-agent registry and approval-request lifecycle stores.
 - Responsive web workspace preview with local demo tasks.
 - Automated unit tests through GitHub Actions.
@@ -47,6 +48,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Add constrained injectable queue worker framework
 - [x] Synchronize workspace task status from worker job outcomes (best-effort across JSON and SQLite stores; transactional reconciliation pending)
 - [x] Add a polling worker supervisor with graceful shutdown and health counters (process manager and deployment still pending)
+- [x] Expose authenticated worker health and queue monitoring endpoints
 - [ ] Install and validate a pinned Hermes Agent runtime
 - [ ] Verify the MCP workspace adapter against a live Hermes process
 - [x] Add foundational agent registry and approval records (execution/auth integration still pending)
