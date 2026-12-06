@@ -571,6 +571,9 @@ class TaskApiTests(unittest.TestCase):
         self.assertTrue(status.startswith("200"))
         self.assertTrue(deleted["deleted"])
         self.assertEqual(len(assets.list_assets("human:saqlain")), 1)
+        bad_status, bad_mime = call("POST", "/video/voices/profiles", {"mime_type": []})
+        self.assertTrue(bad_status.startswith("400"))
+        self.assertEqual(bad_mime["error"], "invalid_media_mime_type")
 
         other = create_app(
             self.store, "other-secret", authenticated_actor="user:bob",
