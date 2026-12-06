@@ -276,10 +276,47 @@ class TaskApiTests(unittest.TestCase):
                                    {"decision": "execute"})
         self.assertTrue(response["status"].startswith("409"))
 
+    def test_agent_api_isolates_registry_by_authenticated_actor(self):
+        authenticator = TokenAuthenticator({
+            "a" * 40: Actor("user:alice"),
+            "b" * 40: Actor("user:bob"),
+        })
+        app = create_app(self.store, "unused-legacy-token", self.approvals, self.agents,
+                         token_authenticator=authenticator)
+
+        def call(token, method, path, payload=None):
+            body = b"" if payload is None else json.dumps(payload).encode()
+            environ = {}
+            setup_testing_defaults(environ)
+            environ.update({"REQUEST_METHOD": method, "PATH_INFO": path,
+                            "CONTENT_LENGTH": str(len(body)), "CONTENT_TYPE": "application/json",
+                            "HTTP_AUTHORIZATION": "Bearer " + token, "wsgi.input": io.BytesIO(body)})
+            captured = {}
+            raw = b"".join(app(environ, lambda status, headers: captured.update(status=status)))
+            return captured["status"], json.loads(raw.decode())
+
+        status, created = call("a" * 40, "POST", "/agents",
+                               {"agent_id": "research", "name": "Alice Research", "role": "Research"})
+        self.assertTrue(status.startswith("201"))
+        self.assertEqual(created["agent"]["owner_id"], "user:alice")
+
+        status, alice = call("a" * 40, "GET", "/agents")
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual([row["id"] for row in alice["agents"]], ["research"])
+
+        status, bob = call("b" * 40, "GET", "/agents")
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual(bob["agents"], [])
+
+        status, assignment = call("b" * 40, "POST", "/agents",
+                                  {"agent_id": "research", "name": "Duplicate ID", "role": "Research"})
+        self.assertTrue(status.startswith("201"))
+        self.assertEqual(assignment["agent"]["owner_id"], "user:bob")
+
     def test_agent_assignment_requires_configured_or_online_agent(self):
         _, created = self.request("POST", "/tasks", {"title": "Research"})
         task_id = created["task"]["id"]
-        self.agents.register("research", "Research Agent", "Research")
+        self.agents.register("research", "Research Agent", "Research", owner_id="human:saqlain")
         response, _ = self.request("PATCH", f"/tasks/{task_id}/assignment", {"agent_id": "research"})
         self.assertTrue(response["status"].startswith("409"))
         self.agents.update_state("research", "configured")
