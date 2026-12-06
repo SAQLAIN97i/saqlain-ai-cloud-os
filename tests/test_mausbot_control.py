@@ -269,6 +269,16 @@ class MausBotControlTests(unittest.TestCase):
                 {"id": "a", "task": "A", "required_capabilities": ["coding"], "depends_on": ["missing"]},
             ], owner_id="alice")
 
+
+    def test_registry_accepts_trusted_compose_llama_service_for_local_model(self):
+        row = self.registry.register_model(
+            "qwen-compose", "llama.cpp", "Qwen/Qwen3-4B-GGUF:Q4_K_M",
+            ["general", "coding"], owner_id="alice",
+            endpoint="http://llama:8080/v1", license="Apache-2.0",
+        )
+        self.assertEqual(row["data_policy"], "local")
+        self.assertEqual(row["endpoint"], "http://llama:8080/v1")
+
     def test_registry_file_is_private_on_posix(self):
         if __import__("os").name == "posix":
             self.registry.register_agent("private", "Private", "test", "test", ["general"], owner_id="alice")
