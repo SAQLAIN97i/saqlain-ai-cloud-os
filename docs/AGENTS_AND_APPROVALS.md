@@ -139,3 +139,24 @@ The worker accepts an optional `TaskStore` dependency. When supplied, it mirrors
 - If the lease has been lost, the worker reads the current job state and mirrors that state rather than claiming success.
 
 This is best-effort synchronization across two separate stores (SQLite job queue and JSON task store), not a distributed transaction. A process crash between queue and task writes can leave them temporarily inconsistent. A future migration should put task and job lifecycle records in one transactional database or use a durable reconciliation process. The worker does not automatically execute again after a retry; the host must call `run_once()` again.
+
+
+## Polling worker supervisor
+
+`src.jobs.supervisor.WorkerSupervisor` wraps the synchronous worker in a controlled polling loop. It supports a bounded idle wait, an optional maximum number of processed jobs, a thread-safe health snapshot, and graceful stop through a `threading.Event` or `stop()`.
+
+Example:
+
+```python
+from src.jobs.supervisor import WorkerSupervisor
+
+supervisor = WorkerSupervisor(worker, idle_poll_seconds=2)
+try:
+    supervisor.run()  # runs until stop() is requested
+finally:
+    supervisor.stop()
+```
+
+The health snapshot reports poll count, jobs seen, completed jobs, requeued/failed jobs, worker exceptions, last poll time and last observed job status. Exception messages are not placed in health data. Worker exceptions are counted and the loop continues after the configured idle wait.
+
+**Operational boundary:** this is an in-process loop, not a process manager. It does not daemonize, restart a crashed Python process, enforce CPU/memory limits, terminate an active adapter on shutdown, or provide a network health endpoint. Graceful stop takes effect between worker calls; an adapter must cooperate with its own cancellation and heartbeat contract. Run it only inside a trusted host process with persistent storage.
