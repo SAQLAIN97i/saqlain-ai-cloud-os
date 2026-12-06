@@ -79,3 +79,33 @@ available. CI uses a small fake executable to test process orchestration; it
 does not render or validate a real video. The renderer is not automatically
 installed, launched, or deployed by GitHub, and host storage/runtime limits
 still apply. Image and audio generation remain separate integrations.
+
+## Voicebox TTS API adapter
+
+`src/video/voicebox_tts.py` provides an optional client for Voicebox's
+OpenAI-compatible `POST /v1/audio/speech` endpoint. It accepts a configured
+base URL, model and Voicebox voice-profile name, sends narration text as JSON,
+and validates that the response is a readable WAV before returning its audio
+bytes and measured duration. The default endpoint is
+`http://127.0.0.1:17493`, matching Voicebox's documented local API.
+
+Example:
+
+```python
+from src.video.voicebox_tts import VoiceboxTTS
+
+tts = VoiceboxTTS(
+    base_url="http://127.0.0.1:17493",
+    model="tts-1",
+    voice="Morgan",  # use a profile name configured in Voicebox
+)
+audio = tts.synthesize("Welcome to the story.")
+```
+
+This is a client adapter and connectivity/test foundation; it does not install
+or launch Voicebox, download voice models, or make a local desktop service
+reachable from a remote worker. Keep the Voicebox API bound to a trusted
+interface; do not expose it publicly without authentication and network
+controls. Actual scene-level audio muxing and automatic duration extension
+remain the next renderer integration step. Voice/model availability and
+licensing depend on the selected Voicebox engine and model weights.
