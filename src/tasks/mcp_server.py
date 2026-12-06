@@ -83,6 +83,14 @@ def _files() -> WorkspaceFileStore:
     return WorkspaceFileStore(_path("WORKSPACE_FILES_ROOT", "workspace-files"))
 
 
+def _video_projects() -> VideoProjectStore:
+    return VideoProjectStore(_path("VIDEO_PROJECTS_PATH", "video-projects.json"))
+
+
+def _media_assets() -> MediaAssetStore:
+    return MediaAssetStore(_path("MEDIA_ASSETS_ROOT", "media-assets"))
+
+
 @server.tool(title="List workspace tasks",
              annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
 def list_workspace_tasks() -> str:
