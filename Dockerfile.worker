@@ -35,9 +35,6 @@ USER saqlain
 RUN curl -fsSL https://hermes-agent.nousresearch.com/install.sh -o /tmp/hermes-install.sh \
     && bash /tmp/hermes-install.sh --non-interactive --skip-computer-use \
     && rm -f /tmp/hermes-install.sh \
-    && python -m pip install --user pipx \
-    && pipx install --python /usr/local/bin/python aider-chat==0.86.2 \
-    && hermes --version \
-    && aider --version
+    && hermes --version
 
 CMD ["python", "-m", "src.jobs.worker_service"]
