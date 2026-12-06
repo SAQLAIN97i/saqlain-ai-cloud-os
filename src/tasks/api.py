@@ -17,6 +17,7 @@ from src.video.outputs import RenderOutputStore
 from src.video.projects import VideoProjectStore
 from src.video.assets import MediaAssetStore
 from src.multimodal.voice_library import VoiceLibraryStore
+from src.multimodal.pipeline import PerceptionService
 from src.video.render_queue import enqueue_video_render, RENDER_AGENT_ID
 from .store import TaskStore
 
@@ -41,6 +42,7 @@ def create_app(
     media_asset_store: MediaAssetStore | None = None,
     voice_library_store: VoiceLibraryStore | None = None,
     media_asset_max_bytes: int | None = None,
+    perception_service: PerceptionService | None = None,
 ) -> Callable:
     """Build a bearer-authenticated WSGI app.
 
@@ -51,6 +53,11 @@ def create_app(
         raise ValueError("An API token is required.")
     if not isinstance(authenticated_actor, str) or not authenticated_actor.strip():
         raise ValueError("An authenticated actor identifier is required.")
+    if perception_service is not None:
+        if not isinstance(perception_service, PerceptionService):
+            raise ValueError("perception_service must be a PerceptionService instance.")
+        if media_asset_store is None or perception_service.assets is not media_asset_store:
+            raise ValueError("PerceptionService must use the same injected MediaAssetStore.")
     if media_asset_max_bytes is None:
         try:
             configured_limit = int(os.environ.get("MEDIA_ASSET_MAX_BYTES", "0"))
@@ -128,6 +135,62 @@ def create_app(
         elif not hmac.compare_digest(supplied, "Bearer " + api_token):
             return respond(start_response, "401 Unauthorized", {"ok": False, "error": "unauthorized"})
         actor_id = actor.actor_id if actor is not None else authenticated_actor.strip()
+
+        analysis_match = re.fullmatch(r"/media/assets/([0-9a-f-]{36})/analyze", path)
+        if method == "POST" and analysis_match:
+            if media_asset_store is None or perception_service is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "perception_service_unavailable"})
+            asset_id = analysis_match.group(1)
+            if not TASK_ID_RE.fullmatch(asset_id) or media_asset_store.get_metadata(actor_id, asset_id) is None:
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "media_asset_not_found_or_not_owned"})
+            payload, error = read_payload(environ)
+            if error:
+                return respond(start_response, error[0], {"ok": False, "error": error[1]})
+            prompt = payload.get("prompt")
+            mode = payload.get("mode", "auto")
+            if mode not in {"auto", "transcribe", "understand"}:
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_analysis_mode"})
+            if prompt is not None and (
+                not isinstance(prompt, str) or len(prompt) > 4000
+            ):
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_analysis_prompt"})
+            metadata = media_asset_store.get_metadata(actor_id, asset_id)
+            mime_type = metadata["mime_type"]
+            if mime_type.startswith("image/"):
+                if mode != "auto":
+                    return respond(start_response, "400 Bad Request", {"ok": False, "error": "analysis_mode_not_applicable"})
+                selected_prompt = prompt or "Describe this image accurately."
+                analyze = lambda: perception_service.analyze_image(actor_id, asset_id, selected_prompt)
+            elif mime_type.startswith("audio/"):
+                transcribe = mode != "understand"
+                selected_prompt = prompt or (
+                    "Transcribe the speech accurately." if transcribe
+                    else "Describe the sounds and non-speech audio events."
+                )
+                analyze = lambda: perception_service.analyze_audio(
+                    actor_id, asset_id, selected_prompt, transcribe=transcribe,
+                )
+            elif mime_type.startswith("video/"):
+                if mode != "auto":
+                    return respond(start_response, "400 Bad Request", {"ok": False, "error": "analysis_mode_not_applicable"})
+                selected_prompt = prompt or "Summarize the video, its events and sounds."
+                analyze = lambda: perception_service.analyze_video(actor_id, asset_id, selected_prompt)
+            else:
+                return respond(start_response, "415 Unsupported Media Type", {"ok": False, "error": "unsupported_media_type"})
+            try:
+                result = analyze()
+            except LookupError:
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "media_asset_not_found_or_not_owned"})
+            except ValueError as exc:
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_media_analysis", "detail": str(exc)})
+            except RuntimeError as exc:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "local_model_unavailable", "detail": str(exc)})
+            return respond(start_response, "200 OK", {
+                "ok": True, "asset_id": asset_id,
+                "provider_id": result.provider_id, "model_id": result.model_id,
+                "analysis": result.text, "transcript": result.transcript,
+                "warnings": list(result.warnings),
+            })
 
         if method == "GET" and path == "/media/assets":
             if media_asset_store is None:
