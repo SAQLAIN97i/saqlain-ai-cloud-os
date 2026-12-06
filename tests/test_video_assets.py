@@ -1,4 +1,5 @@
 import base64
+import io
 import multiprocessing
 import tempfile
 import unittest
@@ -10,7 +11,7 @@ from src.video.assets import MediaAssetStore
 def _save_concurrent_stream(root, filename):
     raw = b"\\x89PNG\\r\\n\\x1a\\n" + filename.encode("ascii")
     MediaAssetStore(root).save_stream(
-        "user:alice", filename + ".png", "image/png", __import__("io").BytesIO(raw),
+        "user:alice", filename + ".png", "image/png", io.BytesIO(raw),
         content_length=len(raw),
     )
 
