@@ -38,6 +38,8 @@ Do not run multiple SQLite workers against network filesystems unless SQLite
 locking and durability semantics have been verified for that storage provider.
 
 
+See [COMFYUI_DEPLOYMENT.md](COMFYUI_DEPLOYMENT.md) for the complete ComfyUI + FLUX workflow setup, API node mapping and secure network configuration.
+
 ## Reference video worker factory
 
 A trusted reference factory is included at `src.deployment.video_worker:build_supervisor`. It assembles the persistent SQLite queue, owner-scoped project/media/output stores, FFmpeg renderer, optional MOSS-TTS adapter, and polling supervisor. It only injects the reserved `video-renderer` adapter; the queue claim API filters jobs to each worker's injected adapter IDs so this dedicated process does not consume research/coding/browser jobs.
