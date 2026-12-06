@@ -572,11 +572,14 @@ async function loadMediaAssets() {
       (asset.mime_type.startsWith("image/") ?
         '<button class="secondary-btn" type="button" data-attach-media="' + escapeHTML(asset.id) + '">Attach image</button>' : "") +
       '<button class="secondary-btn" type="button" data-analyze-media="' + escapeHTML(asset.id) + '" data-media-type="' + escapeHTML(asset.mime_type) + '">Analyze</button>' +
-      '<button class="secondary-btn" type="button" data-copy-media="' + escapeHTML(asset.id) + '">Copy ID</button></div></article>'
+      '<button class="secondary-btn" type="button" data-copy-media="' + escapeHTML(asset.id) + '">Copy ID</button>' +
+      '<button class="secondary-btn" type="button" data-delete-media="' + escapeHTML(asset.id) + '">Delete</button></div></article>'
     ).join("") : "<p>No media uploaded yet.</p>";
     target.querySelectorAll("[data-attach-media]").forEach(button => button.addEventListener("click", () => attachMediaToScene(button.dataset.attachMedia)));
     target.querySelectorAll("[data-analyze-media]").forEach(button => button.addEventListener("click", () =>
       analyzeMediaAsset(button.dataset.analyzeMedia, button.dataset.mediaType, button)));
+    target.querySelectorAll("[data-delete-media]").forEach(button => button.addEventListener("click", () =>
+      deleteMediaAsset(button.dataset.deleteMedia)));
     target.querySelectorAll("[data-copy-media]").forEach(button => button.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(button.dataset.copyMedia);
@@ -591,6 +594,17 @@ async function loadMediaAssets() {
   } catch {
     target.innerHTML = "<p>Media library unavailable. Inject a MediaAssetStore into the authenticated workspace API.</p>";
     if (status) status.textContent = "Could not load private media metadata.";
+  }
+}
+async function deleteMediaAsset(assetId) {
+  if (!window.confirm("Delete this private media asset? Assets referenced by voice profiles or storyboards cannot be deleted.")) return;
+  const status = document.querySelector("#media-upload-status");
+  try {
+    await apiRequest("/media/assets/" + encodeURIComponent(assetId), {method:"DELETE"});
+    if (status) status.textContent = "Private media asset deleted.";
+    await loadMediaAssets();
+  } catch (error) {
+    if (status) status.textContent = "Could not delete media asset: " + error.message;
   }
 }
 async function analyzeMediaAsset(assetId, mimeType, button) {
