@@ -559,7 +559,7 @@ document.querySelector("#queue-render")?.addEventListener("click", async () => {
     const queued = await apiRequest("/video/projects/" + encodeURIComponent(activeProjectId) + "/render", {
       method:"POST", body:JSON.stringify({budget:{preset:"draft",width:720,height:1280,fps:24}})
     });
-    document.querySelector("#storyboard-status").textContent = "Render job queued: " + queued.job.id.slice(0,8) + ". A configured video-renderer worker must be online to process it.";
+    document.querySelector("#storyboard-status").textContent = "Render job queued: " + queued.job.id.slice(0,8) + ". The trusted video worker will process it.";
     renderSceneTabs();
     watchRenderJob(queued.job.id, activeProjectId);
   } catch (error) {
