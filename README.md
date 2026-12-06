@@ -40,7 +40,8 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Standalone worker process entrypoint with trusted factory injection, SIGINT/SIGTERM graceful-stop handling and fail-fast startup validation; real adapters remain deployment-provided.
 - Authenticated worker health and queue summary API with redacted recent-job metadata.
 - Persistent specialist-agent registry and approval-request lifecycle stores.
-- Responsive web workspace with server-backed task CRUD integration and a polling cloud-runtime monitor panel (secure backend session/proxy still required).
+- Responsive web workspace with server-backed task CRUD integration, polling cloud-runtime monitor, private streaming Media Library, MOSS Voice Library and Multimodal Studio for photo/audio/video analysis (secure backend session/proxy still required).
+- Reference authenticated WSGI workspace API factory with persistent shared data roots and single- or multi-actor bearer-token mapping; deployment and secure reverse proxy remain host responsibilities.
 - Controlled browser controller and MCP tools for HTTPS navigation, bounded page reading, selector-based click/fill, and fail-closed behavior until a trusted browser runtime is injected.
 - Coding workspace foundation with bounded source inspection, path/symlink restrictions and review-only unified-diff proposals; no file writes or code execution.
 - Owner-scoped video storyboard store and MCP tools with scene narration, visual prompts, aspect ratios, duration totals and opaque asset references; authenticated REST CRUD and dashboard scene editor with per-scene Voicebox voice assignment.
@@ -73,6 +74,8 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Add a reference persistent video worker factory with shared Voice Library and adapter-filtered queue claims
 - [x] Add opt-in local ComfyUI image generation and queued storyboard scene-image attachment (ComfyUI/FLUX deployment remains host-managed)
 - [x] Connect the dashboard Voice Library UI to the persistent MOSS voice library API
+- [x] Connect dashboard Multimodal Studio to local image/audio/video analysis APIs using the streaming private media library
+- [x] Add authenticated workspace API deployment factory with shared persistent storage paths and model-provider routing
 - [ ] Deploy the local MOSS-TTS service and connect the configured voice library to a live storyboard render worker
 - [ ] Benchmark and pin Qwen3-Omni, Molmo2, Qwen3-ASR and MOSS-TTS per capability after hardware/license/quality validation
 - [ ] Install and validate a pinned Hermes Agent runtime
@@ -90,6 +93,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Add bounded video render orchestration contract and fake-renderer tests (real Remotion/FFmpeg adapter and deployment pending)
 - [x] Connect video render jobs to SQLite queue and private owner-scoped output storage (real Remotion/FFmpeg adapter pending)
 - [x] Expose owner-scoped video render queue and output metadata through MCP (worker/runtime registration pending)
+- [ ] Deploy workspace API and dedicated video worker on a private persistent host behind an authenticated HTTPS proxy
 - [ ] Connect Telegram bot to a deployed backend
 - [ ] Evaluate Telegram Serverless deployment compatibility
 
