@@ -202,3 +202,10 @@ This milestone isolates the approval HTTP API only. Agent registry and job/worke
 SQLite job rows now include `owner_id`. New jobs submitted by the authenticated task API inherit the server-resolved actor; the client cannot choose the owner. API queue monitoring filters aggregate counts and recent job metadata by that actor. Internal queue methods accept optional owner filters while trusted worker and MCP code may continue to use unscoped operations.
 
 Existing SQLite databases are migrated in place with legacy rows assigned to `system:legacy`, keeping them out of user-scoped monitoring. Worker claims remain shared across owners by design: this is one internal execution pool, not a tenant-facing listing API. Worker identity, adapter isolation and per-tenant execution quotas are not implemented. Agent registry metadata remains shared and is the next isolation boundary to address.
+
+
+## Agent registry tenant ownership
+
+Agent records now include `owner_id`. The authenticated API provides `GET /agents` and `POST /agents`; creation derives ownership from the server-resolved actor, never from request JSON. Task assignment and enqueue readiness checks search only that actor's agents. The registry supports owner-filtered listing and owner-checked state updates for trusted health-check integrations. Existing records without an owner are treated as `system:legacy`.
+
+The worker resolves an agent from the job's owner scope, preventing a job from accidentally binding to another tenant's agent with the same local agent ID. Internal MCP tools remain trusted, unscoped operations and must not be exposed directly to end users until an authenticated tenant context is added. Agent state still requires a trusted health-check/admin integration; registering an agent leaves it in `planned` state and does not make it executable.
