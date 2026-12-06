@@ -230,10 +230,10 @@ class ComfyUIImageProvider:
             "prompt": workflow,
             "client_id": client_id,
         })
+        if accepted.get("node_errors"):
+            raise RuntimeError("ComfyUI rejected the configured workflow; check its node mapping and model installation.")
         prompt_id = accepted.get("prompt_id")
         if not isinstance(prompt_id, str) or not _PROMPT_ID_RE.fullmatch(prompt_id):
-            if accepted.get("node_errors"):
-                raise RuntimeError("ComfyUI rejected the configured workflow; check its node mapping and model installation.")
             raise RuntimeError("ComfyUI did not return a valid prompt ID.")
 
         deadline = time.monotonic() + self.timeout_seconds
@@ -329,7 +329,8 @@ class StoryboardImageGenerator:
             seed=seed,
             heartbeat=heartbeat,
         )
-        filename = f"project-{project_id[:8]}-scene-{scene_number}.png"
+        extension = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}[generated.mime_type]
+        filename = f"project-{project_id[:8]}-scene-{scene_number}{extension}"
         record = self.assets.save_base64(
             owner_id,
             filename,
