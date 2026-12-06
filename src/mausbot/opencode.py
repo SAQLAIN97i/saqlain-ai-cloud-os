@@ -73,7 +73,9 @@ class OpenCodeHTTPAdapter:
         )
         try:
             with self.http_open(request, timeout=self.timeout_seconds) as response:
-                status = getattr(response, "status", response.getcode())
+                status = getattr(response, "status", None)
+                if status is None:
+                    status = response.getcode()
                 raw = response.read(self.max_response_bytes + 1)
         except HTTPError as exc:
             raise RuntimeError(f"OpenCode request failed with HTTP {exc.code}.") from None
@@ -128,7 +130,7 @@ class OpenCodeHTTPAdapter:
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 60_000:
             raise ValueError("A prompt of 1 to 60000 characters is required.")
         title = "MausBot " + prompt.strip().splitlines()[0][:100]
-        query = "?" + urlencode({"directory": str(self.workspace_dir)})
+        query = "?" + urlencode({"location[directory]": str(self.workspace_dir)})
         _, created_raw = self._request("POST", "/api/session" + query, {"title": title})
         created = self._json(created_raw)
         session_id = created.get("id") if isinstance(created, dict) else None
