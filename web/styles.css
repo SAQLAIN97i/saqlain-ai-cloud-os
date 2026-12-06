@@ -80,3 +80,20 @@
   object-fit: contain;
   border-radius: 10px;
 }
+
+
+.render-output-card {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border, #2d3748);
+  border-radius: 14px;
+}
+.render-output-video {
+  display: block;
+  width: 100%;
+  max-height: 520px;
+  background: #000;
+  border-radius: 10px;
+}

@@ -303,6 +303,95 @@ def create_app(
             )} for row in outputs]
             return respond(start_response, "200 OK", {"ok": True, "outputs": safe_outputs})
 
+        video_preview_match = re.fullmatch(r"/video/outputs/([^/]+)/preview", path)
+        if method == "GET" and video_preview_match:
+            output_id = video_preview_match.group(1)
+            if not TASK_ID_RE.fullmatch(output_id):
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            if render_output_store is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "video_outputs_unavailable"})
+            try:
+                opened = render_output_store.open_download(actor_id, output_id)
+            except (OSError, RuntimeError, ValueError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "video_output_unavailable"})
+            if opened is None:
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "not_found"})
+            metadata, handle = opened
+            size = metadata["size_bytes"]
+            range_header = environ.get("HTTP_RANGE", "")
+            start, end = 0, size - 1
+            status = "200 OK"
+            extra_headers = []
+            if range_header:
+                match = re.fullmatch(r"bytes=(\d*)-(\d*)", range_header.strip())
+                if not match or "," in range_header or size <= 0:
+                    handle.close()
+                    body = b'{"ok":false,"error":"invalid_range"}'
+                    start_response("416 Range Not Satisfiable", [
+                        ("Content-Type", "application/json"),
+                        ("Content-Length", str(len(body))),
+                        ("Content-Range", f"bytes */{size}"),
+                        ("Cache-Control", "private, no-store"),
+                    ])
+                    return [body]
+                first, last = match.groups()
+                if not first:
+                    suffix = int(last or "0")
+                    if suffix <= 0:
+                        handle.close()
+                        body = b'{"ok":false,"error":"invalid_range"}'
+                        start_response("416 Range Not Satisfiable", [
+                            ("Content-Type", "application/json"),
+                            ("Content-Length", str(len(body))),
+                            ("Content-Range", f"bytes */{size}"),
+                            ("Cache-Control", "private, no-store"),
+                        ])
+                        return [body]
+                    start = max(0, size - suffix)
+                else:
+                    start = int(first)
+                    end = int(last) if last else size - 1
+                if start >= size or end < start:
+                    handle.close()
+                    body = b'{"ok":false,"error":"range_not_satisfiable"}'
+                    start_response("416 Range Not Satisfiable", [
+                        ("Content-Type", "application/json"),
+                        ("Content-Length", str(len(body))),
+                        ("Content-Range", f"bytes */{size}"),
+                        ("Cache-Control", "private, no-store"),
+                    ])
+                    return [body]
+                end = min(end, size - 1)
+                status = "206 Partial Content"
+                extra_headers.append(("Content-Range", f"bytes {start}-{end}/{size}"))
+            length = end - start + 1
+            fallback = re.sub(r"[^A-Za-z0-9._-]", "_", metadata["filename"]).strip("._") or "video"
+            disposition = "inline; filename=\"" + fallback + "\"; filename*=UTF-8''" + quote(metadata["filename"], safe="")
+            headers = [
+                ("Content-Type", metadata["mime_type"]),
+                ("Content-Length", str(length)),
+                ("Content-Disposition", disposition),
+                ("Accept-Ranges", "bytes"),
+                ("X-Content-Type-Options", "nosniff"),
+                ("Cache-Control", "private, no-store"),
+                ("Content-Security-Policy", "default-src 'none'; sandbox"),
+                ("Vary", "Authorization, Cookie"),
+            ] + extra_headers
+            handle.seek(start)
+            def stream_preview():
+                remaining = length
+                try:
+                    while remaining > 0:
+                        chunk = handle.read(min(256 * 1024, remaining))
+                        if not chunk:
+                            break
+                        remaining -= len(chunk)
+                        yield chunk
+                finally:
+                    handle.close()
+            start_response(status, headers)
+            return stream_preview()
+
         download_match = re.fullmatch(r"/video/outputs/([^/]+)/download", path)
         if method == "GET" and download_match:
             output_id = download_match.group(1)
