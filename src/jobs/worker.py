@@ -108,9 +108,9 @@ class Worker:
 
         try:
             adapter_payload = dict(job["payload"])
-            if job.get("agent_id") in {"video-renderer", "storyboard-image-generator"}:
-                # Queue row ownership is authoritative; never trust payload owner data.
-                adapter_payload["__job_owner_id"] = job.get("owner_id", "system:legacy")
+            # Queue row ownership is authoritative; never trust payload owner data.
+            # Inject it for every trusted adapter so tenant-bound approvals can be checked.
+            adapter_payload["__job_owner_id"] = job.get("owner_id", "system:legacy")
             result = adapter.execute(adapter_payload, heartbeat)
             if not isinstance(result, dict):
                 raise TypeError("Adapter result must be a dictionary.")
