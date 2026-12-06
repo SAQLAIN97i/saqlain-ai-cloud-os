@@ -48,6 +48,7 @@ class SQLiteJobQueue:
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
+            db.execute("PRAGMA journal_mode=WAL")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS jobs (
                     id TEXT PRIMARY KEY,
@@ -72,7 +73,6 @@ class SQLiteJobQueue:
         db.row_factory = sqlite3.Row
         db.execute(f"PRAGMA busy_timeout={self.busy_timeout_ms}")
         if self.path != ":memory:":
-            db.execute("PRAGMA journal_mode=WAL")
             db.execute("PRAGMA synchronous=FULL")
         return db
 
