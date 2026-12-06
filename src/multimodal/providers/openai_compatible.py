@@ -9,8 +9,6 @@ from __future__ import annotations
 import base64
 import json
 import mimetypes
-import os
-import re
 import uuid
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -32,7 +30,11 @@ def _local_base_url(value: str) -> str:
         raise ValueError("Local model adapters only allow http://localhost or loopback URLs.")
     if parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise ValueError("Inference base URL must not contain credentials, query or fragment.")
-    if parsed.port not in (None, 80):
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Inference base URL has an invalid port.") from exc
+    if port not in (None, 80):
         raise ValueError("Only the default local HTTP port is supported by this adapter.")
     return value.rstrip("/")
 
