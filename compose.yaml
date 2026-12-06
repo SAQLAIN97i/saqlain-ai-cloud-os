@@ -1,7 +1,7 @@
 name: saqlain-ai-cloud-os
 
 services:
-  workspace-api:
+  api:
     build: .
     image: saqlain-ai-cloud-os:local
     restart: unless-stopped
@@ -24,7 +24,7 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  telegram-webhook:
+  telegram:
     image: saqlain-ai-cloud-os:local
     build: .
     restart: unless-stopped
@@ -47,16 +47,16 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  mausbot-worker:
+  agent-worker:
     image: saqlain-ai-cloud-os:local
-    profiles: ["worker"]
+    profiles: ["agent-worker"]
     restart: unless-stopped
     init: true
     env_file: .env
     environment:
       SAQLAIN_DATA_DIR: /var/lib/saqlain-ai-cloud-os
       SAQLAIN_WORKER_FACTORY: src.deployment.mausbot_multi_worker:build_supervisor
-    command: ["python", "-m", "src.jobs.runner"]
+    command: ["python", "-m", "src.jobs.worker_service"]
     volumes:
       - mausbot-data:/var/lib/saqlain-ai-cloud-os
       - agent-workspace:/workspace
@@ -76,9 +76,9 @@ services:
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
-      workspace-api:
+      api:
         condition: service_healthy
-      telegram-webhook:
+      telegram:
         condition: service_healthy
 
 volumes:
