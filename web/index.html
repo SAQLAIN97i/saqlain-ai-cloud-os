@@ -70,12 +70,12 @@
           </div>
         </section>
         <section class="section" id="voice-library">
-          <div class="section-heading"><div><h2>Voice library</h2><p>Browse saved Voicebox profiles and built-in preset voices.</p></div><button class="secondary-btn" id="refresh-voices">↻ Refresh voices</button></div>
+          <div class="section-heading"><div><h2>Voice library</h2><p>Create private MOSS voice clones and browse available preset voices.</p></div><button class="secondary-btn" id="refresh-voices">↻ Refresh voices</button></div>
           <div class="voice-toolbar">
             <label for="voice-engine">Preset engine</label>
             <select id="voice-engine"><option value="kokoro">Kokoro</option><option value="qwen_custom_voice">Qwen Custom Voice</option></select>
             <button class="secondary-btn" id="load-presets">Load presets</button>
-            <span id="voice-status" role="status">Voicebox is not connected.</span>
+            <span id="voice-status" role="status">Voice library is not connected.</span>
           </div>
           <div class="voice-create-panel">
             <h3>Create a private MOSS voice</h3>
@@ -93,7 +93,7 @@
             </div>
           </div>
           <div class="voice-columns">
-            <div class="voice-list-panel"><h3>Saved profiles</h3><div id="saved-voices" class="voice-list"><p>Connect Voicebox to load profiles.</p></div></div>
+            <div class="voice-list-panel"><h3>Saved profiles</h3><div id="saved-voices" class="voice-list"><p>No saved profiles yet. Create one from a reference audio sample below.</p></div></div>
             <div class="voice-list-panel"><h3>Preset voices</h3><div id="preset-voices" class="voice-list"><p>Choose an engine and load its voices.</p></div></div>
           </div>
           <div class="selected-voice" id="selected-voice" aria-live="polite">Select a voice to view its details.</div>
