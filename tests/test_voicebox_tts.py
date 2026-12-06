@@ -40,13 +40,14 @@ class VoiceboxTTSTests(unittest.TestCase):
         thread.start()
         try:
             client = VoiceboxTTS(f"http://127.0.0.1:{server.server_port}", model="tts-1", voice="Morgan")
-            result = client.synthesize("Hello from the storyboard.")
+            result = client.synthesize("Hello from the storyboard.", voice="Asha", speed=1.25)
         finally:
             server.shutdown()
             thread.join()
             server.server_close()
         self.assertEqual(captured["path"], "/v1/audio/speech")
-        self.assertEqual(captured["body"]["voice"], "Morgan")
+        self.assertEqual(captured["body"]["voice"], "Asha")
+        self.assertEqual(captured["body"]["speed"], 1.25)
         self.assertEqual(captured["body"]["input"], "Hello from the storyboard.")
         self.assertEqual(result["mime_type"], "audio/wav")
         self.assertAlmostEqual(result["duration_seconds"], 0.25)
@@ -55,6 +56,8 @@ class VoiceboxTTSTests(unittest.TestCase):
         client = VoiceboxTTS()
         with self.assertRaises(ValueError):
             client.synthesize(" ")
+        with self.assertRaises(ValueError):
+            client.synthesize("Hello", speed=5)
         with self.assertRaisesRegex(ValueError, "valid, non-empty WAV"):
             client.wav_duration(b"not audio")
 
