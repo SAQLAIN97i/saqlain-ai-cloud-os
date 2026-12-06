@@ -64,6 +64,13 @@ class PerceptionService:
         return self.router.analyze(request, allow_remote=allow_remote)
 
     def analyze_video(self, owner_id: str, asset_id: str, prompt: str, *, allow_remote: bool = False) -> PerceptionResult:
+        if self.video_extractor is not None:
+            metadata = self.assets.get_metadata(owner_id, asset_id)
+            if metadata is None:
+                raise LookupError("Media asset not found.")
+            if not metadata["mime_type"].startswith("video/"):
+                raise ValueError("The selected asset is not a video.")
+
         if self.video_extractor is None:
             record, raw = self._asset(owner_id, asset_id)
             if not record["mime_type"].startswith("video/"):
