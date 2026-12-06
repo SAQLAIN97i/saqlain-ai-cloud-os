@@ -11,6 +11,7 @@ from unittest.mock import patch
 from src.multimodal.models import Capability, MediaPart, PerceptionRequest
 from src.multimodal.pipeline import PerceptionService
 from src.multimodal.providers.tts import MossTTSProvider, MossTTSRendererAdapter
+from src.multimodal.voice_library import VoiceLibraryStore
 from src.multimodal.router import ProviderRegistration, ProviderRouter
 from src.video.assets import MediaAssetStore
 from src.multimodal.providers.openai_compatible import (
@@ -142,6 +143,43 @@ class LocalAdapterTests(unittest.TestCase):
                 adapter.synthesize("Hello", voice="unmapped")
             with self.assertRaises(ValueError):
                 adapter.synthesize("Hello", speed=1.25)
+
+
+    def test_moss_renderer_resolves_named_voice_from_persistent_library(self):
+        with tempfile.TemporaryDirectory() as temp:
+            assets = MediaAssetStore(Path(temp) / "assets")
+            reference = assets.save_base64(
+                "owner:a", "voice.wav", "audio/wav",
+                base64.b64encode(self.make_wav()).decode(),
+            )
+            library = VoiceLibraryStore(Path(temp) / "voices.json", assets)
+            profile = library.create(
+                "owner:a", "Saqlain Narrator", reference["id"], "A clear reference transcript.",
+                language="hi-IN", instructions="Calm voice",
+            )
+            provider = MossTTSProvider(assets)
+            adapter = MossTTSRendererAdapter(provider, "owner:a", voice_library=library)
+            with patch("src.multimodal.providers.tts._open_local",
+                       return_value=FakeResponse(self.make_wav())) as mocked:
+                adapter.synthesize("Namaste", voice=profile["id"])
+            payload = json.loads(mocked.call_args.args[0].data.decode())
+            self.assertEqual(payload["ref_text"], "A clear reference transcript.")
+            self.assertEqual(payload["language"], "Hindi")
+            self.assertEqual(payload["instructions"], "Calm voice")
+            self.assertTrue(payload["ref_audio"].startswith("data:audio/wav;base64,"))
+
+    def test_moss_renderer_cannot_use_another_owners_voice_profile(self):
+        with tempfile.TemporaryDirectory() as temp:
+            assets = MediaAssetStore(Path(temp) / "assets")
+            reference = assets.save_base64(
+                "owner:a", "voice.wav", "audio/wav",
+                base64.b64encode(self.make_wav()).decode(),
+            )
+            library = VoiceLibraryStore(Path(temp) / "voices.json", assets)
+            profile = library.create("owner:a", "Private", reference["id"], "Private transcript.")
+            adapter = MossTTSRendererAdapter(MossTTSProvider(assets), "owner:b", voice_library=library)
+            with self.assertRaises(LookupError):
+                adapter.synthesize("Hello", voice=profile["id"])
 
     def test_moss_tts_rejects_voice_reference_from_another_owner(self):
         with tempfile.TemporaryDirectory() as temp:
