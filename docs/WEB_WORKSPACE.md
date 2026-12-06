@@ -52,26 +52,3 @@ The Voice Library dashboard uses the authenticated same-origin API:
 When constructing `create_app`, pass `MediaAssetStore(MEDIA_ASSETS_ROOT)`, `VoiceLibraryStore(VOICE_LIBRARY_PATH, media_asset_store)` and the same `VideoProjectStore` used by the render worker. The worker's `build_local_tts_renderer_adapter` must use the same media-asset and voice-library paths so scene profile IDs resolve to the correct private reference audio. The API's ordinary JSON body limit remains 16 KB; the dedicated voice-upload route has a 7 MB JSON envelope to accommodate base64 encoding of a 5 MB sample.
 
 The browser never calls the TTS inference server directly and never receives the reference audio back. A secure same-origin session/proxy is still required; do not put the backend bearer token in browser code.
-
-
-## Reference authenticated WSGI deployment
-
-The repository now includes `src.deployment.workspace_api:application`. It lazily constructs the workspace WSGI API and persistent task, approval, agent, SQLite queue, video project, media asset, voice library and render-output stores. It uses `SAQLAIN_DATA_DIR` (default `/var/lib/saqlain-ai-cloud-os`) and the same absolute path overrides as the dedicated video worker.
-
-Configure either:
-
-- `SAQLAIN_API_TOKEN` (at least 32 random characters) plus `SAQLAIN_ACTOR_ID` for a single actor; or
-- `SAQLAIN_API_CREDENTIALS_JSON`, a server-side JSON mapping of long random bearer tokens to `{ "actor_id": "...", "role": "user|admin|service" }` for multiple actors.
-
-The API factory uses `TokenAuthenticator` to map each bearer token to a server-defined actor. The browser must not receive these bearer tokens. Put the WSGI app behind a secure session/authentication proxy that injects the appropriate server-side token, and use HTTPS externally. Set `SAQLAIN_DATA_DIR` identically for the API, MCP process and video worker; any explicit store path override must be absolute and identical across processes.
-
-Example WSGI target (install a WSGI server such as Gunicorn on the host):
-
-```sh
-export SAQLAIN_DATA_DIR=/var/lib/saqlain-ai-cloud-os
-export SAQLAIN_API_TOKEN='<long-random-secret>'
-export SAQLAIN_ACTOR_ID='owner:saqlain'
-gunicorn src.deployment.workspace_api:application --bind 127.0.0.1:8080
-```
-
-This is a reference factory, not a deployed API service. Keep it on a private interface behind the authenticated proxy; do not bind the bearer-authenticated WSGI app directly to a public interface.
