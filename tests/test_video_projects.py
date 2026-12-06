@@ -1,0 +1,63 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from src.video.projects import VideoProjectStore
+
+
+class VideoProjectStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.store = VideoProjectStore(Path(self.temp_dir.name) / "projects.json")
+        self.scenes = [
+            {"narration": "A curious cat enters.", "visual_prompt": "A playful 3D cat in a sunny room.", "duration_seconds": 4},
+            {"narration": "The cat finds a box.", "visual_prompt": "The cat investigates a cardboard box.", "duration_seconds": 6},
+        ]
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_create_list_get_and_persistence(self):
+        project = self.store.create("user:alice", "Cat short", "9:16", self.scenes)
+        self.assertEqual(project["status"], "planned")
+        self.assertEqual(project["total_duration_seconds"], 10.0)
+        self.assertEqual(self.store.list_projects("user:alice")[0]["id"], project["id"])
+        self.assertEqual(self.store.get("user:alice", project["id"])["title"], "Cat short")
+        reopened = VideoProjectStore(self.store.path)
+        self.assertEqual(reopened.get("user:alice", project["id"])["scenes"][1]["duration_seconds"], 6.0)
+
+    def test_owner_isolation(self):
+        project = self.store.create("user:alice", "Private storyboard", "16:9", self.scenes)
+        self.assertEqual(self.store.list_projects("user:bob"), [])
+        self.assertIsNone(self.store.get("user:bob", project["id"]))
+
+    def test_validates_aspect_ratio_scene_count_and_duration(self):
+        with self.assertRaises(ValueError):
+            self.store.create("user:alice", "Bad", "3:2", self.scenes)
+        with self.assertRaises(ValueError):
+            self.store.create("user:alice", "Empty", "9:16", [])
+        with self.assertRaises(ValueError):
+            self.store.create("user:alice", "Bad duration", "9:16", [{"duration_seconds": 121}])
+
+    def test_rejects_unknown_scene_fields_and_invalid_asset_ids(self):
+        with self.assertRaises(ValueError):
+            self.store.create("user:alice", "Bad fields", "9:16", [{"shell": "rm -rf"}])
+        with self.assertRaises(ValueError):
+            self.store.create("user:alice", "Bad asset", "9:16", [{"asset_ids": ["../../secret"]}])
+
+    def test_rejects_oversized_scene_text_and_invalid_owner(self):
+        with self.assertRaises(ValueError):
+            self.store.create("user:alice", "Long", "9:16", [{"narration": "x" * 4001}])
+        with self.assertRaises(ValueError):
+            self.store.create("", "Bad owner", "9:16", self.scenes)
+
+    def test_invalid_store_is_not_overwritten(self):
+        self.store.path.write_text("not json", encoding="utf-8")
+        with self.assertRaises(RuntimeError):
+            self.store.create("user:alice", "Do not overwrite", "9:16", self.scenes)
+        self.assertEqual(self.store.path.read_text(encoding="utf-8"), "not json")
+
+
+if __name__ == "__main__":
+    unittest.main()
