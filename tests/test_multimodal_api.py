@@ -20,7 +20,10 @@ class FakePerceptionProvider:
     provider_id = "test-local-omni"
     model_id = "test-model"
     capabilities = frozenset(Capability)
+    def __init__(self):
+        self.requests = []
     def analyze(self, request):
+        self.requests.append(request)
         return PerceptionResult(self.provider_id, self.model_id, "analysis complete", transcript="hello world")
 
 class MultimodalApiTests(unittest.TestCase):
@@ -70,7 +73,7 @@ class MultimodalApiTests(unittest.TestCase):
         status, providers = self.request("GET", "/multimodal/providers")
         self.assertTrue(status.startswith("200"))
         self.assertEqual(providers["providers"][0]["runtime_status"], "configured_not_probed")
-        asset_id = self.upload("photo.png", "image/png", b"\\x89PNG\\r\\n\\x1a\\nimage")
+        asset_id = self.upload("photo.png", "image/png", b"\x89PNG\r\n\x1a\nimage")
         status, result = self.request("POST", "/multimodal/analyze", {
             "kind": "image", "asset_id": asset_id, "prompt": "Describe this image",
         })
@@ -131,7 +134,7 @@ class MultimodalApiTests(unittest.TestCase):
         empty = PerceptionService(self.assets, ProviderRouter())
         app = create_app(self.tasks, "test-secret", authenticated_actor="owner:a",
                          media_asset_store=self.assets, perception_service=empty)
-        image_id = self.upload("empty.png", "image/png", b"\\x89PNG\\r\\n\\x1a\\nimage")
+        image_id = self.upload("empty.png", "image/png", b"\x89PNG\r\n\x1a\nimage")
         status, response = self.request("POST", "/multimodal/analyze", {
             "kind": "image", "asset_id": image_id,
         }, app=app)
