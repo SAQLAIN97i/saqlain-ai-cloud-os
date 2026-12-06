@@ -33,9 +33,9 @@ The Qwen3-Omni vLLM-Omni example uses the OpenAI-compatible Chat Completions end
 
 For Hindi TTS, the documented SGLang-Omni launch is:
 
-`sgl-omni serve --model-path OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5 --port 8000`
+`sgl-omni serve --model-path OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5 --port 8002`
 
-The TTS adapter sends to `http://127.0.0.1:8000/v1/audio/speech`. The model accepts an optional language hint and reference audio/transcript for voice cloning; reference audio is read from the user's private asset store and sent only to this local endpoint.
+The TTS adapter sends to `http://127.0.0.1:8002/v1/audio/speech`. The example ports are intentionally distinct: Qwen3-VL on 8000, Qwen3-ASR on 8001, MOSS-TTS on 8002, and Qwen3-Omni on 8091. The model accepts an optional language hint and reference audio/transcript for voice cloning; reference audio is read from the user's private asset store and sent only to this local endpoint.
 
 ## Implemented in this milestone
 
