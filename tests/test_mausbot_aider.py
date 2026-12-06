@@ -51,6 +51,10 @@ class AiderCLIAdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.adapter(base_url="http://192.168.1.4:8000/v1")
 
+    def test_accepts_trusted_in_network_llama_model_endpoint(self):
+        adapter = self.adapter(base_url="http://llama:8080/v1")
+        self.assertEqual(adapter.base_url, "http://llama:8080/v1")
+
     def test_rejects_invalid_prompt_and_output_overflow(self):
         with self.assertRaises(ValueError):
             self.adapter().execute({"prompt": ""}, {})
