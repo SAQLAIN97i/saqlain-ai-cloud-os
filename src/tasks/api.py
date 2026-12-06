@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import hmac
 import json
+import os
 import re
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 from typing import Callable
 
 from src.agents.registry import AgentRegistry
@@ -39,6 +40,7 @@ def create_app(
     video_project_store: VideoProjectStore | None = None,
     media_asset_store: MediaAssetStore | None = None,
     voice_library_store: VoiceLibraryStore | None = None,
+    media_asset_max_bytes: int | None = None,
 ) -> Callable:
     """Build a bearer-authenticated WSGI app.
 
@@ -49,6 +51,16 @@ def create_app(
         raise ValueError("An API token is required.")
     if not isinstance(authenticated_actor, str) or not authenticated_actor.strip():
         raise ValueError("An authenticated actor identifier is required.")
+    if media_asset_max_bytes is None:
+        try:
+            configured_limit = int(os.environ.get("MEDIA_ASSET_MAX_BYTES", "0"))
+        except ValueError as exc:
+            raise ValueError("MEDIA_ASSET_MAX_BYTES must be a non-negative integer.") from exc
+        if configured_limit < 0:
+            raise ValueError("MEDIA_ASSET_MAX_BYTES must be a non-negative integer.")
+        media_asset_max_bytes = configured_limit or None
+    elif not isinstance(media_asset_max_bytes, int) or isinstance(media_asset_max_bytes, bool) or media_asset_max_bytes <= 0:
+        raise ValueError("media_asset_max_bytes must be a positive integer or None.")
 
     def respond(start_response, status: str, payload: dict):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -97,7 +109,33 @@ def create_app(
             return respond(start_response, "401 Unauthorized", {"ok": False, "error": "unauthorized"})
         actor_id = actor.actor_id if actor is not None else authenticated_actor.strip()
 
-
+        if method == "POST" and path == "/media/assets":
+            if media_asset_store is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "media_assets_unavailable"})
+            try:
+                content_length = int(environ.get("CONTENT_LENGTH") or "0")
+            except ValueError:
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_content_length"})
+            if content_length <= 0:
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_content_length"})
+            if media_asset_max_bytes is not None and content_length > media_asset_max_bytes:
+                return respond(start_response, "413 Payload Too Large", {"ok": False, "error": "media_upload_too_large"})
+            filename = unquote(environ.get("HTTP_X_FILENAME", ""))
+            mime_type = environ.get("CONTENT_TYPE", "").split(";", 1)[0].strip().lower()
+            stream = environ.get("wsgi.input")
+            try:
+                record = media_asset_store.save_stream(
+                    actor_id, filename, mime_type, stream,
+                    content_length=content_length, max_bytes=media_asset_max_bytes,
+                )
+            except ValueError as exc:
+                message = str(exc)
+                status = "413 Payload Too Large" if "deployment limit" in message else "400 Bad Request"
+                error = "media_upload_too_large" if status.startswith("413") else "invalid_media_upload"
+                return respond(start_response, status, {"ok": False, "error": error, "detail": message})
+            except (OSError, RuntimeError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "media_assets_unavailable"})
+            return respond(start_response, "201 Created", {"ok": True, "asset": record})
 
         job_match = re.fullmatch(r"/jobs/([0-9a-f-]{36})", path)
         if method == "GET" and job_match:
