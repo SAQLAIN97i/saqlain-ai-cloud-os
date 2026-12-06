@@ -42,6 +42,11 @@ actor_id = values.get("SAQLAIN_ACTOR_ID", "")
 if not actor_id or actor_id.startswith("replace_with_"):
     set_value("SAQLAIN_ACTOR_ID", "user:owner")
 
+codespace_name = os.environ.get("CODESPACE_NAME", "").strip()
+forward_domain = os.environ.get("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN", "").strip()
+if codespace_name and forward_domain:
+    set_value("DOMAIN", f"{codespace_name}-8001.{forward_domain}")
+
 for key in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_ALLOWED_USER_IDS"):
     supplied = os.environ.get(key, "").strip()
     if supplied:
