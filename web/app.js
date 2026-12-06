@@ -316,6 +316,102 @@ async function deleteSelectedVoiceProfile() {
     button.disabled = false;
   }
 }
+function multimodalMime(file, kind) {
+  const allowed = {
+    image: new Set(["image/jpeg","image/png","image/webp","image/gif"]),
+    audio: new Set(["audio/mpeg","audio/wav","audio/ogg","audio/mp4"]),
+    video: new Set(["video/mp4","video/webm"])
+  };
+  if (allowed[kind]?.has(file.type)) return file.type;
+  const extension = (file.name.split(".").pop() || "").toLowerCase();
+  const byExtension = {
+    jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png", webp:"image/webp", gif:"image/gif",
+    mp3:"audio/mpeg", wav:"audio/wav", ogg:"audio/ogg", m4a:"audio/mp4",
+    mp4:"video/mp4", webm:"video/webm"
+  };
+  const mime = byExtension[extension] || "";
+  return allowed[kind]?.has(mime) ? mime : "";
+}
+function updateMultimodalKind() {
+  const kind = document.querySelector("#multimodal-kind").value;
+  const accepts = {
+    image: "image/jpeg,image/png,image/webp,image/gif",
+    audio: "audio/mpeg,audio/wav,audio/ogg,audio/mp4",
+    video: "video/mp4,video/webm"
+  };
+  document.querySelector("#multimodal-file").accept = accepts[kind] || "";
+  document.querySelector("#multimodal-transcribe-wrap").hidden = kind !== "audio";
+}
+async function loadMultimodalProviders() {
+  const target = document.querySelector("#multimodal-model-status");
+  if (!target) return;
+  target.textContent = "Checking configured local models…";
+  try {
+    const response = await apiRequest("/multimodal/providers");
+    const providers = Array.isArray(response.providers) ? response.providers : [];
+    target.textContent = providers.length
+      ? providers.map(provider => provider.provider_id + " · " + provider.model_id +
+          " · " + provider.capabilities.join(", ") + " · configured (connection not yet probed)").join("\n")
+      : "No local multimodal models are enabled. Enable the required providers in the private worker environment.";
+  } catch (error) {
+    target.textContent = "Model discovery unavailable: " + error.message;
+  }
+}
+async function analyzeMultimodal() {
+  const status = document.querySelector("#multimodal-analysis-status");
+  const resultTarget = document.querySelector("#multimodal-result");
+  const button = document.querySelector("#analyze-multimodal");
+  const kind = document.querySelector("#multimodal-kind").value;
+  const file = document.querySelector("#multimodal-file").files[0];
+  const mimeType = file ? multimodalMime(file, kind) : "";
+  if (!file || !mimeType) {
+    status.textContent = "Choose a supported media file for the selected type.";
+    return;
+  }
+  if (file.size > 5_000_000) {
+    status.textContent = "Media uploads must be 5 MB or smaller.";
+    return;
+  }
+  button.disabled = true;
+  resultTarget.textContent = "Uploading private media asset…";
+  status.textContent = "Storing the media privately before local analysis.";
+  try {
+    const uploaded = await apiRequest("/multimodal/assets", {
+      method: "POST",
+      body: JSON.stringify({
+        filename: file.name.replace(/[^A-Za-z0-9._ -]/g, "_").replace(/^[^A-Za-z0-9]+/, "").slice(0, 120) || "media-asset",
+        mime_type: mimeType,
+        content_base64: await fileToBase64(file)
+      })
+    });
+    status.textContent = "Private asset stored. Sending it to the selected local model…";
+    const analysed = await apiRequest("/multimodal/analyze", {
+      method: "POST",
+      body: JSON.stringify({
+        kind,
+        asset_id: uploaded.asset.id,
+        prompt: document.querySelector("#multimodal-prompt").value.trim(),
+        transcribe: document.querySelector("#multimodal-transcribe").checked
+      })
+    });
+    const value = analysed.result;
+    const sections = [
+      "Provider: " + value.provider_id + " · Model: " + value.model_id,
+      value.analysis ? "Analysis:\n" + value.analysis : "",
+      value.transcript ? "Transcript:\n" + value.transcript : "",
+      value.warnings?.length ? "Warnings:\n" + value.warnings.join("\n") : "",
+      "Private asset ID: " + uploaded.asset.id
+    ].filter(Boolean);
+    resultTarget.textContent = sections.join("\n\n");
+    status.textContent = "Analysis complete. The uploaded media remains private in your workspace.";
+  } catch (error) {
+    resultTarget.textContent = "Analysis failed: " + error.message;
+    status.textContent = "Check local model configuration and worker availability. Uploaded media, if accepted, remains private.";
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function loadPresetVoices() {
   const status = document.querySelector("#voice-status");
   const target = document.querySelector("#preset-voices");
@@ -353,6 +449,10 @@ function showSelectedVoice(voice) {
   ).join("");
 }
 document.querySelector("#refresh-voices")?.addEventListener("click", loadSavedVoices);
+document.querySelector("#refresh-multimodal-models")?.addEventListener("click", loadMultimodalProviders);
+document.querySelector("#multimodal-kind")?.addEventListener("change", updateMultimodalKind);
+document.querySelector("#analyze-multimodal")?.addEventListener("click", analyzeMultimodal);
+
 document.querySelector("#load-presets")?.addEventListener("click", loadPresetVoices);
 document.querySelector("#create-voice-profile")?.addEventListener("click", createMossVoiceProfile);
 document.querySelector("#delete-voice-profile")?.addEventListener("click", deleteSelectedVoiceProfile);
@@ -459,6 +559,8 @@ document.querySelector("#scene-speed")?.addEventListener("input", event => {
   document.querySelector("#scene-speed-value").textContent = Number(event.target.value).toFixed(2) + "×";
 });
 loadStoryboards();
+updateMultimodalKind();
+loadMultimodalProviders();
 
 document.querySelector("#queue-render")?.addEventListener("click", async () => {
   if (!activeProjectId) {
