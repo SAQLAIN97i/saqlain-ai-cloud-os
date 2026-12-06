@@ -36,7 +36,7 @@ class OpenAICompatibleChatAdapter:
             raise ValueError("Remote model endpoints require HTTPS and explicit deployment consent.")
         if not isinstance(model_name, str) or not model_name.strip() or len(model_name) > 200:
             raise ValueError("model_name must be a non-empty string of at most 200 characters.")
-        if api_key is not None and (not isinstance(api_key, str) or not api_key or len(api_key) > 4096):
+        if api_key is not None and (not isinstance(api_key, str) or not api_key or len(api_key) > 4096 or any(ord(ch) < 32 for ch in api_key)):
             raise ValueError("api_key must be a non-empty secret of at most 4096 characters.")
         if not isinstance(timeout_seconds, int) or isinstance(timeout_seconds, bool) or not 1 <= timeout_seconds <= 3600:
             raise ValueError("timeout_seconds must be between 1 and 3600.")
