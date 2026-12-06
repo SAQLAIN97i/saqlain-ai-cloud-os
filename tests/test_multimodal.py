@@ -66,7 +66,7 @@ class MultimodalTests(unittest.TestCase):
                 self.asserted_private_path = path.parent.name.startswith("saqlain-video-source-")
                 return ExtractedVideo(
                     3600.0,
-                    (ExtractedFrame(180.0, b"\xff\\xd8\xffframe"),),
+                    (ExtractedFrame(180.0, bytes([255, 216, 255]) + b"frame"),),
                     b"RIFF0000WAVEaudio",
                     "audio/wav",
                     ("Audio sample contains only the first 30 seconds.",),
