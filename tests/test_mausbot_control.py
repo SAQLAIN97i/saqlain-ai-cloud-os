@@ -95,8 +95,8 @@ class MausBotControlTests(unittest.TestCase):
 
     def test_agent_health_and_enabled_state_gate_execution(self):
         coordinator = MausBotCoordinator(self.registry, {"opencode": EchoAdapter()})
-        self.registry.update_agent_state("opencode", "offline", owner_id="alice")
         plan = coordinator.plan("Edit code", ["coding"], owner_id="alice")
+        self.registry.update_agent_state("opencode", "offline", owner_id="alice")
         self.assertEqual(coordinator.execute(plan, {}, approval_granted=True)["status"], "agent_unavailable")
 
     def test_registry_persists_and_is_owner_scoped(self):
