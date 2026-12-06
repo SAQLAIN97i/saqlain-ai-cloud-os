@@ -17,6 +17,27 @@ _APPROVAL_SUMMARY = re.compile(r"^Execute task ([A-Za-z0-9_-]{1,128}) with agent
 _MAX_TELEGRAM_TEXT = 3900
 
 
+
+def parse_actor_map(raw: str) -> dict[int, str]:
+    """Parse TELEGRAM_ACTOR_MAP_JSON as Telegram numeric user IDs to actor IDs."""
+    if not isinstance(raw, str):
+        raise ValueError("Telegram actor map must be JSON text.")
+    if not raw.strip():
+        return {}
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError("TELEGRAM_ACTOR_MAP_JSON must be valid JSON.") from exc
+    if not isinstance(value, dict) or len(value) > 500:
+        raise ValueError("TELEGRAM_ACTOR_MAP_JSON must be an object with at most 500 entries.")
+    result = {}
+    for key, actor_id in value.items():
+        if not isinstance(key, str) or not key.isdigit() or not isinstance(actor_id, str) or not actor_id.strip() or len(actor_id) > 120:
+            raise ValueError("Actor map keys must be Telegram numeric IDs and values must be actor IDs.")
+        result[int(key)] = actor_id.strip()
+    return result
+
+
 class MausBotTelegramHandler:
     """Handle a small, explicit Telegram command surface for MausBot."""
 
@@ -98,6 +119,7 @@ class MausBotTelegramHandler:
         summary = f"Execute task {task['id']} with agent {agent_id}"
         approval = self.approval_store.create(
             "execute_task", summary, owner_id, owner_id=owner_id,
+            metadata={"mausbot_plan_id": plan["plan_id"], "agent_id": agent_id, "task_id": task["id"]},
         )
         return (
             f"Task created: {task['id']}\nAgent: {agent_id}\n"
@@ -142,6 +164,12 @@ class MausBotTelegramHandler:
             "task_id": task_id, "approval_id": approval_id,
             "title": task.get("title", ""), "prompt": task.get("description", ""),
         }
+        metadata = approval.get("metadata", {})
+        plan_id = metadata.get("mausbot_plan_id") if isinstance(metadata, dict) else None
+        if plan_id is not None:
+            if not isinstance(plan_id, str):
+                return "The linked MausBot plan is invalid; request a new task."
+            payload["mausbot_plan_id"] = plan_id
         try:
             job = self.job_queue.enqueue(task_id, agent_id, payload, owner_id=owner_id)
         except ValueError as exc:

@@ -8,8 +8,8 @@ from pathlib import Path
 from src.agents.registry import AgentRegistry
 from src.approvals.store import ApprovalStore
 from src.jobs.sqlite_queue import SQLiteJobQueue
-from src.mausbot.control import MausBotCoordinator, MausBotRegistry
-from src.multimodal.config import build_local_provider_router
+from src.mausbot.control import MausBotCoordinator, MausBotRegistry, SQLitePlanStore
+from src.multimodal.config import build_local_provider_router, build_local_video_extractor
 from src.multimodal.pipeline import PerceptionService
 from src.video.assets import MediaAssetStore
 from src.tasks.store import TaskStore
@@ -67,9 +67,10 @@ def build_handler(config: TelegramConfig) -> MausBotTelegramHandler:
     agents = AgentRegistry(_path("AGENT_REGISTRY_PATH", "agents.json", root))
     queue = SQLiteJobQueue(_path("JOB_QUEUE_PATH", "jobs.sqlite3", root))
     approvals = ApprovalStore(_path("APPROVAL_STORE_PATH", "approvals.json", root))
-    coordinator = MausBotCoordinator(registry)
+    plan_store = SQLitePlanStore(_path("MAUSBOT_PLAN_STORE_PATH", "mausbot-plans.sqlite3", root))
+    coordinator = MausBotCoordinator(registry, plan_store=plan_store)
     media_assets = MediaAssetStore(_path("MEDIA_ASSET_ROOT", "media", root))
-    perception = PerceptionService(media_assets, build_local_provider_router())
+    perception = PerceptionService(media_assets, build_local_provider_router(), build_local_video_extractor())
     max_media_bytes = int(os.environ.get("TELEGRAM_MEDIA_MAX_BYTES", "20000000"))
     background_value = os.environ.get("TELEGRAM_MEDIA_BACKGROUND", "1").strip().lower()
     if background_value in {"1", "true", "yes", "on"}:

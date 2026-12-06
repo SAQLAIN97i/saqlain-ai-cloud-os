@@ -5,7 +5,8 @@ from pathlib import Path
 from src.agents.registry import AgentRegistry
 from src.approvals.store import ApprovalStore
 from src.jobs.sqlite_queue import SQLiteJobQueue
-from src.mausbot.control import MausBotCoordinator, MausBotRegistry
+from src.jobs.worker import Worker
+from src.mausbot.control import MausBotCoordinator, MausBotRegistry, SQLitePlanStore
 from src.tasks.store import TaskStore
 from src.telegram.mausbot_handler import MausBotTelegramHandler
 
@@ -13,6 +14,11 @@ from src.telegram.mausbot_handler import MausBotTelegramHandler
 class FakeModel:
     def complete(self, messages, **kwargs):
         return {"text": "Local model reply", "model": "fake-local"}
+
+
+class FakeWorkerAdapter:
+    def execute(self, payload, heartbeat):
+        return {"ok": True, "task_id": payload["task_id"]}
 
 
 class MausBotTelegramHandlerTests(unittest.TestCase):
@@ -24,8 +30,9 @@ class MausBotTelegramHandlerTests(unittest.TestCase):
         self.agents = AgentRegistry(root / "agents.json")
         self.queue = SQLiteJobQueue(root / "jobs.sqlite3")
         self.approvals = ApprovalStore(root / "approvals.json")
+        self.plans = SQLitePlanStore(root / "mausbot-plans.sqlite3")
         self.coordinator = MausBotCoordinator(
-            self.registry, model_adapters={"qwen-local": FakeModel()},
+            self.registry, model_adapters={"qwen-local": FakeModel()}, plan_store=self.plans,
         )
         self.registry.register_agent(
             "hermes", "Hermes Agent", "hermes", "cli_adapter",
@@ -90,9 +97,20 @@ class MausBotTelegramHandlerTests(unittest.TestCase):
         jobs = self.queue.list_jobs(owner_id="user:alice")
         self.assertEqual(len(jobs), 1)
         self.assertEqual(jobs[0]["payload"]["approval_id"], approval_id)
-
+        plan_id = self.approvals.get(approval_id, owner_id="user:alice")["metadata"]["mausbot_plan_id"]
+        self.assertEqual(jobs[0]["payload"]["mausbot_plan_id"], plan_id)
+        self.assertEqual(self.plans.get(plan_id, "user:alice")["store_status"], "planned")
         duplicate = self.handler.handle_update(self.update(f"/enqueue {task_id} {approval_id}"))
         self.assertIn("already queued or running", duplicate["text"])
+
+        worker = Worker(
+            self.queue, self.agents, {"hermes": FakeWorkerAdapter()}, "telegram-handler-test",
+            lease_seconds=60, tasks=self.tasks, mausbot_plan_store=self.plans,
+        )
+        completed = worker.run_once()
+        self.assertEqual(completed["job"]["status"], "completed")
+        self.assertEqual(self.plans.get(plan_id, "user:alice")["store_status"], "completed")
+        self.assertEqual(self.tasks.get_task(task_id, owner_id="user:alice")["status"], "completed")
 
     def test_code_dispatch_selects_aider_and_requires_approval(self):
         reply = self.handler.handle_update(self.update("/code Refactor this module"))
