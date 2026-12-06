@@ -19,7 +19,9 @@ class CodespacesWorkspaceTests(unittest.TestCase):
 
     def test_startup_runs_core_and_unified_worker_together(self):
         script = (ROOT / ".devcontainer" / "start.sh").read_text()
-        self.assertIn("docker compose --profile agent-worker up -d --build api agent-worker", script)
+        self.assertIn("docker compose up -d --build api", script)
+        self.assertIn("docker compose --profile agent-worker up -d --build agent-worker", script)
+        self.assertIn("MAUSBOT_HERMES_ENABLED", script)
         self.assertIn("docker compose up -d telegram", script)
         self.assertIn("TELEGRAM_ALLOWED_USER_IDS", script)
 
@@ -36,6 +38,7 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertIn("not a 24/7 always-on bot", docs)
         self.assertIn("120 Codespaces core-hours", docs)
         self.assertIn("no enabled specialists by default", docs)
+        self.assertIn("current worker image does not bundle third-party agent CLIs", docs)
 
 
 if __name__ == "__main__":
