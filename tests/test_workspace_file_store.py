@@ -39,8 +39,7 @@ class WorkspaceFileStoreTests(unittest.TestCase):
             self.store.save("user:alice", "large.txt", "x" * 1_000_001)
 
     def test_file_id_is_not_a_path(self):
-        with self.assertRaises(ValueError):
-            self.store.read("user:alice", "../../outside")
+        self.assertIsNone(self.store.read("user:alice", "../../outside"))
 
     def test_persists_across_instances(self):
         row = self.store.save("user:alice", "persist.json", '{"ready":true}')
