@@ -25,6 +25,7 @@ class TaskMcpServerTests(unittest.TestCase):
             "SAQLAIN_ACTOR_ID": "test:user",
             "MEMORY_STORE_PATH": str(root / "memory.json"),
             "WORKSPACE_FILES_ROOT": str(root / "workspace-files"),
+            "VIDEO_PROJECTS_PATH": str(root / "video-projects.json"),
         })
         self.env_patch.start()
 
