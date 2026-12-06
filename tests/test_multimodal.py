@@ -35,7 +35,7 @@ class MultimodalTests(unittest.TestCase):
         result = self.service.analyze_image("user:a", asset_id, "Describe it")
         self.assertEqual(result.text, "analysed")
         self.assertEqual(self.provider.requests[-1].required_capabilities, {Capability.VISION})
-    def test_audio_requires_asr_and_audio_understanding(self):
+    def test_audio_transcription_requires_asr(self):
         asset_id = self.save("voice.wav", "audio/wav", b"RIFF0000WAVEaudio")
         self.service.analyze_audio("user:a", asset_id, "What is said?")
         self.assertEqual(self.provider.requests[-1].required_capabilities, {Capability.SPEECH_TO_TEXT})
@@ -72,6 +72,6 @@ class MultimodalTests(unittest.TestCase):
         image_id = self.save("photo.png", "image/png", b"\x89PNG\r\n\x1a\nimage")
         with self.assertRaises(RuntimeError): PerceptionService(self.assets, ProviderRouter()).analyze_image("user:a", image_id, "Describe")
         video_id = self.save("clip.mp4", "video/mp4", b"0000ftypisomvideo")
-        with self.assertRaises(RuntimeError): PerceptionService(self.assets, self.router).analyze_video("user:a", video_id, "Summarize")
+        with self.assertRaises(RuntimeError): PerceptionService(self.assets, ProviderRouter()).analyze_video("user:a", video_id, "Summarize")
 
 if __name__ == "__main__": unittest.main()
