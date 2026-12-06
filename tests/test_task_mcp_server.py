@@ -54,6 +54,7 @@ class TaskMcpServerTests(unittest.TestCase):
             "inspect_project_file", "propose_project_edit",
             "create_video_project", "list_video_projects", "get_video_project",
             "upload_media_asset", "list_media_assets", "read_media_asset", "delete_media_asset",
+            "upload_media_asset", "list_media_assets", "read_media_asset", "delete_media_asset",
         })
 
     def test_task_lifecycle_tools(self):
