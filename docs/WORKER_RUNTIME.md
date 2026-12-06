@@ -27,12 +27,7 @@ input. Keep credentials in the host's secret/environment manager, not Git.
 
 ## Current integration boundary
 
-This repository still does not ship a real model/agent adapter or a production
-video-render adapter. The runner deliberately refuses to start without a
-factory; it does not mark queued jobs complete, execute arbitrary shell
-commands, or pretend that Hermes is connected. A deployment-owned factory is
-the explicit seam where trusted adapters will be assembled after their
-security and runtime requirements are validated.
+This repository includes injectable local model adapters (vision, Qwen3-Omni, ASR and MOSS-TTS) and an FFmpeg storyboard renderer with synchronized narration and owner-scoped persistent voice profiles. No model weights, inference servers, Hermes process or persistent production worker are deployed. The runner deliberately refuses to start without a trusted factory; it does not mark queued jobs complete, execute arbitrary shell commands, or pretend that Hermes is connected. A deployment-owned factory must assemble the adapters, queue, stores and worker after runtime/security validation.
 
 Run tests with:
 
@@ -41,3 +36,20 @@ Run tests with:
 A separate HTTP/API process and a separate worker process are recommended.
 Do not run multiple SQLite workers against network filesystems unless SQLite
 locking and durability semantics have been verified for that storage provider.
+
+
+## Reference video worker factory
+
+A trusted reference factory is included at `src.deployment.video_worker:build_supervisor`. It assembles the persistent SQLite queue, owner-scoped project/media/output stores, FFmpeg renderer, optional MOSS-TTS adapter, and polling supervisor. It only injects the reserved `video-renderer` adapter; the queue claim API filters jobs to each worker's injected adapter IDs so this dedicated process does not consume research/coding/browser jobs.
+
+Example on a persistent Linux worker host:
+
+```sh
+export SAQLAIN_DATA_DIR=/var/lib/saqlain-ai-cloud-os
+export SAQLAIN_WORKER_FACTORY=src.deployment.video_worker:build_supervisor
+# Optional: only after SGLang-Omni is installed and listening on loopback.
+export SAQLAIN_TTS_ENABLED=1
+python -m src.jobs.runner
+```
+
+The API/MCP process must use the same absolute paths for `JOB_QUEUE_PATH`, `VIDEO_PROJECTS_PATH`, `MEDIA_ASSETS_ROOT`, `RENDER_OUTPUTS_ROOT` and `VOICE_LIBRARY_PATH`. The worker factory sets defaults under `SAQLAIN_DATA_DIR`; override those paths only when the API process is configured to use the identical locations. Each worker claims only jobs whose agent IDs match its injected adapter set, so a dedicated video worker leaves research, coding and browser jobs untouched. The directory is restricted to the service account on POSIX systems. FFmpeg, SGLang-Omni, model weights, GPU drivers and a process manager remain host-installed prerequisites. This factory is code, not a deployed worker.

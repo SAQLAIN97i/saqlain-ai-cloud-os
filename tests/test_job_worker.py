@@ -54,13 +54,19 @@ class WorkerTests(unittest.TestCase):
         worker = Worker(self.queue, self.agents, {}, "worker-a")
         self.assertIsNone(worker.run_once())
 
-    def test_missing_adapter_does_not_execute(self):
+    def test_worker_with_no_adapters_does_not_claim_or_mutate_jobs(self):
         job = self.enqueue()
         worker = Worker(self.queue, self.agents, {}, "worker-a")
-        result = worker.run_once()
-        self.assertEqual(result["job"]["status"], "queued")
-        self.assertEqual(result["job"]["last_error"], "agent_adapter_unavailable")
-        self.assertEqual(self.queue.get(job["id"])["attempts"], 1)
+        self.assertIsNone(worker.run_once())
+        self.assertEqual(self.queue.get(job["id"])["status"], "queued")
+        self.assertEqual(self.queue.get(job["id"])["attempts"], 0)
+
+    def test_worker_only_claims_jobs_for_its_injected_adapters(self):
+        job = self.queue.enqueue("task-coding", "coding", {"code": "x"})
+        worker = Worker(self.queue, self.agents, {"research": EchoAdapter()}, "research-worker")
+        self.assertIsNone(worker.run_once())
+        self.assertEqual(self.queue.get(job["id"])["status"], "queued")
+        self.assertEqual(self.queue.get(job["id"])["attempts"], 0)
 
     def test_agent_must_be_ready(self):
         self.agents.update_state("research", "offline")

@@ -60,9 +60,9 @@ The TTS adapter sends to `http://127.0.0.1:8002/v1/audio/speech`. The example po
 - Local OpenAI-compatible vision and ASR HTTP adapters with loopback-only endpoint validation, bounded timeouts/responses and no default hosted-service access.
 - Local Qwen3-Omni adapter for mixed image/audio/video requests through the documented vLLM-Omni Chat Completions format; native video input can request embedded-audio processing and bypass a separate FFmpeg decoder.
 - Local MOSS-TTS-Local-Transformer-v1.5 adapter for Hindi-capable WAV generation, optional style/language hints and owner-scoped reference-audio voice cloning; WAV headers and duration are validated.
-- MOSS-TTS renderer adapter matches the existing FFmpeg storyboard narration interface, passes each scene's language and delivery style, and resolves persistent owner-scoped voice profiles that reference private audio assets and transcripts; non-default speech speed is explicitly rejected until render-time tempo processing is implemented.
+- MOSS-TTS renderer adapter matches the existing FFmpeg storyboard narration interface, passes each scene's language and delivery style, and resolves persistent owner-scoped voice profiles that reference private audio assets and transcripts; non-default speech speed is applied by FFmpeg atempo filters from 0.25× to 4×.
 - Hermes MCP can create, list and delete voice profiles and update storyboards to assign profile IDs per scene.
-- Environment-based provider factory with all model integrations disabled by default; it only permits loopback HTTP endpoints and can enable Omni, ASR and specialist vision independently.
+- Environment-based provider factory with all model integrations disabled by default; it only permits loopback HTTP endpoints and can enable Omni, ASR and specialist vision independently. A shared renderer factory wires FFmpeg, MOSS-TTS and the persistent owner-scoped voice library.
 - Dedicated Hindi-capable Qwen3-ASR route is kept separate from Qwen3-Omni because the latter's published speech-input list does not include Hindi.
 - Fake-adapter tests; no model weights, provider SDK, decoder or remote endpoint is bundled.
 

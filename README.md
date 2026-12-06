@@ -35,7 +35,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Injectable task-dispatch prototype with agent readiness checks and adapter-failure handling; no real execution adapter is bundled.
 - Persistent single-process queue operations with worker leases, heartbeats, retry limits and expired-lease recovery.
 - Transactional SQLite job queue connected to authenticated task API and MCP enqueue/list tools, with one active job per task.
-- Synchronous queue worker framework with lease heartbeats, agent readiness checks, explicitly injected adapters, retry-aware acknowledgements, and optional task lifecycle synchronization; no live execution adapters included.
+- Synchronous queue worker framework with lease heartbeats, agent readiness checks, explicitly injected adapters, adapter-filtered atomic job claims, retry-aware acknowledgements, and optional task lifecycle synchronization; dedicated workers leave unrelated agent jobs untouched.
 - In-process polling supervisor with idle backoff, graceful stop, bounded runs and basic health counters.
 - Standalone worker process entrypoint with trusted factory injection, SIGINT/SIGTERM graceful-stop handling and fail-fast startup validation; real adapters remain deployment-provided.
 - Authenticated worker health and queue summary API with redacted recent-job metadata.
@@ -47,7 +47,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Private media asset manager with owner isolation, opaque IDs, base64 upload/read, MIME/signature checks, SHA-256 integrity verification and storyboard ownership validation; no public asset URLs or CDN.
 - Bounded video render orchestration contract connected to owner-scoped SQLite render jobs, private MP4/WebM output storage, SHA-256 verification and MCP enqueue/output-metadata tools; authenticated storyboard CRUD, per-scene voice editor, guarded render enqueue, job monitoring and private export downloads; a trusted renderer remains injectable and no rendering runtime is bundled.
 - Provider-neutral multimodal perception contracts and capability-aware routing for owner-scoped image, audio/transcription and uploaded-video analysis; remote media sharing is disabled unless explicitly allowed.
-- Local OpenAI-compatible vision, Qwen3-Omni multimodal, Qwen3-ASR and MOSS-TTS adapters for separately hosted open-weight models; MOSS-TTS also has an owner-scoped storyboard-renderer adapter.
+- Local OpenAI-compatible vision, Qwen3-Omni multimodal, Qwen3-ASR and MOSS-TTS adapters for separately hosted open-weight models; MOSS-TTS has an owner-aware shared storyboard-renderer adapter with persistent voice-library lookup and FFmpeg speech-speed processing.
 - Hermes MCP tools for listing configured models and analysing owned image, audio and uploaded-video assets; local model services remain opt-in.
 - Persistent owner-scoped voice library with reference-audio cloning profiles, Hermes tools to create/list/delete voices, and storyboard update support to assign a voice profile per scene. No model weights or inference server are bundled.
 - Automated unit tests through GitHub Actions.
@@ -69,6 +69,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Expose owner-scoped image, audio, transcription and video perception tools through Hermes MCP
 - [x] Add persistent multi-voice library and Hermes MCP tools for voice creation, listing, deletion and storyboard voice assignment
 - [ ] Deploy and validate the selected local inference servers on a private GPU worker
+- [x] Add a reference persistent video worker factory with shared Voice Library and adapter-filtered queue claims
 - [ ] Connect the dashboard Voice Library UI to the persistent MOSS voice library and deployed storyboard render worker
 - [ ] Benchmark and pin Qwen3-Omni, Molmo2, Qwen3-ASR and MOSS-TTS per capability after hardware/license/quality validation
 - [ ] Install and validate a pinned Hermes Agent runtime

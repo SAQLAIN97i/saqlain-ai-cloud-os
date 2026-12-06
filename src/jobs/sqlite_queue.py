@@ -181,19 +181,38 @@ class SQLiteJobQueue:
             WHERE status='running' AND (lease_expires_at IS NULL OR lease_expires_at <= ?)""",
             (now, now))
 
-    def claim_next(self, worker_id: str, lease_seconds: int = 60) -> dict[str, Any] | None:
+    def claim_next(
+        self, worker_id: str, lease_seconds: int = 60,
+        agent_ids: set[str] | None = None,
+    ) -> dict[str, Any] | None:
         if not isinstance(worker_id, str) or not worker_id.strip() or len(worker_id) > 120:
             raise ValueError("A valid worker_id is required.")
         if not isinstance(lease_seconds, int) or not 1 <= lease_seconds <= MAX_LEASE_SECONDS:
             raise ValueError(f"lease_seconds must be between 1 and {MAX_LEASE_SECONDS}.")
+        if agent_ids is not None and (
+            not isinstance(agent_ids, set)
+            or any(not isinstance(item, str) or not item.strip() or len(item) > 64 for item in agent_ids)
+        ):
+            raise ValueError("agent_ids must be a set of non-empty agent IDs or None.")
+        if agent_ids is not None and not agent_ids:
+            return None
         now_dt = _now()
         now = _stamp(now_dt)
         expiry = _stamp(now_dt + timedelta(seconds=lease_seconds))
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             self._recover_expired(db, now)
-            row = db.execute("""SELECT id FROM jobs WHERE status='queued'
-                ORDER BY created_at,id LIMIT 1""").fetchone()
+            if agent_ids is None:
+                row = db.execute("""SELECT id FROM jobs WHERE status='queued'
+                    ORDER BY created_at,id LIMIT 1""").fetchone()
+            else:
+                allowed = sorted(agent_ids)
+                placeholders = ",".join("?" for _ in allowed)
+                row = db.execute(
+                    f"SELECT id FROM jobs WHERE status='queued' AND agent_id IN ({placeholders}) "
+                    "ORDER BY created_at,id LIMIT 1",
+                    allowed,
+                ).fetchone()
             if row is None:
                 db.commit()
                 return None

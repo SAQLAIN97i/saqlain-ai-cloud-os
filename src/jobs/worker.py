@@ -61,10 +61,13 @@ class Worker:
 
     def run_once(self) -> dict[str, Any] | None:
         """Claim and process at most one job; return None when queue is empty."""
-        job = self.queue.claim_next(self.worker_id, self.lease_seconds)
+        job = self.queue.claim_next(self.worker_id, self.lease_seconds, agent_ids=set(self.adapters))
         if job is None:
             return None
-        if self.tasks is not None:
+        # Video render jobs are created directly from owner-scoped storyboard
+        # records and intentionally have no TaskStore row.
+        is_video_render = job.get("agent_id") == "video-renderer"
+        if self.tasks is not None and not is_video_render:
             task = self.tasks.get_task(job["task_id"])
             if task is None:
                 finished = self.queue.finish(job["id"], self.worker_id, False, "task_not_found")
@@ -77,7 +80,12 @@ class Worker:
             None,
         )
         adapter = self.adapters.get(job.get("agent_id"))
-        if agent is None or agent.get("state") not in {"configured", "online"}:
+        # The video renderer is a reserved deployment-injected adapter, not a
+        # user-configurable remote agent. Its readiness is established by the
+        # worker factory injecting the adapter; other agents remain registry-gated.
+        if (agent is None or agent.get("state") not in {"configured", "online"}) and not (
+            job.get("agent_id") == "video-renderer" and adapter is not None
+        ):
             finished = self.queue.finish(
                 job["id"], self.worker_id, False, "agent_not_ready"
             )

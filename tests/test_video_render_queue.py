@@ -4,6 +4,7 @@ from pathlib import Path
 
 from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.jobs.worker import Worker
+from src.tasks.store import TaskStore
 from src.agents.registry import AgentRegistry
 from src.video.assets import MediaAssetStore
 from src.video.outputs import RenderOutputStore
@@ -82,6 +83,19 @@ class RenderQueueTests(unittest.TestCase):
         self.assertEqual(result["job"]["status"], "failed")
         self.assertEqual(result["job"]["last_error"], "adapter_error:ValueError")
         self.assertEqual(self.outputs.list_outputs("owner-a"), [])
+
+
+    def test_video_renderer_worker_runs_with_task_store_and_no_per_owner_agent_stub(self):
+        agents = AgentRegistry(Path(self.temp.name) / "agents.json")
+        tasks = TaskStore(Path(self.temp.name) / "tasks.json")
+        adapter = QueuedVideoRenderAdapter(self.projects, self.assets, self.outputs, Mp4Renderer())
+        job = enqueue_video_render(self.queue, self.projects, "owner-a", self.project["id"])
+        worker = Worker(self.queue, agents, {"video-renderer": adapter},
+                        "render-worker", tasks=tasks)
+        result = worker.run_once()
+        self.assertEqual(result["job"]["id"], job["id"])
+        self.assertEqual(result["job"]["status"], "completed")
+        self.assertEqual(len(self.outputs.list_outputs("owner-a")), 1)
 
     def test_adapter_rejects_invalid_output_type_and_bytes(self):
         class BadRenderer:
