@@ -14,11 +14,11 @@ A regression test checks this boundary in `tests/test_compose_worker_environment
 
 ## Important limitation
 
-This is a reduction in secret exposure, not a complete per-agent sandbox. The worker process still receives the credentials configured for its enabled specialists and can access the shared SQLite/task/approval/plan data volume. Agent CLIs started as child processes may be able to inspect same-UID process metadata on a host that has not applied additional process isolation. The current unified worker is not a kernel security boundary.
+This is a reduction in secret exposure, not a complete per-agent sandbox. The worker process still receives the credentials configured for its enabled specialists (including the OpenClaw Gateway token in the Codespaces profile) and can access the shared SQLite/task/approval/plan data volume. Agent CLIs started as child processes may be able to inspect same-UID process metadata on a host that has not applied additional process isolation. The current unified worker is not a kernel security boundary.
 
 Therefore:
-1. Keep the worker profile disabled until a reviewed derived image and trusted runtime are prepared.
-2. Initially enable only one reviewed specialist.
+1. The Codespaces `Dockerfile.worker` is a reviewed derived image that installs Hermes and OpenClaw; it is intended for a single owner, not untrusted multi-tenant workloads.
+2. For other deployments, enable one reviewed specialist at a time.
 3. Do not run untrusted third-party MCP servers or agent plugins in the unified worker.
 4. Use a dedicated unprivileged container and workspace mount for code/browser execution; do not mount host home directories, Docker sockets, SSH keys or unrelated secrets.
 5. For a multi-tenant installation, run one worker process and data root per actor. Do not treat owner IDs in application records as a substitute for OS-level isolation.
@@ -27,11 +27,7 @@ Therefore:
 
 ## Compose usage
 
-The optional worker is started only when requested:
-
-```bash
-docker compose --profile agent-worker up -d agent-worker
-```
+The worker profile is disabled by default. The Codespaces startup script enables the local `llama.cpp` model and starts the worker only after that model is healthy. For a manual Codespaces start, use `.devcontainer/start.sh`; do not start the worker profile alone because Hermes and OpenClaw depend on the private local model endpoint.
 
 The service reads values from the Compose interpolation environment (normally the local `.env`) and passes only explicitly named keys to the container. Review the `agent-worker.environment` block in `compose.yaml` whenever a new worker setting is introduced. Never add a blanket `env_file: .env` to this service.
 
