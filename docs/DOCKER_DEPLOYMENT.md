@@ -25,6 +25,8 @@ Check:
 - `https://$DOMAIN/health` for API health (send the configured `Authorization: Bearer <SAQLAIN_API_TOKEN>` header).
 - `https://$DOMAIN/telegram/health` and `https://$DOMAIN/telegram/ready` for Telegram process/configuration health.
 
+Telegram waits for the API healthcheck before starting; Caddy waits for both web services, and the worker waits for the API. This avoids concurrent first-run initialization of shared JSON/SQLite stores.
+
 The Telegram process is deliberately one Gunicorn worker with threads: background media analysis is process-local and is not durable across a crash. Use a persistent host and monitor its logs. For durable media jobs, move the background media pipeline to the shared SQLite queue before relying on it for production workloads.
 
 ## 3. Enable a unified agent worker (separate opt-in)
