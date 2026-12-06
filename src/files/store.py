@@ -74,7 +74,7 @@ class WorkspaceFileStore:
                 pass
 
     def _blob_path(self, owner: str, file_id: str, extension: str) -> Path:
-        if not isinstance(file_id, str):
+        if not isinstance(file_id, str) or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", file_id):
             raise ValueError("Invalid file ID.")
         try:
             parsed = uuid.UUID(file_id)
