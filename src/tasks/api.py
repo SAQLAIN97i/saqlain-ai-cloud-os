@@ -30,6 +30,7 @@ def create_app(
     worker_supervisor: WorkerSupervisor | None = None,
     token_authenticator: TokenAuthenticator | None = None,
     render_output_store: RenderOutputStore | None = None,
+    voicebox_client=None,
 ) -> Callable:
     """Build a bearer-authenticated WSGI app.
 
@@ -117,6 +118,25 @@ def create_app(
                     handle.close()
 
             return stream_file()
+
+        if method == "GET" and path == "/video/voices/profiles":
+            if voicebox_client is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "voicebox_unavailable"})
+            try:
+                profiles = voicebox_client.list_profiles()
+            except (OSError, RuntimeError, ValueError):
+                return respond(start_response, "502 Bad Gateway", {"ok": False, "error": "voicebox_discovery_failed"})
+            return respond(start_response, "200 OK", {"ok": True, "profiles": profiles})
+
+        preset_match = re.fullmatch(r"/video/voices/presets/([a-z0-9_]{1,50})", path)
+        if method == "GET" and preset_match:
+            if voicebox_client is None:
+                return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "voicebox_unavailable"})
+            try:
+                voices = voicebox_client.list_preset_voices(preset_match.group(1))
+            except (OSError, RuntimeError, ValueError):
+                return respond(start_response, "502 Bad Gateway", {"ok": False, "error": "voicebox_discovery_failed"})
+            return respond(start_response, "200 OK", {"ok": True, "voices": voices})
 
         if method == "GET" and path == "/health":
             return respond(start_response, "200 OK", {"ok": True, "service": "workspace"})
