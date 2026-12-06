@@ -21,6 +21,7 @@ from src.agents.registry import AgentRegistry
 from src.approvals.store import ApprovalStore
 from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.memory.store import MemoryStore
+from src.files.store import WorkspaceFileStore
 from src.tasks.store import TaskStore, VALID_STATUSES
 
 server = MCPServer("saqlain-workspace")
@@ -56,6 +57,10 @@ def _jobs() -> SQLiteJobQueue:
 
 def _memory() -> MemoryStore:
     return MemoryStore(_path("MEMORY_STORE_PATH", "memory.json"))
+
+
+def _files() -> WorkspaceFileStore:
+    return WorkspaceFileStore(_path("WORKSPACE_FILES_ROOT", "workspace-files"))
 
 
 @server.tool(title="List workspace tasks",
@@ -177,6 +182,40 @@ def list_workspace_memories(limit: int = 100) -> str:
 def delete_workspace_memory(memory_id: str) -> str:
     """Delete one memory only when it belongs to this server-configured actor."""
     deleted = _memory().delete(_actor_id(), memory_id)
+    return json.dumps({"deleted": deleted})
+
+
+@server.tool(title="Save workspace file",
+             annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False))
+def save_workspace_file(filename: str, content: str) -> str:
+    """Save a bounded UTF-8 text file in this actor's private workspace."""
+    record = _files().save(_actor_id(), filename, content)
+    return json.dumps({"file": record}, ensure_ascii=False)
+
+
+@server.tool(title="List workspace files",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def list_workspace_files(limit: int = 100) -> str:
+    """List files belonging to this server-configured actor."""
+    rows = _files().list_files(_actor_id(), limit)
+    return json.dumps({"files": rows}, ensure_ascii=False)
+
+
+@server.tool(title="Read workspace file",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def read_workspace_file(file_id: str) -> str:
+    """Read one file by opaque ID; filesystem paths are never accepted."""
+    result = _files().read(_actor_id(), file_id)
+    if result is None:
+        return json.dumps({"error": "file_not_found"})
+    return json.dumps(result, ensure_ascii=False)
+
+
+@server.tool(title="Delete workspace file",
+             annotations=ToolAnnotations(destructive_hint=True, idempotent_hint=True, open_world_hint=False))
+def delete_workspace_file(file_id: str) -> str:
+    """Delete one file only when it belongs to this server-configured actor."""
+    deleted = _files().delete(_actor_id(), file_id)
     return json.dumps({"deleted": deleted})
 
 
