@@ -20,7 +20,7 @@ from src.multimodal.models import Capability, PerceptionRequest, PerceptionResul
 _MAX_RESPONSE_BYTES = 2_000_000
 _MAX_VISION_REQUEST_BYTES = 20_000_000
 _MAX_VISION_IMAGES = 16
-_MAX_TIMEOUT_SECONDS = 180
+_MAX_TIMEOUT_SECONDS = 1800
 _LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
 
 
@@ -173,3 +173,64 @@ class OpenAICompatibleASRProvider:
         if not isinstance(transcript, str) or len(transcript) > 100_000:
             raise RuntimeError("Local ASR response is missing a valid transcript.")
         return PerceptionResult(self.provider_id, self.model_id, transcript, transcript=transcript)
+
+
+class OpenAICompatibleOmniProvider:
+    """Local Qwen3-Omni/vLLM-Omni adapter for mixed image, audio and video input."""
+
+    def __init__(self, model_id: str = "Qwen/Qwen3-Omni-30B-A3B-Instruct", *,
+                 base_url: str = "http://127.0.0.1:8091/v1",
+                 api_key: str | None = "EMPTY", timeout_seconds: int = 900):
+        if not isinstance(model_id, str) or not model_id.strip() or len(model_id) > 200:
+            raise ValueError("A model identifier is required.")
+        if not isinstance(timeout_seconds, int) or isinstance(timeout_seconds, bool) or not 1 <= timeout_seconds <= _MAX_TIMEOUT_SECONDS:
+            raise ValueError("Timeout must be between 1 and 1800 seconds.")
+        self.provider_id = "local-qwen3-omni"
+        self.model_id = model_id.strip()
+        self.capabilities = frozenset({
+            Capability.VISION, Capability.AUDIO_UNDERSTANDING,
+            Capability.VIDEO_UNDERSTANDING, Capability.MULTIMODAL_REASONING,
+        })
+        self.base_url = _local_base_url(base_url)
+        self.api_key = _validate_api_key(api_key)
+        self.timeout_seconds = timeout_seconds
+
+    def analyze(self, request: PerceptionRequest) -> PerceptionResult:
+        if not request.required_capabilities.issubset(self.capabilities):
+            raise ValueError("Qwen3-Omni adapter does not declare all requested capabilities.")
+        if request.task_kind not in {"image", "audio", "video"}:
+            raise ValueError("Unsupported Qwen3-Omni task kind.")
+        if len(request.media) > 32 or sum(len(m.data) for m in request.media) > _MAX_VISION_REQUEST_BYTES:
+            raise ValueError("Omni request exceeds the local adapter media budget.")
+        content = []
+        for media in request.media:
+            encoded = base64.b64encode(media.data).decode("ascii")
+            data_url = f"data:{media.mime_type};base64,{encoded}"
+            if media.mime_type.startswith("image/"):
+                if media.timestamp_seconds is not None:
+                    content.append({"type": "text", "text": f"Video frame timestamp: {media.timestamp_seconds:.3f} seconds."})
+                content.append({"type": "image_url", "image_url": {"url": data_url}})
+            elif media.mime_type.startswith("audio/"):
+                content.append({"type": "audio_url", "audio_url": {"url": data_url}})
+            elif media.mime_type.startswith("video/"):
+                content.append({"type": "video_url", "video_url": {"url": data_url}})
+            else:
+                raise ValueError("Qwen3-Omni adapter received an unsupported media type.")
+        content.append({"type": "text", "text": request.prompt or "Understand the supplied media and answer accurately."})
+        payload = {
+            "model": self.model_id,
+            "messages": [{"role": "user", "content": content}],
+            "modalities": ["text"],
+            "temperature": 0.2,
+        }
+        result = _post_json(self.base_url + "/chat/completions", payload,
+                            self.timeout_seconds, self.api_key)
+        try:
+            text = result["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise RuntimeError("Local omni model response is missing assistant content.") from exc
+        if isinstance(text, list):
+            text = "\\n".join(str(item.get("text", "")) for item in text if isinstance(item, dict))
+        if not isinstance(text, str) or len(text) > 100_000:
+            raise RuntimeError("Local omni model returned invalid or oversized text.")
+        return PerceptionResult(self.provider_id, self.model_id, text)
