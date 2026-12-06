@@ -100,6 +100,37 @@ class MausBotHTTPAPITests(unittest.TestCase):
         self.assertTrue(result["plan"]["approval_required"])
         self.assertIn("Plan only", result["note"])
 
+
+    def test_workflow_plan_and_owner_scoped_status_endpoint(self):
+        self.request("POST", "/mausbot/agents", payload={
+            "id": "opencode", "name": "OpenCode", "adapter": "opencode",
+            "protocol": "cli_adapter", "capabilities": ["coding"],
+            "state": "configured", "requires_approval": True,
+        })
+        self.request("POST", "/mausbot/agents", payload={
+            "id": "research", "name": "Research", "adapter": "research",
+            "protocol": "mcp", "capabilities": ["research"], "state": "configured",
+        })
+        status, result = self.request("POST", "/mausbot/workflow/plan", payload={
+            "task": "Research and implement",
+            "steps": [
+                {"id": "implement", "task": "Implement the result", "required_capabilities": ["coding"],
+                 "requested_agent": "opencode", "depends_on": ["research"]},
+                {"id": "research", "task": "Research the topic", "required_capabilities": ["research"],
+                 "requested_agent": "research"},
+            ],
+        })
+        self.assertEqual(status, "200 OK")
+        workflow = result["workflow"]
+        self.assertEqual([step["step_id"] for step in workflow["steps"]], ["research", "implement"])
+        plan_id = workflow["plan_id"]
+        status, stored = self.request("GET", f"/mausbot/plans/{plan_id}")
+        self.assertEqual(status, "200 OK")
+        self.assertEqual(stored["plan"]["store_status"], "planned")
+        bob_status, bob = self.request("GET", f"/mausbot/plans/{plan_id}", token="bob-token-0123456789abcdef0123456789")
+        self.assertEqual(bob_status, "404 Not Found")
+        self.assertEqual(bob["error"], "plan_not_found")
+
     def test_dispatch_creates_owner_scoped_task_and_pending_approval(self):
         self.registry.register_agent(
             "hermes", "Hermes Agent", "hermes", "cli_adapter", ["general", "coding"],
