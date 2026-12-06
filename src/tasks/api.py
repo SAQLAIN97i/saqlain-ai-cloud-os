@@ -18,7 +18,7 @@ from src.video.projects import VideoProjectStore
 from src.video.assets import MediaAssetStore
 from src.multimodal.voice_library import VoiceLibraryStore
 from src.multimodal import enqueue_storyboard_image_generation
-from src.video.render_queue import enqueue_video_render, RENDER_AGENT_ID
+from src.video.render_queue import enqueue_video_render
 from .store import TaskStore
 
 MAX_BODY_BYTES = 16_384
