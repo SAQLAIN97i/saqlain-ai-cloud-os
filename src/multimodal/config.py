@@ -10,6 +10,8 @@ from src.multimodal.providers.openai_compatible import (
     OpenAICompatibleVisionProvider,
 )
 from src.multimodal.router import ProviderRegistration, ProviderRouter
+from src.multimodal.providers.tts import MossTTSProvider
+from src.video.assets import MediaAssetStore
 
 
 def _enabled(env: Mapping[str, str], key: str) -> bool:
@@ -63,3 +65,17 @@ def build_local_provider_router(environ: Mapping[str, str] | None = None) -> Pro
             priority=5,
         ))
     return ProviderRouter(registrations)
+
+
+def build_local_tts_provider(assets: MediaAssetStore, environ: Mapping[str, str] | None = None) -> MossTTSProvider | None:
+    """Build MOSS-TTS only when explicitly enabled in the deployment environment."""
+    env = os.environ if environ is None else environ
+    if not _enabled(env, "SAQLAIN_TTS_ENABLED"):
+        return None
+    return MossTTSProvider(
+        assets,
+        env.get("SAQLAIN_TTS_MODEL_ID", "OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5"),
+        base_url=env.get("SAQLAIN_TTS_BASE_URL", "http://127.0.0.1:8000"),
+        api_key=env.get("SAQLAIN_TTS_API_KEY", "EMPTY"),
+        timeout_seconds=int(env.get("SAQLAIN_TTS_TIMEOUT_SECONDS", "900")),
+    )
