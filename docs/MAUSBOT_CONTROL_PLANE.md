@@ -105,7 +105,7 @@ MausBot includes a local OpenHands CLI adapter:
 - Runs `openhands --headless -t <task> --override-with-envs` in a fixed workspace directory.
 - Supplies `LLM_MODEL`, `LLM_BASE_URL` and `LLM_API_KEY` through an explicit worker environment; the model endpoint must be loopback HTTP.
 - Uses no shell in the adapter process, bounds timeout/output and requires exact owner-bound approval: `Execute task <task-id> with agent openhands`.
-- The CLI's own MCP configuration and tools must be reviewed and mounted from trusted configuration.
+- The CLI's own MCP configuration and tools must be reviewed and mounted from trusted configuration. The task text is passed as a CLI argument and may be visible to same-user process inspection; do not include secrets in prompts.
 - The worker is disabled by default and requires the standalone OpenHands CLI binary, a local model server and an isolated unprivileged container. The adapter is not a kernel sandbox.
 
 Official upstream reference: [OpenHands CLI](https://github.com/OpenHands/OpenHands-CLI).
