@@ -26,6 +26,8 @@ from src.browser.controller import BrowserController, BrowserPolicy
 from src.coding.workspace import CodingWorkspace
 from src.video.projects import VideoProjectStore
 from src.video.assets import MediaAssetStore
+from src.video.outputs import RenderOutputStore
+from src.video.render_queue import enqueue_video_render
 import base64
 from src.tasks.store import TaskStore, VALID_STATUSES
 
@@ -89,6 +91,10 @@ def _video_projects() -> VideoProjectStore:
 
 def _media_assets() -> MediaAssetStore:
     return MediaAssetStore(_path("MEDIA_ASSETS_ROOT", "media-assets"))
+
+
+def _render_outputs() -> RenderOutputStore:
+    return RenderOutputStore(_path("RENDER_OUTPUTS_ROOT", "render-outputs"))
 
 
 @server.tool(title="List workspace tasks",
@@ -344,6 +350,28 @@ def get_video_project(project_id: str) -> str:
         return json.dumps({"error": "video_project_not_found"})
     return json.dumps({"project": record}, ensure_ascii=False)
 
+
+
+@server.tool(title="Queue video render",
+             annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False))
+def queue_video_render(project_id: str, budget_json: str = "{}") -> str:
+    """Queue a render for an owned storyboard; a configured renderer worker is still required."""
+    try:
+        budget = json.loads(budget_json)
+    except (TypeError, json.JSONDecodeError):
+        return json.dumps({"error": "invalid_render_budget_json"})
+    if not isinstance(budget, dict):
+        return json.dumps({"error": "invalid_render_budget_json"})
+    job = enqueue_video_render(_jobs(), _video_projects(), _actor_id(), project_id, budget)
+    return json.dumps({"job": job}, ensure_ascii=False)
+
+
+@server.tool(title="List rendered video outputs",
+             annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def list_render_outputs(limit: int = 50) -> str:
+    """List private render output metadata for this actor; never returns raw video bytes."""
+    rows = _render_outputs().list_outputs(_actor_id(), limit)
+    return json.dumps({"outputs": rows}, ensure_ascii=False)
 
 @server.tool(title="Upload media asset",
              annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False))
