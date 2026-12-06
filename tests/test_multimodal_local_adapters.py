@@ -140,8 +140,10 @@ class LocalAdapterTests(unittest.TestCase):
             adapter = MossTTSRendererAdapter(provider, "owner:a")
             with self.assertRaises(LookupError):
                 adapter.synthesize("Hello", voice="unmapped")
-            with self.assertRaises(ValueError):
-                adapter.synthesize("Hello", speed=1.25)
+            with patch("src.multimodal.providers.tts._open_local",
+                       return_value=FakeResponse(self.make_wav())):
+                generated = adapter.synthesize("Hello", speed=1.25)
+            self.assertEqual(generated["mime_type"], "audio/wav")
 
     def test_moss_tts_rejects_voice_reference_from_another_owner(self):
         with tempfile.TemporaryDirectory() as temp:
