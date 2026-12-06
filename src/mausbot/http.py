@@ -12,6 +12,7 @@ import re
 from typing import Any, Callable
 
 from src.auth.identity import TokenAuthenticator
+from src.agents.dispatch import is_executable_agent
 from .control import AGENT_CATALOG, MODEL_CATALOG, MausBotCoordinator, MausBotRegistry
 
 MAX_BODY_BYTES = 16_384
