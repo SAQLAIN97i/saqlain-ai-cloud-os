@@ -215,16 +215,17 @@ class MausBotHTTPAPITests(unittest.TestCase):
 
     def test_dispatch_refuses_unimplemented_agent_adapters(self):
         self.registry.register_agent(
-            "openhands", "OpenHands", "openhands", "http", ["coding"],
+            "cline", "Cline", "cline", "http", ["coding"],
             owner_id="user:alice", state="configured", requires_approval=True,
         )
         self.agent_registry.register(
-            "openhands", "OpenHands", "Coding agent", "http",
+            "cline", "Cline", "Coding agent", "http",
             owner_id="user:alice",
         )
-        self.agent_registry.update_state("openhands", "configured", owner_id="user:alice")
+        self.agent_registry.update_state("cline", "configured", owner_id="user:alice")
         status, result = self.request("POST", "/mausbot/dispatch", payload={
             "task": "Implement a feature", "required_capabilities": ["coding"],
+            "requested_agent": "cline",
         })
         self.assertEqual(status, "501 Not Implemented")
         self.assertEqual(result["error"], "agent_dispatch_adapter_not_enabled")
