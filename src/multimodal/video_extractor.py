@@ -80,7 +80,7 @@ class FFmpegVideoExtractor:
 
     def _duration(self, ffprobe: str, source: Path) -> float:
         raw = self._run([
-            ffprobe, "-v", "error", "-show_entries", "format=duration",
+            ffprobe, "-protocol_whitelist", "file,pipe", "-v", "error", "-show_entries", "format=duration",
             "-of", "default=noprint_wrappers=1:nokey=1", str(source),
         ], stdout=subprocess.PIPE)
         try:
@@ -119,7 +119,7 @@ class FFmpegVideoExtractor:
                 timestamp = duration * (index + 0.5) / frame_count
                 output = root / f"frame-{index:03d}.jpg"
                 args = [
-                    ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                    ffmpeg, "-nostdin", "-protocol_whitelist", "file,pipe", "-hide_banner", "-loglevel", "error", "-y",
                     "-ss", f"{timestamp:.3f}", "-i", str(source),
                     "-frames:v", "1", "-an", "-vf", f"scale={self.frame_width}:-2",
                     "-q:v", "7", str(output),
@@ -144,7 +144,7 @@ class FFmpegVideoExtractor:
             if self.audio_sample_seconds:
                 audio_path = root / "audio-sample.wav"
                 audio_args = [
-                    ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                    ffmpeg, "-nostdin", "-protocol_whitelist", "file,pipe", "-hide_banner", "-loglevel", "error", "-y",
                     "-ss", "0", "-i", str(source), "-t", str(self.audio_sample_seconds),
                     "-map", "0:a:0?", "-vn", "-ac", "1", "-ar", "16000",
                     "-c:a", "pcm_s16le", str(audio_path),
