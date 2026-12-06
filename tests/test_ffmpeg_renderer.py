@@ -79,7 +79,8 @@ class FFmpegRendererTests(unittest.TestCase):
             wav.writeframes(bytes(8000))
 
         class FakeSpeech:
-            def synthesize(self, text):
+            def synthesize(self, text, **options):
+                self.options = options
                 return {"audio_bytes": audio_buffer.getvalue(), "duration_seconds": 0.5}
 
         with tempfile.TemporaryDirectory() as directory:
@@ -97,7 +98,7 @@ class FFmpegRendererTests(unittest.TestCase):
             renderer = FFmpegRenderer(str(fake), heartbeat_interval=0.01, speech_synthesizer=FakeSpeech())
             result = renderer.render(
                 {"title": "voice", "scenes": [
-                    {"narration": "Hello", "duration_seconds": 0.5, "asset_ids": []},
+                    {"narration": "Hello", "duration_seconds": 0.5, "asset_ids": [], "voice_profile": "Asha", "language": "hi-IN", "speech_speed": 1.25, "delivery_style": "Cheerful"},
                     {"narration": "", "duration_seconds": 1.0, "asset_ids": []},
                 ]},
                 lambda asset_id: b"",
@@ -111,6 +112,7 @@ class FFmpegRendererTests(unittest.TestCase):
             self.assertIn("-c:a aac", args)
             self.assertAlmostEqual(result["duration_seconds"], 1.75)
             self.assertEqual(result["narrated_scenes"], 1)
+            self.assertEqual(renderer.speech_synthesizer.options, {"voice": "Asha", "speed": 1.25})
             Path(result["output_path"]).unlink()
 
     def test_narration_requires_voicebox_and_respects_duration_budget(self):
