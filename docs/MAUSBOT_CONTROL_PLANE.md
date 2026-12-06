@@ -1,0 +1,134 @@
+# MausBot — central multi-agent control plane
+
+## Decision
+
+**MausBot is the product-level coordinator and the single front door for every agent.** Telegram, the web workspace and future voice interfaces send requests to MausBot. MausBot owns task intake, intent classification, planning, agent selection, delegation, progress aggregation, approval gates and the final response.
+
+**Hermes Agent is an execution/orchestration runtime behind MausBot, not a competing user-facing bot.** Use Hermes native tools and subagents where they pass compatibility and security checks. MausBot remains the stable control plane so the runtime can be upgraded or replaced without changing the user experience.
+
+This distinction preserves the chosen Hermes integration while satisfying the requirement that MausBot controls the agents.
+
+## Logical topology
+
+```text
+Android / Telegram / Web / Voice
+              |
+         MausBot Gateway
+   auth • sessions • multimodal intake
+              |
+       MausBot Coordinator
+ intent • planner • policy • router
+              |
+      Agent Registry + Queue
+       /      |       \
+  Hermes   Specialist  External
+  runtime  adapters    agents
+       \      |       /
+        Result aggregator
+              |
+     approval / audit layer
+              |
+   task state • memory • files
+              |
+        User response
+```
+
+The diagram is logical. The repository currently contains foundations and injectable adapters; it does not mean these processes are deployed or connected.
+
+## Responsibilities
+
+### 1. MausBot Gateway
+- Accept Telegram webhook updates and authenticated workspace requests.
+- Resolve the caller to a stable owner/actor identity before reading or writing tasks, memory, files or media.
+- Normalize text, images, audio and video into a common request envelope.
+- Enforce request size, MIME, rate and session limits.
+- Return task IDs immediately for long-running work and stream/poll progress where the interface supports it.
+
+### 2. MausBot Coordinator
+- Convert a user request into a typed plan with one or more steps.
+- Select agents by declared capability, health, policy, cost/latency metadata and current load—not by hard-coded names alone.
+- Decide whether steps can run in parallel or require dependencies.
+- Delegate through a capability adapter: native Hermes tool/subagent, MCP server, documented API, or isolated worker adapter.
+- Track every child job and aggregate results into one coherent answer.
+- Retry transient failures within a bounded policy; never retry destructive actions blindly.
+- Ask for approval before privileged operations and pause the plan until approval is recorded.
+
+### 3. Agent Registry
+Each registered agent must declare:
+- Stable agent ID and human-readable name.
+- Capabilities and supported input/output schemas.
+- Adapter type and configured endpoint/runtime reference (secrets are external).
+- Health/readiness, concurrency and timeout limits.
+- Data policy (local-only or remote) and allowed owner scope.
+- Required approval level and allowed operation classes.
+- Version, license/source URL and last compatibility check.
+
+An agent is not dispatchable merely because it exists in the registry. It must be enabled, healthy, authorized for the owner and compatible with the requested capability.
+
+### 4. Execution adapters
+Prefer the least-complex verified integration:
+1. Hermes native tool or subagent when it already provides the capability.
+2. MCP when the specialist exposes a tested MCP server.
+3. A documented HTTP/API adapter when that is the actual supported interface.
+4. An isolated subprocess/container adapter only on a trusted persistent worker.
+
+Do not assume an agent supports MCP, ACP or A2A without checking its upstream documentation and running a contract test. Do not duplicate browser, terminal, file or memory tools already provided by the selected Hermes runtime unless a measured gap requires it.
+
+### 5. Result aggregation
+- Validate each agent result against its declared output schema.
+- Preserve provenance: agent ID, model/provider, timestamps, warnings and artifact IDs.
+- Keep private media and files as owner-scoped opaque references, not public URLs.
+- Distinguish completed, partial, failed and waiting-for-approval results.
+- MausBot writes the user-facing final response; specialists do not independently message the user unless the plan explicitly authorizes it.
+
+## Multimodal routing
+
+MausBot accepts text, images, audio and video, then routes by capability:
+- Image/document understanding: configured local vision provider (Qwen3-VL candidate).
+- General audio/video/image perception: Qwen3-Omni candidate.
+- Hindi speech recognition: Qwen3-ASR.
+- Natural speech generation and per-scene voice cloning: MOSS-TTS.
+- Storyboard image generation: ComfyUI with a reviewed FLUX.1-schnell workflow.
+- Video rendering: the injected renderer/FFmpeg worker.
+
+These are adapter/model choices already represented in the codebase, not proof that model servers or weights are installed. Keep local inference as the default; remote media transmission requires explicit user consent. Select the best model per capability only after checking current license, runtime compatibility, hardware and measured quality.
+
+## Task envelope
+
+Every MausBot plan and child job should carry:
+- `task_id`, `parent_task_id`, `owner_id`, `session_id`
+- `requested_capabilities`, `input_refs`, `output_schema`
+- `agent_id`, `adapter_id`, `policy_decision`
+- `status`, `attempt`, `created_at`, `deadline`
+- `approval_request_id` when a gated action is needed
+
+Allowed lifecycle: `queued → planning → delegated → running → waiting_approval → completed | partial | failed | cancelled`.
+
+State transitions must be persisted. Worker leases and heartbeats remain authoritative for execution ownership; expired leases may be recovered according to the existing queue retry policy.
+
+## Security rules
+
+- Never expose model, Telegram, MCP or agent credentials to the browser or commit them to Git.
+- Enforce owner scope at every API, MCP tool, queue, memory, file and media boundary.
+- Shell execution, code writes, deployments, destructive file operations and external messages require explicit approval and an isolated execution environment.
+- Browser navigation must use the configured browser policy; reject arbitrary local-file and private-network access unless an explicitly trusted workflow requires it.
+- Keep audit records for plan decisions, agent dispatch, tool calls, approvals, retries and outputs, with secrets and sensitive payloads redacted.
+- Remote providers remain disabled unless the user explicitly consents for the relevant request.
+
+## Incremental implementation gates
+
+1. **Contract first:** define MausBot request, plan, agent capability, child-job and result schemas; add schema and lifecycle tests.
+2. **Coordinator core:** implement deterministic capability-based routing against the existing agent registry and SQLite queue. Start with dry-run planning and fake adapters.
+3. **Hermes adapter:** pin a Hermes release, verify license and runtime requirements, launch it in a trusted worker, connect its MCP client to this project's MCP server, and run end-to-end tool contract tests.
+4. **Telegram path:** route allowlisted Telegram messages to MausBot, persist task/session IDs, and deliver progress/final responses. Validate webhook deployment separately from the persistent worker.
+5. **Specialists:** register one verified adapter at a time (vision, ASR, TTS, image generation, rendering, browser, coding and research); run health, authorization, timeout, retry and isolation tests before enabling it.
+6. **Operations:** add structured logs, metrics, queue dashboards, backup/restore, process supervision, quotas and a recovery drill.
+7. **Production gate:** deploy only after the chosen host passes persistence, networking, CPU/RAM/GPU, storage, process lifetime and security checks.
+
+## Current status and honest boundary
+
+Already present in the repository: Telegram webhook/allowlisting foundations; task and approval APIs; agent registry; SQLite queue and worker framework; MCP task/memory/file/media/storyboard/voice tools; multimodal provider contracts and opt-in adapters; private media storage; storyboard/image/render orchestration contracts; dashboard foundations.
+
+Still not live: MausBot coordinator and plan executor, a pinned/running Hermes runtime, a connected Telegram backend, production identity/session proxy, real browser/coding/research execution adapters, local inference servers/model weights, ComfyUI/FLUX deployment, MOSS-TTS service, production FFmpeg renderer, and persistent production hosting.
+
+**Do not mark an agent as operational until its adapter has passed a live end-to-end test on the target host.**
