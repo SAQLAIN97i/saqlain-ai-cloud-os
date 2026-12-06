@@ -141,20 +141,25 @@ def create_app(
             if media_asset_store is None or perception_service is None:
                 return respond(start_response, "503 Service Unavailable", {"ok": False, "error": "perception_service_unavailable"})
             asset_id = analysis_match.group(1)
-            if not TASK_ID_RE.fullmatch(asset_id) or media_asset_store.get_metadata(actor_id, asset_id) is None:
+            if not TASK_ID_RE.fullmatch(asset_id):
+                return respond(start_response, "404 Not Found", {"ok": False, "error": "media_asset_not_found_or_not_owned"})
+            try:
+                metadata = media_asset_store.get_metadata(actor_id, asset_id)
+            except (OSError, RuntimeError, ValueError):
+                return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "media_assets_unavailable"})
+            if metadata is None:
                 return respond(start_response, "404 Not Found", {"ok": False, "error": "media_asset_not_found_or_not_owned"})
             payload, error = read_payload(environ)
             if error:
                 return respond(start_response, error[0], {"ok": False, "error": error[1]})
             prompt = payload.get("prompt")
             mode = payload.get("mode", "auto")
-            if mode not in {"auto", "transcribe", "understand"}:
+            if not isinstance(mode, str) or mode not in {"auto", "transcribe", "understand"}:
                 return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_analysis_mode"})
             if prompt is not None and (
                 not isinstance(prompt, str) or len(prompt) > 4000
             ):
                 return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_analysis_prompt"})
-            metadata = media_asset_store.get_metadata(actor_id, asset_id)
             mime_type = metadata["mime_type"]
             if mime_type.startswith("image/"):
                 if mode != "auto":
