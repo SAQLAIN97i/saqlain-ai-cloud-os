@@ -18,6 +18,16 @@ class LocalProviderConfigTests(unittest.TestCase):
         ])
         self.assertEqual([item["data_policy"] for item in available], ["local", "local"])
 
+
+    def test_specialist_vision_has_priority_for_image_requests(self):
+        router = build_local_provider_router({
+            "SAQLAIN_OMNI_ENABLED": "1",
+            "SAQLAIN_VISION_ENABLED": "1",
+        })
+        available = router.available()
+        self.assertEqual(available[0]["provider_id"], "local-openai-compatible-vision")
+        self.assertEqual(available[0]["model_id"], "Qwen/Qwen3-VL-8B-Instruct")
+
     def test_remote_model_endpoint_rejected_even_when_enabled(self):
         with self.assertRaises(ValueError):
             build_local_provider_router({
