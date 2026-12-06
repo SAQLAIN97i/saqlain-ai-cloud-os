@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import tempfile
@@ -14,6 +15,8 @@ from src.tasks.api import create_app
 from src.tasks.store import TaskStore
 from src.video.outputs import RenderOutputStore
 from src.video.projects import VideoProjectStore
+from src.video.assets import MediaAssetStore
+from src.multimodal.voice_library import VoiceLibraryStore
 
 
 class TaskApiTests(unittest.TestCase):
@@ -510,6 +513,79 @@ class TaskApiTests(unittest.TestCase):
         self.assertTrue(captured["status"].startswith("500"))
         self.assertIn(b"video_output_unavailable", body)
 
+
+
+    def test_moss_voice_profile_rest_upload_list_delete_and_owner_guards(self):
+        assets = MediaAssetStore(Path(self.temp_dir.name) / "voice-assets")
+        voices = VoiceLibraryStore(Path(self.temp_dir.name) / "voices.json", assets)
+        app = create_app(
+            self.store, "voice-secret", authenticated_actor="human:saqlain",
+            video_project_store=self.video_projects,
+            media_asset_store=assets, voice_library_store=voices,
+        )
+
+        def call(method, path, payload=None, token="voice-secret"):
+            body = b"" if payload is None else json.dumps(payload).encode()
+            env = {}
+            setup_testing_defaults(env)
+            env.update({
+                "REQUEST_METHOD": method, "PATH_INFO": path,
+                "CONTENT_LENGTH": str(len(body)), "CONTENT_TYPE": "application/json",
+                "HTTP_AUTHORIZATION": "Bearer " + token if token else "",
+                "wsgi.input": io.BytesIO(body),
+            })
+            captured = {}
+            raw = b"".join(app(env, lambda status, headers: captured.update(status=status)))
+            return captured["status"], json.loads(raw.decode())
+
+        sample = b"RIFF0000WAVEvoice-reference"
+        status, created = call("POST", "/video/voices/profiles", {
+            "name": "Hindi Narrator",
+            "filename": "narrator.wav",
+            "mime_type": "audio/wav",
+            "content_base64": base64.b64encode(sample).decode(),
+            "reference_transcript": "Namaste, this is my reference voice.",
+            "language": "hi-IN",
+            "instructions": "Warm documentary narration",
+        })
+        self.assertTrue(status.startswith("201"))
+        profile = created["profile"]
+        self.assertEqual(profile["source"], "moss")
+        self.assertEqual(profile["selection_value"], profile["id"])
+
+        status, listed = call("GET", "/video/voices/profiles")
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual(listed["profiles"][0]["id"], profile["id"])
+
+        project = self.video_projects.create("human:saqlain", "Using voice", "9:16", [{
+            "narration": "Namaste", "duration_seconds": 3, "voice_profile": profile["id"],
+        }])
+        status, blocked = call("DELETE", "/video/voices/profiles/" + profile["id"])
+        self.assertTrue(status.startswith("409"))
+        self.assertEqual(blocked["error"], "voice_profile_in_use")
+
+        self.video_projects.update("human:saqlain", project["id"], "Using voice", "9:16", [{
+            "narration": "Namaste", "duration_seconds": 3, "voice_profile": "default",
+        }])
+        status, deleted = call("DELETE", "/video/voices/profiles/" + profile["id"])
+        self.assertTrue(status.startswith("200"))
+        self.assertTrue(deleted["deleted"])
+        self.assertEqual(len(assets.list_assets("human:saqlain")), 1)
+
+        other = create_app(
+            self.store, "other-secret", authenticated_actor="user:bob",
+            video_project_store=self.video_projects,
+            media_asset_store=assets, voice_library_store=voices,
+        )
+        env = {}
+        setup_testing_defaults(env)
+        env.update({"REQUEST_METHOD": "GET", "PATH_INFO": "/video/voices/profiles",
+                    "CONTENT_LENGTH": "0", "HTTP_AUTHORIZATION": "Bearer other-secret",
+                    "wsgi.input": io.BytesIO(b"")})
+        captured = {}
+        raw = b"".join(other(env, lambda status, headers: captured.update(status=status)))
+        self.assertTrue(captured["status"].startswith("200"))
+        self.assertEqual(json.loads(raw.decode())["profiles"], [])
 
 if __name__ == "__main__":
     unittest.main()
