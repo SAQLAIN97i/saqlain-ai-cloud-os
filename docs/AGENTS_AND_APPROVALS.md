@@ -209,3 +209,10 @@ Existing SQLite databases are migrated in place with legacy rows assigned to `sy
 Agent records now include `owner_id`. The authenticated API provides `GET /agents` and `POST /agents`; creation derives ownership from the server-resolved actor, never from request JSON. Task assignment and enqueue readiness checks search only that actor's agents. The registry supports owner-filtered listing and owner-checked state updates for trusted health-check integrations. Existing records without an owner are treated as `system:legacy`.
 
 The worker resolves an agent from the job's owner scope, preventing a job from accidentally binding to another tenant's agent with the same local agent ID. Internal MCP tools remain trusted, unscoped operations and must not be exposed directly to end users until an authenticated tenant context is added. Agent state still requires a trusted health-check/admin integration; registering an agent leaves it in `planned` state and does not make it executable.
+
+
+## Tenant-aware MCP tools
+
+The MCP server reads `SAQLAIN_ACTOR_ID` from trusted process environment (default `system:legacy`) and scopes task reads/writes, agent listing, approval creation/listing and job enqueue/listing to that actor. Approval requester identity is derived from this setting; the tool no longer accepts a caller-supplied requester. Tool arguments cannot select or override the tenant.
+
+This is process-level identity injection, not MCP client authentication. Run a separate server process with trusted environment configuration per tenant, and do not share a process with untrusted callers or let callers modify its environment. Use separate storage paths where data-at-rest separation is required. The legacy default intentionally sees only legacy-owned records; configure an explicit actor ID for a user workspace.
