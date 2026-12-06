@@ -10,10 +10,10 @@ from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 from src.video.assets import MEDIA_TYPES
+from src.agents.dispatch import is_executable_agent
 
 
-_APPROVAL_SUMMARY = re.compile(r"^Execute task ([A-Za-z0-9_-]{1,128}) with agent (opencode|hermes|aider|openclaw|openhands)$")
-_DISPATCH_AGENTS = {"opencode", "hermes", "aider", "openclaw", "openhands"}
+_APPROVAL_SUMMARY = re.compile(r"^Execute task ([A-Za-z0-9_-]{1,128}) with agent ([A-Za-z0-9_-]{1,64})$")
 _MAX_TELEGRAM_TEXT = 3900
 
 
@@ -79,13 +79,13 @@ class MausBotTelegramHandler:
         except ValueError as exc:
             return str(exc)
         agent_id = plan["agent"]["id"]
-        if agent_id not in _DISPATCH_AGENTS:
-            return f"{agent_id} is listed but does not yet have an executable worker adapter."
         agent = next((
             row for row in self.agent_registry.list_agents(owner_id=owner_id)
             if row.get("id") == agent_id
         ), None)
-        if agent is None or agent.get("state") not in {"configured", "online"}:
+        if not is_executable_agent(agent):
+            return f"{agent_id} is listed but does not yet have an executable worker adapter."
+        if agent.get("state") not in {"configured", "online"}:
             return f"{agent_id} is not ready. Its dedicated worker must be configured first."
         if not plan.get("approval_required"):
             return "This agent is missing its required approval policy; dispatch was refused."
@@ -132,7 +132,7 @@ class MausBotTelegramHandler:
             row for row in self.agent_registry.list_agents(owner_id=owner_id)
             if row.get("id") == agent_id
         ), None)
-        if agent is None or agent.get("state") not in {"configured", "online"}:
+        if not is_executable_agent(agent) or agent.get("state") not in {"configured", "online"}:
             return f"{agent_id} worker is not ready."
         existing = self.job_queue.list_jobs(status="queued", limit=500, owner_id=owner_id)
         existing += self.job_queue.list_jobs(status="running", limit=500, owner_id=owner_id)
