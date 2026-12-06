@@ -57,15 +57,18 @@ class VoiceLibraryMCPTests(unittest.TestCase):
         project = store.create("owner:a", "Narrated", "9:16", [{
             "narration": "Namaste", "duration_seconds": 3,
         }])
+        profile = json.loads(mcp_server.create_voice_profile(
+            "Narrator", self.audio["id"], "Namaste, this is the reference sample."
+        ))["profile"]
         scenes = [{
             "narration": "Namaste", "duration_seconds": 3,
-            "voice_profile": "profile-uuid", "language": "hi-IN",
+            "voice_profile": profile["id"], "language": "hi-IN",
             "delivery_style": "Warm documentary narration",
         }]
         updated = json.loads(mcp_server.update_video_project(
             project["id"], "Narrated", "9:16", json.dumps(scenes)
         ))
-        self.assertEqual(updated["project"]["scenes"][0]["voice_profile"], "profile-uuid")
+        self.assertEqual(updated["project"]["scenes"][0]["voice_profile"], profile["id"])
         self.assertEqual(updated["project"]["scenes"][0]["language"], "hi-IN")
 
     def test_update_project_rejects_invalid_json_and_other_owner(self):
