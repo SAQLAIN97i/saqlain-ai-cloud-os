@@ -209,7 +209,12 @@ class VideoProjectStore:
             for index, row in enumerate(rows):
                 if row.get("owner_id") != owner or row.get("id") != project_id:
                     continue
-                scenes = [dict(scene) for scene in row.get("scenes", [])]
+                # Stored normalized scenes include a derived scene_number field;
+                # strip it before passing the records back through _validate.
+                scenes = [
+                    {key: value for key, value in scene.items() if key != "scene_number"}
+                    for scene in row.get("scenes", [])
+                ]
                 if scene_number > len(scenes):
                     raise IndexError("Storyboard scene number is out of range.")
                 current = list(scenes[scene_number - 1].get("asset_ids", []))
