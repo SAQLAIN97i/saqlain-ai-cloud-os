@@ -27,6 +27,8 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
     def test_worker_uses_reviewed_hermes_image_and_persistent_home(self):
         self.assertIn("dockerfile: Dockerfile.worker", self.worker)
         self.assertIn("hermes-data:/app/.hermes", self.worker)
+        self.assertIn("openclaw-data:/app/.openclaw", self.worker)
+        self.assertIn("scripts/start-agent-worker.sh", self.worker)
 
     def test_worker_receives_only_explicit_runtime_configuration(self):
         self.assertIn("SAQLAIN_WORKER_FACTORY:", self.worker)
