@@ -89,7 +89,10 @@ timeout, private temporary files and configurable sampling controls:
 
 - Up to 12 evenly spaced JPEG keyframes by default, scaled to 640 pixels wide
   and bounded to 1 MB each.
-- A mono 16 kHz WAV excerpt from the first 30 seconds by default.
+- A total extracted-media budget of 12 MB by default (configurable up to 14 MB)
+  to stay below the local Omni request-body ceiling after base64 encoding.
+- A mono 16 kHz WAV excerpt from the first 30 seconds by default, reduced or
+  omitted if the remaining media budget cannot accommodate it.
 - The result includes warnings when audio is absent or only a partial audio
   excerpt was sampled.
 - Source videos up to four hours are accepted by the extractor; actual model
@@ -115,7 +118,7 @@ return pretend analysis.
 - No arbitrary URLs, filesystem paths or shell commands enter the perception API.
 - Remote media transmission requires explicit consent at the call boundary.
 - Any future remote adapters must implement TLS, bounded timeouts, response-size limits, secret redaction, retry policy and provider-side retention review. The current local adapters require loopback-only endpoints, disable redirects and bypass environment proxies.
-- The production video extractor must use a host-configured executable/runtime with argument arrays, isolated temporary storage, resource quotas and network disabled. Do not execute user-supplied FFmpeg arguments.
+- The production video extractor uses a host-configured executable/runtime, argument arrays, a local-file/pipe protocol allowlist, isolated temporary storage and a bounded media budget. Run FFmpeg in a sandbox/container with only the temporary input/output directories mounted and network disabled; the file protocol can still access local paths visible to the process. Do not execute user-supplied FFmpeg arguments.
 
 ## Next integration gates
 
