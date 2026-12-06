@@ -74,3 +74,30 @@ Lease ownership is checked before heartbeat and finish, so a different worker ca
 This is a single-process prototype. The store uses a Python thread lock and atomic file replacement, not a cross-process transaction or compare-and-set. Two separate worker processes can race to claim the same task. Do not run multiple independent workers against this JSON store. Before scaling, migrate queue operations to a transactional database (for example PostgreSQL) with row-level locking or atomic conditional updates, and add worker leases/heartbeat monitoring, a recovery scheduler, idempotency keys and a durable execution log.
 
 The existing synchronous `TaskDispatcher` is still a separate adapter hand-off prototype; it does not run through this lease queue yet. No background worker, scheduler, real specialist adapter or cloud runtime is started by this change.
+
+
+## Transactional SQLite job queue
+
+A separate queue implementation is available at `src.jobs.sqlite_queue.SQLiteJobQueue`. It uses Python's standard-library SQLite module and provides:
+
+- Durable job records containing task/agent identifiers and JSON payload metadata.
+- Atomic claims inside `BEGIN IMMEDIATE` transactions, with worker ownership and bounded leases.
+- Owner-checked heartbeats and completion/failure acknowledgement.
+- Retry limits and expired-lease recovery during subsequent claims.
+- Queued-job cancellation and bounded listing.
+
+Example initialization:
+
+```python
+from src.jobs.sqlite_queue import SQLiteJobQueue
+
+queue = SQLiteJobQueue("./data/jobs.sqlite3")
+job = queue.enqueue("task-id", "research", {"title": "Research a topic"})
+claimed = queue.claim_next("worker-1", lease_seconds=60)
+# Execute only through a separately authorized adapter.
+queue.finish(claimed["id"], "worker-1", success=True)
+```
+
+SQLite serializes competing claim transactions for workers sharing the same database file on one host. The test suite exercises simultaneous worker claims. This is not a distributed multi-host queue: use a managed transactional database and an explicit coordination design for multiple hosts. SQLite WAL also requires a filesystem with appropriate local locking semantics; do not assume arbitrary network filesystems are safe.
+
+The SQLite queue is currently a standalone queue component. It is not yet wired into the task API, MCP tools, task dispatcher or a running worker loop. Enqueueing a job does not execute it. External side effects still require idempotency keys and adapter-level safeguards.
