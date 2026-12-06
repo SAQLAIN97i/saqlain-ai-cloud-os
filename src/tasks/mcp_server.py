@@ -28,7 +28,7 @@ from src.coding.workspace import CodingWorkspace
 from src.video.projects import VideoProjectStore
 from src.video.assets import MediaAssetStore
 from src.video.outputs import RenderOutputStore
-from src.multimodal import PerceptionService, VoiceLibraryStore, build_local_provider_router
+from src.multimodal import PerceptionService, VoiceLibraryStore, build_local_provider_router, enqueue_storyboard_image_generation
 from src.video.render_queue import enqueue_video_render
 from src.tasks.store import TaskStore, VALID_STATUSES
 
@@ -489,6 +489,35 @@ def queue_video_render(project_id: str, budget_json: str = "{}") -> str:
         return json.dumps({"error": "video_project_not_found"})
     except ValueError as exc:
         return json.dumps({"error": "invalid_render_request", "detail": str(exc)})
+    return json.dumps({"job": job}, ensure_ascii=False)
+
+
+
+@server.tool(title="Queue storyboard scene image generation",
+             annotations=ToolAnnotations(destructive_hint=False, idempotent_hint=False, open_world_hint=False))
+def queue_storyboard_scene_image_generation(
+    project_id: str,
+    scene_number: int,
+    prompt_override: str = "",
+    negative_prompt: str = "",
+    seed: int = -1,
+) -> str:
+    """Queue a local ComfyUI image for one owned storyboard scene."""
+    if os.environ.get("SAQLAIN_IMAGE_ENABLED", "0").strip().lower() not in {"1", "true", "yes", "on"}:
+        return json.dumps({"error": "image_generation_not_configured"})
+    try:
+        job = enqueue_storyboard_image_generation(
+            _jobs(), _video_projects(), _actor_id(), project_id, scene_number,
+            prompt_override=prompt_override or None,
+            negative_prompt=negative_prompt,
+            seed=None if seed == -1 else seed,
+        )
+    except LookupError:
+        return json.dumps({"error": "video_project_not_found"})
+    except IndexError:
+        return json.dumps({"error": "scene_number_out_of_range"})
+    except ValueError as exc:
+        return json.dumps({"error": "invalid_image_generation_request", "detail": str(exc)})
     return json.dumps({"job": job}, ensure_ascii=False)
 
 
