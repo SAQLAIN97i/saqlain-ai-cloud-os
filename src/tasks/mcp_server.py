@@ -28,7 +28,7 @@ from src.coding.workspace import CodingWorkspace
 from src.video.projects import VideoProjectStore
 from src.video.assets import MediaAssetStore
 from src.video.outputs import RenderOutputStore
-from src.multimodal import PerceptionService, VoiceLibraryStore, build_local_provider_router, enqueue_storyboard_image_generation
+from src.multimodal import PerceptionService, VoiceLibraryStore, build_local_provider_router, build_local_video_extractor, enqueue_storyboard_image_generation
 from src.video.render_queue import enqueue_video_render
 from src.tasks.store import TaskStore, VALID_STATUSES
 
@@ -124,7 +124,7 @@ def configure_perception_service(service: PerceptionService) -> None:
 def _perception_service() -> PerceptionService:
     global _perception_instance
     if _perception_instance is None:
-        _perception_instance = PerceptionService(_media_assets(), build_local_provider_router())
+        _perception_instance = PerceptionService(_media_assets(), build_local_provider_router(), build_local_video_extractor())
     return _perception_instance
 
 
