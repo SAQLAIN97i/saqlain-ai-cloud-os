@@ -31,6 +31,31 @@ Every route requires:
 
 Supported statuses: `queued`, `running`, `waiting_approval`, `completed`, `failed`, `cancelled`.
 
+## MausBot approval-first task dispatch
+
+The authenticated persistent workspace API also exposes `POST /mausbot/dispatch`. It uses MausBot's capability router to select a configured agent, creates an owner-scoped task and creates a human approval request. It does **not** start the agent or enqueue the job before approval.
+
+Example body:
+
+```json
+{
+  "title": "Review the repository",
+  "task": "Inspect the project and report the main architecture risks.",
+  "required_capabilities": ["coding"],
+  "requested_agent": "opencode",
+  "risk": "write",
+  "data_classification": "internal"
+}
+```
+
+Current dispatch-enabled agents are OpenCode and Hermes. Their worker factories must be configured and their AgentRegistry state must be `configured` or `online`; other catalog entries remain non-executable until their adapters are implemented.
+
+The response contains a task ID and an approval ID. A human then:
+1. Approves it with `POST /approvals/{approval_id}/decision` and body `{"decision":"approved"}`.
+2. Enqueues it with `POST /tasks/{task_id}/enqueue` and body `{"approval_id":"<approval-id>"}`.
+
+The enqueue endpoint verifies the approval's owner, action and exact task/agent summary. The worker consumes the approval once before execution. The MCP `enqueue_assigned_workspace_task` tool uses the same approval ID contract; MCP cannot approve its own request.
+
 ## Security and deployment notes
 
 - The API rejects requests without the bearer token.
