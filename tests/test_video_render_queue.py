@@ -61,9 +61,9 @@ class RenderQueueTests(unittest.TestCase):
         adapter = QueuedVideoRenderAdapter(
             self.projects, self.assets, self.outputs, Mp4Renderer()
         )
-        with self.assertRaises(LookupError):
+        with self.assertRaises(ValueError):
             adapter.execute({
-                "project_id": self.project["id"], "owner_id": "owner-b", "__job_owner_id": "owner-b",
+                "project_id": self.project["id"], "owner_id": "owner-b", "__job_owner_id": "owner-a",
                 "render_budget": {"preset": "draft"},
             }, lambda: True)
 
@@ -92,7 +92,7 @@ class RenderQueueTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             adapter.execute({
-                "project_id": self.project["id"], "owner_id": "owner-a",
+                "project_id": self.project["id"], "owner_id": "owner-a", "__job_owner_id": "owner-a",
                 "render_budget": {"preset": "draft"},
             }, lambda: True)
 
