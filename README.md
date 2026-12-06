@@ -4,12 +4,17 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 
 ## Project direction
 
-- **Primary orchestrator:** Hermes Agent (planned; integration subject to runtime compatibility)
+- **Product-level controller:** MausBot (deterministic capability router and authenticated planning API implemented; live execution adapters pending)
+- **Execution runtime:** Hermes Agent (planned behind MausBot; integration subject to runtime compatibility)
 - **Specialist agents:** coding, research, browser, file and video workflows
 - **Shared services:** task coordination, memory, files and tool adapters
 - **User interface:** custom responsive web workspace
 - **Remote control:** Telegram bot
 - **Deployment topology:** Telegram/serverless webhook control plane plus a separate persistent worker; GPU model inference must run on a compatible private compute host
+
+## Architecture decisions
+
+- [MausBot central multi-agent control plane](docs/MAUSBOT_CONTROL_PLANE.md)
 
 ## Architecture principles
 
@@ -32,7 +37,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - MCP read access to the agent registry and safe creation/listing of human-approval requests (approval decisions are intentionally excluded).
 - Owner-scoped persistent workspace memory store with save, substring search, list and delete tools exposed through MCP.
 - Private-root workspace text-file storage with per-owner isolation, opaque IDs, bounded UTF-8 content and MCP save/list/read/delete tools.
-- Injectable task-dispatch prototype with agent readiness checks and adapter-failure handling; no real execution adapter is bundled.
+- Injectable task-dispatch prototype with agent readiness checks and adapter-failure handling; a dedicated approval-gated OpenCode HTTP worker adapter is now included, while other agent adapters remain deployment-provided.
 - Persistent single-process queue operations with worker leases, heartbeats, retry limits and expired-lease recovery.
 - Transactional SQLite job queue connected to authenticated task API and MCP enqueue/list tools, with one active job per task.
 - Synchronous queue worker framework with lease heartbeats, agent readiness checks, explicitly injected adapters, adapter-filtered atomic job claims, retry-aware acknowledgements, and optional task lifecycle synchronization; dedicated workers leave unrelated agent jobs untouched.
@@ -52,6 +57,10 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Local ComfyUI image generation via a deployment-owned FLUX workflow, with a dashboard scene action, queued per-scene generation, validated private asset storage and atomic storyboard attachment; image generation is disabled by default.
 - Hermes MCP tools for listing configured models and analysing owned image, audio and uploaded-video assets; local model services remain opt-in.
 - Persistent owner-scoped voice library with reference-audio cloning profiles, Hermes tools to create/list/delete voices, storyboard voice assignment, and dashboard upload/list/delete controls. No model weights or inference server are bundled.
+- MausBot control engine with persistent owner-scoped agent/model registries, capability routing, local-first model selection, explicit remote-data consent and approval-aware plans.
+- Authenticated MausBot catalog, registry and dry-run planning endpoints.
+- A loopback-only OpenCode HTTP adapter and dedicated lease-aware worker factory with fixed trusted workspace configuration, an explicit local-model provider allowlist and one-time owner-bound approval consumption before each queued coding task.
+- Integration catalog metadata for OpenCode, OpenHands, Aider, Cline, Continue, Hermes, OpenClaw and multiple model families; catalog entries are not installed integrations.
 - Automated unit tests through GitHub Actions.
 
 ## Planned milestones
@@ -77,6 +86,9 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Connect the dashboard Voice Library UI to the persistent MOSS voice library API
 - [ ] Deploy the local MOSS-TTS service and connect the configured voice library to a live storyboard render worker
 - [ ] Benchmark and pin Qwen3-Omni, Molmo2, Qwen3-ASR and MOSS-TTS per capability after hardware/license/quality validation
+- [x] Add MausBot deterministic control engine, persistent agent/model registries and authenticated dry-run planning API (live adapter execution pending)
+- [x] Add OpenCode HTTP adapter and approval-gated queue worker (live OpenCode server still requires host installation and validation)
+- [ ] Implement trusted execution adapters for Hermes, OpenHands, OpenClaw, Aider and other selected agents
 - [ ] Install and validate a pinned Hermes Agent runtime
 - [ ] Verify the MCP workspace adapter against a live Hermes process
 - [x] Add foundational agent registry and approval records (execution/auth integration still pending)
@@ -99,10 +111,11 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 
 The optional FLUX.1-schnell storyboard image generator requires a trusted local ComfyUI API workflow. Follow the [ComfyUI deployment runbook](docs/COMFYUI_DEPLOYMENT.md) for installation, workflow export, node-ID configuration and loopback-only networking.
 
-## Architecture decision
+## Architecture decisions
 
+- [MausBot central multi-agent control plane](docs/MAUSBOT_CONTROL_PLANE.md)
 - [Hermes orchestrator evaluation decision](docs/ADR-001-hermes-orchestrator.md)
 
 ## Important limitation
 
-The task API and task store are code components, not a deployed cloud service. The web UI is wired to the authenticated task and monitoring API through same-origin routes, but it cannot connect until a secure session/proxy and backend are deployed. No agent runtime, browser automation, terminal execution or real video rendering service is connected yet. The render contract is tested with a fake adapter only. A persistent runtime and secure deployment endpoint are still required.
+The task API and task store are code components, not a deployed cloud service. The web UI is wired to the authenticated task and monitoring API through same-origin routes, but it cannot connect until a secure session/proxy and backend are deployed. No live OpenCode server, Hermes runtime, browser automation, or real video rendering service is deployed yet. The OpenCode adapter is implemented and approval-gated, but it remains disabled until a trusted worker host and loopback server are configured. The render contract is tested with a fake adapter only. A persistent runtime and secure deployment endpoint are still required.

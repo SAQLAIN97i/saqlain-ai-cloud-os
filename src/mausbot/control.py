@@ -1,0 +1,384 @@
+"""MausBot's deterministic, provider-neutral agent and model control engine.
+
+The engine plans and routes work. It never installs packages, executes shell
+commands, downloads model weights, or contacts an endpoint unless a trusted
+adapter is explicitly injected by the deployment.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+import tempfile
+import threading
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Protocol
+from urllib.parse import urlsplit
+
+
+_ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,95}$")
+_CAPABILITY = re.compile(r"^[a-z][a-z0-9_.:-]{0,63}$")
+_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+_AGENT_STATES = {"planned", "configured", "online", "offline", "error"}
+_DATA_POLICIES = {"local", "remote"}
+_CLASSIFICATIONS = {"public", "internal", "private"}
+_RISKS = {"read", "write", "external", "privileged"}
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _required_text(value: Any, field: str, limit: int = 200) -> str:
+    if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit:
+        raise ValueError(f"{field} must be a non-empty string of at most {limit} characters.")
+    return value.strip()
+
+
+def _capabilities(values: Any) -> list[str]:
+    if not isinstance(values, (list, tuple, set)) or not values:
+        raise ValueError("At least one capability is required.")
+    result = sorted(set(values))
+    if any(not isinstance(item, str) or not _CAPABILITY.fullmatch(item) for item in result):
+        raise ValueError("Capabilities must be lowercase identifiers.")
+    if len(result) > 100:
+        raise ValueError("At most 100 capabilities may be registered.")
+    return result
+
+
+def _endpoint(value: str | None, data_policy: str) -> str | None:
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str) or len(value) > 2048:
+        raise ValueError("endpoint must be a URL of at most 2048 characters.")
+    parsed = urlsplit(value)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("endpoint must be an HTTP(S) URL without embedded credentials.")
+    if data_policy == "local" and (parsed.scheme != "http" or parsed.hostname not in _LOCAL_HOSTS):
+        raise ValueError("Local endpoints must use HTTP loopback addresses.")
+    if data_policy == "remote" and parsed.scheme != "https":
+        raise ValueError("Remote endpoints must use HTTPS.")
+    return value.rstrip("/")
+
+
+# Discoverable integration targets. These are metadata only: no upstream
+# software is silently installed or assumed to be running.
+AGENT_CATALOG = {
+    "opencode": {"name": "OpenCode", "protocol": "http_server_adapter", "capabilities": ["coding", "repository", "terminal"], "execution": "deployment_adapter_required"},
+    "openhands": {"name": "OpenHands", "protocol": "http_or_cli_adapter", "capabilities": ["coding", "repository", "browser"], "execution": "deployment_adapter_required"},
+    "aider": {"name": "Aider", "protocol": "cli_adapter", "capabilities": ["coding", "repository"], "execution": "deployment_adapter_required"},
+    "cline": {"name": "Cline", "protocol": "extension_or_api_adapter", "capabilities": ["coding", "browser", "tools"], "execution": "deployment_adapter_required"},
+    "continue": {"name": "Continue", "protocol": "extension_or_api_adapter", "capabilities": ["coding", "models"], "execution": "deployment_adapter_required"},
+    "hermes": {"name": "Hermes Agent", "protocol": "mcp_or_runtime_adapter", "capabilities": ["general", "browser", "coding", "tools", "multimodal"], "execution": "deployment_adapter_required"},
+    "openclaw": {"name": "OpenClaw", "protocol": "gateway_adapter", "capabilities": ["general", "browser", "tools", "automation"], "execution": "deployment_adapter_required"},
+}
+
+MODEL_CATALOG = {
+    "qwen": {"family": "Qwen", "capabilities": ["general", "coding", "vision", "multimodal"], "provider": "self_hosted_or_compatible"},
+    "deepseek": {"family": "DeepSeek", "capabilities": ["general", "coding", "reasoning"], "provider": "self_hosted_or_compatible"},
+    "llama": {"family": "Llama", "capabilities": ["general", "coding"], "provider": "self_hosted_or_compatible"},
+    "mistral": {"family": "Mistral", "capabilities": ["general", "coding"], "provider": "self_hosted_or_compatible"},
+    "gemma": {"family": "Gemma", "capabilities": ["general", "vision"], "provider": "self_hosted_or_compatible"},
+    "qwen-vl": {"family": "Qwen-VL", "capabilities": ["vision", "documents"], "provider": "self_hosted_or_compatible"},
+    "qwen-omni": {"family": "Qwen-Omni", "capabilities": ["vision", "audio", "video", "speech"], "provider": "self_hosted_or_compatible"},
+    "qwen-asr": {"family": "Qwen-ASR", "capabilities": ["transcription", "speech"], "provider": "self_hosted_or_compatible"},
+    "moss-tts": {"family": "MOSS-TTS", "capabilities": ["text_to_speech", "voice_cloning"], "provider": "self_hosted_or_compatible"},
+    "flux": {"family": "FLUX", "capabilities": ["image_generation"], "provider": "comfyui"},
+    "stable-diffusion": {"family": "Stable Diffusion", "capabilities": ["image_generation"], "provider": "comfyui"},
+    "wan": {"family": "Wan", "capabilities": ["video_generation"], "provider": "self_hosted_or_compatible"},
+    "hunyuan-video": {"family": "HunyuanVideo", "capabilities": ["video_generation"], "provider": "self_hosted_or_compatible"},
+    "bge": {"family": "BGE", "capabilities": ["embeddings", "reranking"], "provider": "self_hosted_or_compatible"},
+    "nomic": {"family": "Nomic", "capabilities": ["embeddings"], "provider": "self_hosted_or_compatible"},
+}
+
+
+class AgentAdapter(Protocol):
+    def execute(self, payload: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
+        """Run one approved task and return JSON-compatible result metadata."""
+        ...
+
+
+class MausBotRegistry:
+    """Atomic JSON registry for configured agents and model endpoints."""
+
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self._lock = threading.RLock()
+
+    def _read(self) -> dict[str, list[dict[str, Any]]]:
+        if not self.path.exists():
+            return {"agents": [], "models": []}
+        try:
+            value = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise RuntimeError("MausBot registry is unreadable; refusing to overwrite it.") from exc
+        if not isinstance(value, dict) or set(value) != {"agents", "models"}:
+            raise RuntimeError("MausBot registry has an invalid format.")
+        if any(not isinstance(value[key], list) or any(not isinstance(row, dict) for row in value[key]) for key in value):
+            raise RuntimeError("MausBot registry collections are invalid.")
+        return value
+
+    def _write(self, value: dict[str, list[dict[str, Any]]]) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd, name = tempfile.mkstemp(prefix=".mausbot-", suffix=".tmp", dir=str(self.path.parent))
+        try:
+            if os.name == "posix":
+                os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(value, handle, ensure_ascii=False, indent=2)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(name, self.path)
+            if os.name == "posix":
+                os.chmod(self.path, 0o600)
+        finally:
+            try:
+                os.unlink(name)
+            except FileNotFoundError:
+                pass
+
+    def register_agent(
+        self, agent_id: str, name: str, adapter: str, protocol: str,
+        capabilities: list[str], *, owner_id: str = "system:default",
+        state: str = "configured", enabled: bool = True,
+        requires_approval: bool = False, priority: int = 100,
+        endpoint: str | None = None,
+    ) -> dict[str, Any]:
+        agent_id = _required_text(agent_id, "agent_id", 96)
+        if not _ID.fullmatch(agent_id):
+            raise ValueError("agent_id must be a safe identifier.")
+        name = _required_text(name, "name", 120)
+        adapter = _required_text(adapter, "adapter", 80)
+        protocol = _required_text(protocol, "protocol", 80)
+        owner_id = _required_text(owner_id, "owner_id", 120)
+        if state not in _AGENT_STATES:
+            raise ValueError("Unsupported agent state.")
+        if not isinstance(enabled, bool) or not isinstance(requires_approval, bool):
+            raise ValueError("enabled and requires_approval must be booleans.")
+        if not isinstance(priority, int) or isinstance(priority, bool) or not 0 <= priority <= 10000:
+            raise ValueError("priority must be an integer from 0 to 10000.")
+        caps = _capabilities(capabilities)
+        endpoint = _endpoint(endpoint, "local") if endpoint else None
+        with self._lock:
+            data = self._read()
+            if any(row["id"] == agent_id and row["owner_id"] == owner_id for row in data["agents"]):
+                raise ValueError("Agent ID already exists for this owner.")
+            row = {
+                "id": agent_id, "owner_id": owner_id, "name": name,
+                "adapter": adapter, "protocol": protocol, "capabilities": caps,
+                "state": state, "enabled": enabled,
+                "requires_approval": requires_approval, "priority": priority,
+                "endpoint": endpoint, "created_at": _now(), "updated_at": _now(),
+            }
+            data["agents"].append(row)
+            self._write(data)
+            return row
+
+    def register_model(
+        self, model_id: str, provider: str, model_name: str,
+        capabilities: list[str], *, owner_id: str = "system:default",
+        data_policy: str = "local", endpoint: str | None = None,
+        enabled: bool = True, priority: int = 100,
+        context_window: int | None = None, license: str | None = None,
+    ) -> dict[str, Any]:
+        model_id = _required_text(model_id, "model_id", 96)
+        if not _ID.fullmatch(model_id):
+            raise ValueError("model_id must be a safe identifier.")
+        provider = _required_text(provider, "provider", 80)
+        model_name = _required_text(model_name, "model_name", 200)
+        owner_id = _required_text(owner_id, "owner_id", 120)
+        if data_policy not in _DATA_POLICIES:
+            raise ValueError("data_policy must be local or remote.")
+        endpoint = _endpoint(endpoint, data_policy)
+        if data_policy == "remote" and endpoint is None:
+            raise ValueError("Remote models require an explicit HTTPS endpoint.")
+        if not isinstance(enabled, bool):
+            raise ValueError("enabled must be a boolean.")
+        if not isinstance(priority, int) or isinstance(priority, bool) or not 0 <= priority <= 10000:
+            raise ValueError("priority must be an integer from 0 to 10000.")
+        if context_window is not None and (not isinstance(context_window, int) or isinstance(context_window, bool) or not 1 <= context_window <= 10_000_000):
+            raise ValueError("context_window must be a positive integer.")
+        if license is not None:
+            license = _required_text(license, "license", 100)
+        caps = _capabilities(capabilities)
+        with self._lock:
+            data = self._read()
+            if any(row["id"] == model_id and row["owner_id"] == owner_id for row in data["models"]):
+                raise ValueError("Model ID already exists for this owner.")
+            row = {
+                "id": model_id, "owner_id": owner_id, "provider": provider,
+                "model_name": model_name, "capabilities": caps,
+                "data_policy": data_policy, "endpoint": endpoint,
+                "enabled": enabled, "priority": priority,
+                "context_window": context_window, "license": license,
+                "created_at": _now(), "updated_at": _now(),
+            }
+            data["models"].append(row)
+            self._write(data)
+            return row
+
+    def list_agents(self, owner_id: str = "system:default") -> list[dict[str, Any]]:
+        with self._lock:
+            return [row for row in self._read()["agents"] if row["owner_id"] == owner_id]
+
+    def list_models(self, owner_id: str = "system:default") -> list[dict[str, Any]]:
+        with self._lock:
+            return [row for row in self._read()["models"] if row["owner_id"] == owner_id]
+
+    def update_agent_state(self, agent_id: str, state: str, owner_id: str = "system:default") -> dict[str, Any] | None:
+        if state not in _AGENT_STATES:
+            raise ValueError("Unsupported agent state.")
+        with self._lock:
+            data = self._read()
+            for row in data["agents"]:
+                if row["id"] == agent_id and row["owner_id"] == owner_id:
+                    row["state"] = state
+                    row["updated_at"] = _now()
+                    self._write(data)
+                    return row
+        return None
+
+
+class MausBotRouter:
+    """Select compatible agents and models using explicit capability/policy rules."""
+
+    def __init__(self, registry: MausBotRegistry):
+        self.registry = registry
+
+    def select_agent(
+        self, capabilities: set[str], owner_id: str,
+        requested_agent: str | None = None,
+    ) -> dict[str, Any]:
+        candidates = [
+            row for row in self.registry.list_agents(owner_id)
+            if row["enabled"] and row["state"] in {"configured", "online"}
+            and capabilities.issubset(set(row["capabilities"]))
+            and (requested_agent is None or row["id"] == requested_agent)
+        ]
+        if not candidates:
+            raise LookupError("No enabled, ready agent satisfies the requested capabilities.")
+        return min(candidates, key=lambda row: (row["priority"], row["id"]))
+
+    def select_model(
+        self, capabilities: set[str], owner_id: str, *,
+        allow_remote: bool = False, data_classification: str = "internal",
+        requested_model: str | None = None,
+    ) -> dict[str, Any]:
+        if data_classification not in _CLASSIFICATIONS:
+            raise ValueError("Unsupported data classification.")
+        if not isinstance(allow_remote, bool):
+            raise ValueError("allow_remote must be a boolean consent flag.")
+        candidates = [
+            row for row in self.registry.list_models(owner_id)
+            if row["enabled"] and capabilities.issubset(set(row["capabilities"]))
+            and (requested_model is None or row["id"] == requested_model)
+            and (
+                row["data_policy"] == "local"
+                or (allow_remote and data_classification != "private")
+            )
+        ]
+        if not candidates:
+            raise LookupError("No configured model satisfies the capability and data-policy requirements.")
+        return min(candidates, key=lambda row: (row["priority"], row["id"]))
+
+
+class MausBotCoordinator:
+    """Plan and execute work through deployment-injected trusted adapters."""
+
+    def __init__(
+        self, registry: MausBotRegistry,
+        adapters: dict[str, AgentAdapter] | None = None,
+        approval_verifier: Callable[[dict[str, Any]], bool] | None = None,
+    ):
+        if adapters is not None and not isinstance(adapters, dict):
+            raise ValueError("adapters must be a dictionary.")
+        if approval_verifier is not None and not callable(approval_verifier):
+            raise ValueError("approval_verifier must be callable.")
+        self.registry = registry
+        self.router = MausBotRouter(registry)
+        self.adapters = dict(adapters or {})
+        self.approval_verifier = approval_verifier
+        self._issued_plans: dict[str, dict[str, Any]] = {}
+
+    def plan(
+        self, task: str, required_capabilities: list[str], *,
+        owner_id: str = "system:default",
+        requested_agent: str | None = None,
+        model_capabilities: list[str] | None = None,
+        requested_model: str | None = None,
+        allow_remote: bool = False,
+        data_classification: str = "internal",
+        risk: str = "read",
+    ) -> dict[str, Any]:
+        task = _required_text(task, "task", 12000)
+        owner_id = _required_text(owner_id, "owner_id", 120)
+        if data_classification not in _CLASSIFICATIONS:
+            raise ValueError("Unsupported data classification.")
+        if not isinstance(allow_remote, bool):
+            raise ValueError("allow_remote must be a boolean consent flag.")
+        caps = set(_capabilities(required_capabilities))
+        if risk not in _RISKS:
+            raise ValueError("risk must be read, write, external or privileged.")
+        agent = self.router.select_agent(caps, owner_id, requested_agent)
+        model = None
+        if model_capabilities:
+            model = self.router.select_model(
+                set(_capabilities(model_capabilities)), owner_id,
+                allow_remote=allow_remote, data_classification=data_classification,
+                requested_model=requested_model,
+            )
+        approval_required = agent["requires_approval"] or risk in {"write", "external", "privileged"}
+        plan = {
+            "plan_id": str(uuid.uuid4()),
+            "owner_id": owner_id,
+            "task": task,
+            "required_capabilities": sorted(caps),
+            "agent": {"id": agent["id"], "name": agent["name"], "adapter": agent["adapter"], "protocol": agent["protocol"]},
+            "model": None if model is None else {
+                "id": model["id"], "provider": model["provider"],
+                "model_name": model["model_name"], "data_policy": model["data_policy"],
+            },
+            "approval_required": approval_required,
+            "approval_status": "pending" if approval_required else "not_required",
+            "data_classification": data_classification,
+            "created_at": _now(),
+            "execution_status": "planned",
+        }
+        self._issued_plans[plan["plan_id"]] = copy.deepcopy(plan)
+        return plan
+
+    def execute(
+        self, plan: dict[str, Any], payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(plan, dict) or not isinstance(payload, dict):
+            raise ValueError("plan and payload must be objects.")
+        plan_id = plan.get("plan_id")
+        issued = self._issued_plans.get(plan_id) if isinstance(plan_id, str) else None
+        if issued is None or plan != issued:
+            raise ValueError("Plan was not issued by this coordinator or has been modified.")
+        if plan.get("execution_status") != "planned":
+            raise ValueError("Only a newly planned task can be executed.")
+        if plan.get("approval_required"):
+            if self.approval_verifier is None or self.approval_verifier(copy.deepcopy(plan)) is not True:
+                return {"status": "waiting_approval", "plan_id": plan_id}
+        agent_id = (plan.get("agent") or {}).get("id")
+        agent = next((row for row in self.registry.list_agents(plan.get("owner_id", "")) if row["id"] == agent_id), None)
+        if agent is None or not agent["enabled"] or agent["state"] not in {"configured", "online"}:
+            return {"status": "agent_unavailable", "plan_id": plan.get("plan_id")}
+        adapter = self.adapters.get(agent["adapter"])
+        if adapter is None:
+            return {"status": "adapter_unavailable", "plan_id": plan.get("plan_id"), "adapter": agent["adapter"]}
+        context = {
+            "plan_id": plan["plan_id"], "owner_id": plan["owner_id"],
+            "agent_id": agent_id, "model": plan.get("model"),
+            "data_classification": plan.get("data_classification"),
+        }
+        # Consume the plan before crossing the adapter boundary to prevent replay.
+        self._issued_plans.pop(plan_id, None)
+        result = adapter.execute(dict(payload), context)
+        if not isinstance(result, dict):
+            raise TypeError("Agent adapters must return a dictionary.")
+        return {"status": "completed", "plan_id": plan["plan_id"], "agent_id": agent_id, "result": result}

@@ -50,6 +50,31 @@ class ApprovalStoreTests(unittest.TestCase):
             self.store.decide(row["id"], "approved", "user:42")
         self.assertEqual(self.store.list_pending(), [])
 
+    def test_approved_record_is_owner_scoped_and_consumed_once(self):
+        summary = "Execute task task-123 with agent opencode"
+        row = self.store.create("execute_task", summary, "user:42", owner_id="user:42")
+        self.store.decide(row["id"], "approved", "user:42", owner_id="user:42")
+        self.assertIsNone(self.store.get(row["id"], owner_id="user:other"))
+        self.assertEqual(self.store.get(row["id"], owner_id="user:42")["status"], "approved")
+        consumed = self.store.consume_approved(
+            row["id"], owner_id="user:42", action="execute_task", summary=summary,
+        )
+        self.assertEqual(consumed["status"], "consumed")
+        self.assertEqual(self.store.get(row["id"])["status"], "consumed")
+        with self.assertRaises(ValueError):
+            self.store.consume_approved(
+                row["id"], owner_id="user:42", action="execute_task", summary=summary,
+            )
+
+    def test_consumption_requires_exact_action_and_summary(self):
+        row = self.store.create("execute_task", "Execute another task", "user:42", owner_id="user:42")
+        self.store.decide(row["id"], "approved", "user:42", owner_id="user:42")
+        with self.assertRaises(ValueError):
+            self.store.consume_approved(
+                row["id"], owner_id="user:42", action="execute_task",
+                summary="Execute task task-123 with agent opencode",
+            )
+
     def test_unknown_approval(self):
         self.assertIsNone(self.store.decide("missing", "approved", "user:42"))
 

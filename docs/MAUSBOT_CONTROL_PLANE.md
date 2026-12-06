@@ -85,17 +85,17 @@ Do not assume an agent supports MCP, ACP or A2A without checking its upstream do
 
 The repository now includes a loopback-only OpenCode HTTP adapter and a queue-worker bridge:
 - It creates a session at the configured trusted project directory, submits a prompt through OpenCode's session API, waits for completion, then reads assistant text.
-- The server URL and workspace directory are deployment configuration only. A job payload cannot override the endpoint, project directory, selected agent or selected model.
-- HTTP redirects and environment proxies are disabled; response size and request timeout are bounded.
+- The server URL, workspace directory and model selection are deployment configuration only. A job payload cannot override the endpoint, project directory, selected agent or selected model. The worker requires an explicit model whose provider ID is in the local-provider allowlist; remote model providers are rejected by default.
+- HTTP redirects and environment proxies are disabled; response size and request timeout are bounded. Optional OpenCode HTTP Basic auth uses the fixed upstream username `opencode` and reads the password only from the worker secret environment.
 - The dedicated worker uses the existing SQLite lease queue and renews the lease while OpenCode is working.
 - Every OpenCode queue job requires a one-time, owner-bound approval with action `execute_task` and exact summary `Execute task <task-id> with agent opencode`. The worker atomically consumes that approval before contacting OpenCode. Reuse, wrong-owner and mismatched-task approvals fail closed.
 - OpenCode is not started by this application. The host must install it, start `opencode serve` bound to loopback, and restrict its project/workspace permissions.
 
-Official upstream API reference: https://opencode.ai/docs/build/api. The session wait route is currently documented as experimental, so the adapter isolates that call and should be revalidated when OpenCode changes its API.
+Official upstream references: [OpenCode API](https://opencode.ai/docs/build/api) and [OpenCode server authentication](https://opencode.ai/docs/cli/web). The session wait route is currently documented as experimental, so the adapter isolates that call and should be revalidated when OpenCode changes its API.
 
 ### Dedicated worker setup
 
-Set `MAUSBOT_OPENCODE_ENABLED=1`, `SAQLAIN_ACTOR_ID`, `MAUSBOT_OPENCODE_WORKSPACE_DIR` and the optional local server/agent/model settings in the trusted worker environment. Start the process with `SAQLAIN_WORKER_FACTORY=src.deployment.mausbot_worker:build_supervisor`. Run a separate worker process per actor because the existing task/queue runtime is tenant-scoped per process.
+Set `MAUSBOT_OPENCODE_ENABLED=1`, `SAQLAIN_ACTOR_ID`, `MAUSBOT_OPENCODE_WORKSPACE_DIR` and the optional local server/agent settings (the model JSON is required and must use an allowlisted local provider) in the trusted worker environment. Start the process with `SAQLAIN_WORKER_FACTORY=src.deployment.mausbot_worker:build_supervisor`. Run a separate worker process per actor because the existing task/queue runtime is tenant-scoped per process.
 
 To authorize a task, create an approval using action `execute_task` and the exact summary above, approve it through the authenticated decision endpoint, then include its `approval_id` when enqueueing the assigned task. The MCP enqueue tool accepts the same approval ID. An approval is consumed once at worker execution, not merely when the job is queued.
 
@@ -145,8 +145,8 @@ State transitions must be persisted. Worker leases and heartbeats remain authori
 
 ## Current status and honest boundary
 
-Already present in the repository: Telegram webhook/allowlisting foundations; task and approval APIs; agent registry; SQLite queue and worker framework; MCP task/memory/file/media/storyboard/voice tools; multimodal provider contracts and opt-in adapters; private media storage; storyboard/image/render orchestration contracts; dashboard foundations.
+Already present in the repository: Telegram webhook/allowlisting foundations; task and approval APIs; SQLite queue and worker framework; MCP task/memory/file/media/storyboard/voice tools; multimodal provider contracts and opt-in adapters; private media storage; storyboard/image/render orchestration contracts; dashboard foundations; MausBot's persistent agent/model registries, authenticated catalog/registration/planning API, capability router and approval-aware dry-run coordinator; and an approval-gated OpenCode HTTP adapter/worker factory.
 
-Still not live: MausBot coordinator and plan executor, a pinned/running Hermes runtime, a connected Telegram backend, production identity/session proxy, real browser/coding/research execution adapters, local inference servers/model weights, ComfyUI/FLUX deployment, MOSS-TTS service, production FFmpeg renderer, and persistent production hosting.
+Still not live: a pinned/running Hermes runtime, a connected Telegram-to-MausBot conversation flow, production identity/session proxy, live OpenCode server and trusted worker deployment, real OpenHands/OpenClaw/Aider/browser/research adapters, local inference servers/model weights, ComfyUI/FLUX deployment, MOSS-TTS service, production FFmpeg renderer, durable multi-step MausBot orchestration, and persistent production hosting.
 
 **Do not mark an agent as operational until its adapter has passed a live end-to-end test on the target host.**
