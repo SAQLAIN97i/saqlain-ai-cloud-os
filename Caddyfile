@@ -1,0 +1,25 @@
+{
+    email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+    encode zstd gzip
+
+    handle /telegram/health {
+        rewrite * /health
+        reverse_proxy telegram:8001
+    }
+
+    handle /telegram/ready {
+        rewrite * /ready
+        reverse_proxy telegram:8001
+    }
+
+    handle /telegram/* {
+        reverse_proxy telegram:8001
+    }
+
+    handle {
+        reverse_proxy api:8000
+    }
+}
