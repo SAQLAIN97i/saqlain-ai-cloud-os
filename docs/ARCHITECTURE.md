@@ -7,7 +7,11 @@
 
 Saqlain AI Cloud OS is a Telegram-first control surface for a modular AI workspace. It should eventually support research, coding, browser, file and video tasks, with clear approvals for privileged actions.
 
-## 2. Candidate foundation: Hermes Agent
+## 2. Product controller and execution runtime
+
+MausBot is the product-level coordinator and owns task intake, capability routing, agent selection, approvals and result aggregation. The control engine, owner-scoped registries and dry-run planning API are implemented. A local Hermes CLI adapter and an approval-gated OpenCode HTTP adapter are also implemented behind dedicated worker factories; neither runtime is installed or running by default.
+
+## 3. Candidate foundation: Hermes Agent
 
 The current leading candidate for the primary agent runtime is [NousResearch/Hermes Agent](https://github.com/NousResearch/hermes-agent).
 
@@ -21,7 +25,7 @@ The upstream project currently documents:
 
 These are upstream capabilities, not capabilities already installed or running in this project.
 
-## 3. Integration strategy
+## 4. Integration strategy
 
 Do not duplicate capabilities Hermes already provides. First test its native features. Add a separate specialist agent only when it provides a clearly missing capability.
 
@@ -32,7 +36,7 @@ Potential integration paths:
 
 No assumption is made that every third-party agent supports MCP, ACP or A2A natively.
 
-## 4. Proposed logical layers
+## 5. Proposed logical layers
 
 1. **Telegram interface** — user messages, commands and task notifications.
 2. **Orchestrator** — Hermes Agent, subject to runtime and deployment validation.
