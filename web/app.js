@@ -573,7 +573,11 @@ function updateMultimodalAssetSelector(assets) {
 function updateMultimodalAssetKind() {
   const assetId = document.querySelector("#multimodal-asset")?.value;
   const asset = multimodalAssets.find(item => item.id === assetId);
-  if (!asset) return;
+  if (!asset) {
+    document.querySelector("#multimodal-kind").value = "image";
+    document.querySelector("#multimodal-transcribe-wrap").hidden = true;
+    return;
+  }
   const kind = multimodalKindForMime(asset.mime_type);
   if (kind) document.querySelector("#multimodal-kind").value = kind;
   document.querySelector("#multimodal-transcribe-wrap").hidden = kind !== "audio";
@@ -612,6 +616,8 @@ async function loadMediaAssets() {
       status.textContent = assets.length + " private asset(s) loaded. Select any asset in Multimodal Studio to analyse it.";
     }
   } catch {
+    multimodalAssets = [];
+    updateMultimodalAssetSelector([]);
     target.innerHTML = "<p>Media library unavailable. Inject a MediaAssetStore into the authenticated workspace API.</p>";
     if (status) status.textContent = "Could not load private media metadata.";
   }
