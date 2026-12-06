@@ -32,7 +32,7 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertIn("MAUSBOT_OPENCODE_ENABLED", script)
         self.assertIn("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN", script)
         self.assertIn("MAUSBOT_OPENCLAW_API_TOKEN", (ROOT / ".devcontainer" / "setup.sh").read_text())
-        self.assertIn("OPENCODE|AIDER|OPENHANDS|MCP_AGENT", script)
+        self.assertIn("AIDER|OPENHANDS|MCP_AGENT", script)
         self.assertIn("docker compose up -d telegram", script)
         self.assertIn("register_webhook", script)
         self.assertIn("TELEGRAM_ALLOWED_USER_IDS", script)
@@ -43,6 +43,8 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertIn("SAQLAIN_LOCAL_MODEL_ENABLED", script)
         self.assertIn("MAUSBOT_HERMES_ENABLED", script)
         self.assertIn("MAUSBOT_OPENCLAW_API_TOKEN", script)
+        self.assertIn("MAUSBOT_OPENCODE_PASSWORD", script)
+        self.assertIn("MAUSBOT_OPENCODE_ENABLED", script)
         self.assertIn("path.chmod(0o600)", script)
         self.assertNotIn("print(api_token)", script)
         self.assertNotIn("print(webhook_secret)", script)
@@ -60,7 +62,7 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertIn("opencode serve", worker_script)
         self.assertIn("--hostname 127.0.0.1 --port 4096", worker_script)
         self.assertIn("gateway.bind loopback", worker_script)
-        self.assertIn("Other agent CLIs (OpenCode, Aider and OpenHands) are not bundled", docs)
+        self.assertIn("Other agent CLIs (Aider and OpenHands) are not bundled", docs)
 
 
 if __name__ == "__main__":
