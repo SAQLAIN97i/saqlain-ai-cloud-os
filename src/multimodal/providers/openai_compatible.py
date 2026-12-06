@@ -18,6 +18,8 @@ from src.multimodal.models import Capability, PerceptionRequest, PerceptionResul
 
 
 _MAX_RESPONSE_BYTES = 2_000_000
+_MAX_VISION_REQUEST_BYTES = 20_000_000
+_MAX_VISION_IMAGES = 16
 _MAX_TIMEOUT_SECONDS = 180
 _LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
 
@@ -37,6 +39,12 @@ def _local_base_url(value: str) -> str:
     if port is not None and not 1 <= port <= 65535:
         raise ValueError("Inference base URL port is invalid.")
     return value.rstrip("/")
+
+
+def _validate_api_key(api_key: str | None) -> str | None:
+    if api_key is not None and (not isinstance(api_key, str) or len(api_key) > 4096 or "\\r" in api_key or "\\n" in api_key):
+        raise ValueError("Inference API key is invalid.")
+    return api_key
 
 
 def _post_json(url: str, payload: dict, timeout: int, api_key: str | None) -> dict:
@@ -74,12 +82,14 @@ class OpenAICompatibleVisionProvider:
         self.model_id = model_id.strip()
         self.capabilities = frozenset({Capability.VISION})
         self.base_url = _local_base_url(base_url)
-        self.api_key = api_key
+        self.api_key = _validate_api_key(api_key)
         self.timeout_seconds = timeout_seconds
 
     def analyze(self, request: PerceptionRequest) -> PerceptionResult:
         if request.required_capabilities != frozenset({Capability.VISION}) or request.task_kind != "image":
             raise ValueError("This adapter only supports single-task image vision requests.")
+        if len(request.media) > _MAX_VISION_IMAGES or sum(len(m.data) for m in request.media) > _MAX_VISION_REQUEST_BYTES:
+            raise ValueError("Vision request exceeds the local adapter media budget.")
         content = [{"type": "text", "text": request.prompt or "Describe this image accurately."}]
         for media in request.media:
             if not media.mime_type.startswith("image/"):
