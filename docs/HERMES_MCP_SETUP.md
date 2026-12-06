@@ -15,7 +15,7 @@ This repository contains a small MCP server exposing task metadata, agent regist
 - `create_video_project`, `list_video_projects`, `get_video_project`: create and retrieve validated, owner-scoped video storyboards.
 - `upload_media_asset`, `list_media_assets`, `read_media_asset`, `delete_media_asset`: private media storage for supported image, audio and video formats.
 - `list_multimodal_providers`, `analyze_image_asset`, `transcribe_audio_asset`, `understand_audio_asset`, `analyze_video_asset`: local model discovery and owner-scoped image, speech, audio-event and uploaded-video understanding.
-- `create_voice_profile`, `list_voice_profiles`, `delete_voice_profile`: private multi-voice library; a profile references an owned audio asset and exact transcript. Deleting a profile does not delete its source audio, and referenced audio cannot be deleted until all profiles using it are removed.
+- `create_voice_profile`, `list_voice_profiles`, `delete_voice_profile`: private multi-voice library; a profile references an owned audio asset and exact transcript. Deleting a profile is blocked while any owned storyboard scene uses it. Once unused, deleting a profile does not delete its source audio; referenced audio cannot be deleted until all profiles using it are removed.
 - `update_video_project`: update an owned storyboard and assign a saved voice profile ID to each scene.
 - `queue_video_render`, `list_render_outputs`: enqueue an owner-scoped render job and list private output metadata. Raw output bytes are not exposed through MCP.
 
@@ -126,7 +126,7 @@ After installing the dependency and restarting Hermes, inspect its MCP tools/sta
 3. Use the returned profile UUID as the scene's `voice_profile` when calling `create_video_project` or `update_video_project`.
 4. The private render worker resolves that profile through `VOICE_LIBRARY_PATH`, reads its owner-scoped reference audio, and sends it only to the enabled local MOSS-TTS server.
 
-The reference sample is never made public. Profile deletion retains the audio asset; the audio asset deletion tool refuses to delete samples still referenced by a profile.
+The reference sample is never made public. A profile cannot be deleted while an owned storyboard scene references it. After the profile is no longer used, deleting it retains the audio asset; the audio asset deletion tool refuses to delete samples still referenced by a profile.
 
 ## Data and runtime caveats
 
