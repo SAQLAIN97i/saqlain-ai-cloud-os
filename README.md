@@ -9,7 +9,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - **Specialist agents:** coding, research, browser, file and video workflows
 - **Shared services:** task coordination, memory, files and tool adapters
 - **User interface:** custom responsive web workspace
-- **Remote control:** Telegram bot via `src.telegram.wsgi:application` (allowlisted MausBot commands, approval-first agent dispatch, local chat and private image/audio/video analysis)
+- **Remote control:** Telegram bot via `src.telegram.wsgi:application` (allowlisted MausBot commands, approval-first agent dispatch and local text chat; multimodal analysis requires separately provisioned vision/ASR/audio runtimes)
 - **Deployment topology:** MausBot Core and its agent worker run together in an on-demand Codespace; the local Qwen3-4B model is CPU-only. Telegram webhooks work only while the Codespace is active, so this is not a 24/7 service. GPU model inference and high-end media generation require compatible private compute.
 
 ## Architecture decisions
@@ -35,7 +35,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 ## Implemented
 
 - Telegram update handler with user allowlisting.
-- Optional Telegram-to-MausBot text commands and private photo/audio/video analysis through local multimodal models.
+- Telegram-to-MausBot text commands and private webhook validation; multimodal analysis routing is implemented but vision/ASR/audio model services are deployment-dependent and are not included in the free Codespaces profile.
 - Telegram webhook request validation.
 - Environment-based Telegram configuration.
 - JSON-backed task metadata store.
