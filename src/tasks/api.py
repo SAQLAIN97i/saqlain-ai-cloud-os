@@ -273,7 +273,18 @@ def create_app(
             payload, error = read_payload(environ, max_bytes=MAX_VOICE_UPLOAD_BODY_BYTES)
             if error:
                 return respond(start_response, error[0], {"ok": False, "error": error[1]})
+            if not isinstance(payload.get("mime_type"), str):
+                return respond(start_response, "400 Bad Request", {"ok": False, "error": "invalid_media_mime_type"})
             asset = None
+
+            def cleanup_uploaded_asset() -> bool:
+                if asset is None:
+                    return True
+                try:
+                    return media_asset_store.delete(actor_id, asset["id"])
+                except (OSError, RuntimeError, ValueError):
+                    return False
+
             try:
                 asset = media_asset_store.save_base64(
                     actor_id, payload.get("filename", "voice-reference.wav"),
@@ -287,16 +298,19 @@ def create_app(
                     voice=payload.get("voice", "default"),
                 )
             except ValueError as exc:
-                if asset is not None:
-                    media_asset_store.delete(actor_id, asset["id"])
+                cleaned = cleanup_uploaded_asset()
+                if not cleaned:
+                    return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "voice_asset_cleanup_failed"})
                 return respond(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
             except LookupError:
-                if asset is not None:
-                    media_asset_store.delete(actor_id, asset["id"])
+                cleaned = cleanup_uploaded_asset()
+                if not cleaned:
+                    return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "voice_asset_cleanup_failed"})
                 return respond(start_response, "400 Bad Request", {"ok": False, "error": "voice_reference_not_found"})
             except (OSError, RuntimeError):
-                if asset is not None:
-                    media_asset_store.delete(actor_id, asset["id"])
+                cleaned = cleanup_uploaded_asset()
+                if not cleaned:
+                    return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "voice_asset_cleanup_failed"})
                 return respond(start_response, "500 Internal Server Error", {"ok": False, "error": "voice_library_unavailable"})
             return respond(start_response, "201 Created", {"ok": True, "profile": safe_voice_profile(profile)})
 
