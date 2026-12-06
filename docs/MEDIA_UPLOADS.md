@@ -61,6 +61,11 @@ curl --fail-with-body \
   and the final asset is atomically moved into owner-scoped private storage.
 - The asset index is updated only after the file is complete. Failed or
   truncated uploads remove their temporary file.
+- Index mutations use a process-local thread lock and a POSIX file lock, while
+  the large network stream is staged outside the index critical section.
+  Shared/network filesystems must be checked for reliable `flock` semantics;
+  prefer a local persistent filesystem or move the index to a transactional
+  database for multi-host deployments.
 - Reads still verify file size and SHA-256 before returning bytes.
 
 This adds large-file ingestion, not unlimited model context. A perception
