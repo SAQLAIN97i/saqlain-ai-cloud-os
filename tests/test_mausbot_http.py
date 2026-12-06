@@ -9,6 +9,7 @@ from src.agents.registry import AgentRegistry
 from src.approvals.store import ApprovalStore
 from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.tasks.store import TaskStore
+from src.tasks.api import create_app
 from src.mausbot.control import MausBotCoordinator, MausBotRegistry
 from src.mausbot.http import MausBotHTTPAPI
 
@@ -126,6 +127,24 @@ class MausBotHTTPAPITests(unittest.TestCase):
         self.assertEqual(approval["summary"], f"Execute task {task_id} with agent hermes")
         self.assertEqual(result["plan"]["agent"]["id"], "hermes")
         self.assertIn("human must approve", result["next_step"])
+
+        # The same authenticated workspace app handles human approval and enqueue.
+        workspace_app = create_app(
+            self.task_store, "unused-token", approval_store=self.approvals,
+            agent_registry=self.agent_registry, authenticated_actor="user:alice",
+            job_queue=self.queue, token_authenticator=self.auth,
+        )
+        self.app.app = workspace_app
+        decision_status, decision = self.request(
+            "POST", f"/approvals/{approval_id}/decision", payload={"decision": "approved"},
+        )
+        self.assertEqual(decision_status, "200 OK")
+        self.assertEqual(decision["approval"]["status"], "approved")
+        enqueue_status, enqueued = self.request(
+            "POST", f"/tasks/{task_id}/enqueue", payload={"approval_id": approval_id},
+        )
+        self.assertEqual(enqueue_status, "202 Accepted")
+        self.assertEqual(enqueued["job"]["payload"]["approval_id"], approval_id)
 
     def test_dispatch_refuses_unconfigured_worker(self):
         self.registry.register_agent(
