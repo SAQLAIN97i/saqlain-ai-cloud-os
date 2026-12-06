@@ -15,6 +15,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 ## Architecture decisions
 
 - [MausBot central multi-agent control plane](docs/MAUSBOT_CONTROL_PLANE.md)
+- [Hermes MCP workspace setup](docs/HERMES_MCP_SETUP.md)
 
 ## Architecture principles
 
