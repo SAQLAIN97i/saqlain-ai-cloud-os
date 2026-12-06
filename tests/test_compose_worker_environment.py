@@ -1,0 +1,36 @@
+"""Static security regression checks for the Docker Compose agent worker."""
+
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ComposeWorkerEnvironmentTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+        marker = "  agent-worker:\n"
+        if marker not in cls.compose:
+            raise AssertionError("agent-worker service is missing")
+        cls.worker = cls.compose.split(marker, 1)[1].split("\nvolumes:\n", 1)[0]
+
+    def test_worker_does_not_inherit_the_full_env_file(self):
+        self.assertNotIn("env_file:", self.worker)
+        self.assertNotIn("TELEGRAM_BOT_TOKEN", self.worker)
+        self.assertNotIn("TELEGRAM_WEBHOOK_SECRET", self.worker)
+        self.assertNotIn("SAQLAIN_API_TOKEN", self.worker)
+        self.assertNotIn("SAQLAIN_API_CREDENTIALS_JSON", self.worker)
+
+    def test_worker_receives_only_explicit_runtime_configuration(self):
+        self.assertIn("SAQLAIN_WORKER_FACTORY:", self.worker)
+        self.assertIn("SAQLAIN_ACTOR_ID:", self.worker)
+        self.assertIn("MAUSBOT_OPENCODE_ENABLED:", self.worker)
+        self.assertIn("MAUSBOT_HERMES_ENABLED:", self.worker)
+        self.assertIn("MAUSBOT_OPENCLAW_ENABLED:", self.worker)
+        self.assertIn("MAUSBOT_MCP_AGENT_ENABLED:", self.worker)
+
+
+if __name__ == "__main__":
+    unittest.main()
