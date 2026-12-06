@@ -96,7 +96,11 @@ class Worker:
             ) is not None
 
         try:
-            result = adapter.execute(dict(job["payload"]), heartbeat)
+            adapter_payload = dict(job["payload"])
+            if job.get("agent_id") == "video-renderer":
+                # Queue row ownership is authoritative; never trust payload owner data.
+                adapter_payload["__job_owner_id"] = job.get("owner_id", "system:legacy")
+            result = adapter.execute(adapter_payload, heartbeat)
             if not isinstance(result, dict):
                 raise TypeError("Adapter result must be a dictionary.")
             # Refuse to acknowledge if the lease was lost during execution.
