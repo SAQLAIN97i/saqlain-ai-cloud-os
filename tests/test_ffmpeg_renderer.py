@@ -127,10 +127,10 @@ class FFmpegRendererTests(unittest.TestCase):
 
         audio_buffer = BytesIO()
         with wave.open(audio_buffer, "wb") as wav:
-            wav.setnchannels(1)
+            wav.setnchannels(2)
             wav.setsampwidth(2)
             wav.setframerate(48000)
-            wav.writeframes(bytes(9600))
+            wav.writeframes(bytes(19200))
         audio = audio_buffer.getvalue()
 
         class FakeResponse:
@@ -145,27 +145,32 @@ class FFmpegRendererTests(unittest.TestCase):
                                            base64.b64encode(audio).decode())
             provider = MossTTSProvider(assets)
             adapter = MossTTSRendererAdapter(
-                provider, "owner:a",
+                provider, None,
                 voice_profiles={"asha": {
                     "reference_asset_id": reference["id"],
                     "reference_transcript": "Namaste, how are you?",
                 }},
             )
             fake = root / "fake-ffmpeg"
+            args_file = root / "args.txt"
             fake.write_text(
                 "#!/usr/bin/env python3\n"
-                "import pathlib, sys\n"
-                "pathlib.Path(sys.argv[-1]).write_bytes(bytes([0,0,0,24]) + b'ftypisom' + b'fake')\n",
+                "import pathlib, sys, shutil\n"
+                f"pathlib.Path({str(args_file)!r}).write_text(' '.join(sys.argv[1:]) + '\\n', mode='a')\n"
+                "if '-filter:a' in sys.argv:\n"
+                "    shutil.copyfile(sys.argv[sys.argv.index('-i')+1], sys.argv[-1])\n"
+                "else:\n"
+                "    pathlib.Path(sys.argv[-1]).write_bytes(bytes([0,0,0,24]) + b'ftypisom' + b'fake')\n",
                 encoding="utf-8",
             )
             fake.chmod(0o755)
-            renderer = FFmpegRenderer(str(fake), speech_synthesizer=adapter)
+            renderer = FFmpegRenderer(str(fake), heartbeat_interval=0.01, speech_synthesizer=adapter)
             with patch("src.multimodal.providers.tts._open_local", return_value=FakeResponse()) as mocked:
                 result = renderer.render(
-                    {"title": "Hindi", "scenes": [{
-                        "narration": "Namaste dosto", "duration_seconds": 1.0,
+                    {"title": "Hindi", "owner_id": "owner:a", "scenes": [{
+                        "narration": "Namaste dosto", "duration_seconds": 0.1,
                         "asset_ids": [], "voice_profile": "asha", "language": "hi-IN",
-                        "speech_speed": 1.0, "delivery_style": "Warm documentary narration",
+                        "speech_speed": 1.25, "delivery_style": "Warm documentary narration",
                     }]},
                     lambda _: b"", {"width": 720, "height": 1280, "fps": 24}, lambda: True,
                 )
@@ -173,6 +178,8 @@ class FFmpegRendererTests(unittest.TestCase):
             self.assertEqual(payload["language"], "Hindi")
             self.assertEqual(payload["instructions"], "Warm documentary narration")
             self.assertEqual(payload["ref_text"], "Namaste, how are you?")
+            self.assertIn("atempo=1.25", args_file.read_text())
+            self.assertAlmostEqual(result["duration_seconds"], 0.35, places=2)
             Path(result["output_path"]).unlink()
 
     def test_narration_requires_voicebox_and_respects_duration_budget(self):
