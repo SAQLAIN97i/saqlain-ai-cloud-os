@@ -20,6 +20,9 @@
         <a class="nav-item" href="#agents"><span>◇</span> Agents</a>
         <a class="nav-item" href="#activity"><span>◷</span> Activity</a>
         <a class="nav-item" href="#media-library"><span>▧</span> Media library</a>
+        <a class="nav-item" href="#multimodal-studio"><span>◉</span> Multimodal Studio</a>
+        <a class="nav-item" href="#voice-library"><span>♫</span> Voice library</a>
+        <a class="nav-item" href="#storyboard-studio"><span>▣</span> Video Studio</a>
       </nav>
       <div class="sidebar-bottom">
         <div class="connection"><i></i><span><b>Backend unavailable</b><small>Not connected</small></span></div>
@@ -107,6 +110,38 @@
           </div>
           <div id="media-assets" class="media-asset-list"><p>Connect the authenticated workspace API to load private media.</p></div>
         </section>
+        <section class="section" id="multimodal-studio">
+          <div class="section-heading">
+            <div><h2>Multimodal Studio</h2><p>Use local open models to understand private photos, speech, sounds and uploaded videos.</p></div>
+            <button class="secondary-btn" id="refresh-multimodal-models" type="button">↻ Refresh models</button>
+          </div>
+          <div class="multimodal-model-status" id="multimodal-model-status" role="status">Checking configured local models…</div>
+          <div class="multimodal-form">
+            <label for="multimodal-asset">Private media asset
+              <select id="multimodal-asset"><option value="">Upload a file in Media library first</option></select>
+            </label>
+            <label for="multimodal-kind">Analysis type
+              <select id="multimodal-kind">
+                <option value="image">Photo / image understanding</option>
+                <option value="audio">Speech / audio understanding</option>
+                <option value="video">Video understanding</option>
+              </select>
+            </label>
+            <label class="multimodal-wide" for="multimodal-prompt">Question or instruction
+              <textarea id="multimodal-prompt" rows="2" placeholder="Describe the image, transcribe speech, identify sounds, or summarize the video's events."></textarea>
+            </label>
+            <label class="multimodal-transcribe" id="multimodal-transcribe-wrap">
+              <input id="multimodal-transcribe" type="checkbox" checked>
+              Transcribe speech (uncheck to analyse sounds and events)
+            </label>
+            <div class="multimodal-actions">
+              <button class="primary-btn" id="analyze-multimodal" type="button">Analyze selected media</button>
+              <span id="multimodal-analysis-status" role="status">Media stays in private storage and is sent only to explicitly enabled local model endpoints.</span>
+            </div>
+          </div>
+          <div class="multimodal-result" id="multimodal-result" aria-live="polite">Analysis results will appear here.</div>
+        </section>
+
         <section class="section" id="storyboard-studio">
           <div class="section-heading"><div><h2>Storyboard studio</h2><p>Create projects and assign a different discovered voice to every scene.</p></div><button class="secondary-btn" id="refresh-projects">↻ Projects</button></div>
           <div class="storyboard-layout">
