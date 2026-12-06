@@ -12,7 +12,7 @@ import mimetypes
 import uuid
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import Request, HTTPRedirectHandler, build_opener
+from urllib.request import Request, HTTPRedirectHandler, ProxyHandler, build_opener
 
 from src.multimodal.models import Capability, PerceptionRequest, PerceptionResult
 
@@ -48,7 +48,7 @@ class _NoRedirect(HTTPRedirectHandler):
 
 def _open_local(request: Request, *, timeout: int):
     """Open only the configured loopback endpoint; never follow redirects."""
-    return build_opener(_NoRedirect).open(request, timeout=timeout)
+    return build_opener(ProxyHandler({}), _NoRedirect).open(request, timeout=timeout)
 
 
 def _validate_api_key(api_key: str | None) -> str | None:
