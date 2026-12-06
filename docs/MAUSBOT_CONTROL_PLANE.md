@@ -81,101 +81,6 @@ Do not assume an agent supports MCP, ACP or A2A without checking its upstream do
 - Distinguish completed, partial, failed and waiting-for-approval results.
 - MausBot writes the user-facing final response; specialists do not independently message the user unless the plan explicitly authorizes it.
 
-## Verified OpenCode execution adapter
-
-The repository now includes a loopback-only OpenCode HTTP adapter and a queue-worker bridge:
-- It creates a session at the configured trusted project directory, submits a prompt through OpenCode's session API, waits for completion, then reads assistant text.
-- The server URL, workspace directory and model selection are deployment configuration only. A job payload cannot override the endpoint, project directory, selected agent or selected model. The worker requires an explicit model whose provider ID is in the local-provider allowlist; remote model providers are rejected by default.
-- HTTP redirects and environment proxies are disabled; response size and request timeout are bounded. Optional OpenCode HTTP Basic auth uses the fixed upstream username `opencode` and reads the password only from the worker secret environment.
-- The dedicated worker uses the existing SQLite lease queue and renews the lease while OpenCode is working.
-- Every OpenCode queue job requires a one-time, owner-bound approval with action `execute_task` and exact summary `Execute task <task-id> with agent opencode`. The worker atomically consumes that approval before contacting OpenCode. Reuse, wrong-owner and mismatched-task approvals fail closed.
-- OpenCode is not started by this application. The host must install it, start `opencode serve` bound to loopback, and restrict its project/workspace permissions. The adapter itself is not a kernel sandbox; run the OpenCode server and worker in an isolated unprivileged container with only the selected project mounted.
-
-Official upstream references: [OpenCode API](https://opencode.ai/docs/build/api) and [OpenCode server authentication](https://opencode.ai/docs/cli/web). The session wait route is currently documented as experimental, so the adapter isolates that call and should be revalidated when OpenCode changes its API.
-
-### Dedicated worker setup
-
-Set `MAUSBOT_OPENCODE_ENABLED=1`, `SAQLAIN_ACTOR_ID`, `MAUSBOT_OPENCODE_WORKSPACE_DIR` and the optional local server/agent settings (the model JSON is required and must use an allowlisted local provider) in the trusted worker environment. Start the process with `SAQLAIN_WORKER_FACTORY=src.deployment.mausbot_worker:build_supervisor`. Run a separate worker process per actor because the existing task/queue runtime is tenant-scoped per process.
-
-To authorize a task, create an approval using action `execute_task` and the exact summary above, approve it through the authenticated decision endpoint, then include its `approval_id` when enqueueing the assigned task. The MCP enqueue tool accepts the same approval ID. An approval is consumed once at worker execution, not merely when the job is queued.
-
-## Generic MCP stdio agent adapter
-
-MausBot can now connect a trusted external agent through a generic MCP stdio tool adapter:
-- Launches one explicitly configured executable with a fixed argument list and `shell=False`.
-- Performs MCP initialize, tool discovery and a configured `tools/call`; the task text is mapped to a configured prompt argument and optional static JSON arguments.
-- Uses a bounded protocol line, output size and timeout; it terminates the MCP process after the task.
-- Registers the agent with protocol `mcp-stdio`, so the common capability router and approval-first dispatch can target arbitrary safe agent IDs.
-- Requires the same exact owner-bound task approval before queue execution.
-- The server command, tool name, arguments, environment and capabilities are deployment-owned. A task payload cannot select a command, tool or environment variable.
-
-This enables integrations for frameworks such as CrewAI, LangGraph, AutoGen or custom agents **only when they expose an MCP server with a task-execution tool**; it does not install or automatically discover those frameworks. Run each MCP server in an isolated unprivileged container with only the required mounts and secrets. MCP tools can have broad side effects, so review the configured server and tool schema before enabling it.
-
-Official upstream reference: [Model Context Protocol](https://modelcontextprotocol.io/specification/2025-06-18).
-
-## OpenHands CLI agent adapter
-
-MausBot includes a local OpenHands CLI adapter:
-- Runs `openhands --headless -t <task> --override-with-envs` in a fixed workspace directory.
-- Supplies `LLM_MODEL`, `LLM_BASE_URL` and `LLM_API_KEY` through an explicit worker environment; the model endpoint must be loopback HTTP.
-- Uses no shell in the adapter process, bounds timeout/output and requires exact owner-bound approval: `Execute task <task-id> with agent openhands`.
-- The CLI's own MCP configuration and tools must be reviewed and mounted from trusted configuration. The task text is passed as a CLI argument and may be visible to same-user process inspection; do not include secrets in prompts.
-- The worker is disabled by default and requires the standalone OpenHands CLI binary, a local model server and an isolated unprivileged container. The adapter is not a kernel sandbox.
-
-Official upstream reference: [OpenHands CLI](https://github.com/OpenHands/OpenHands-CLI).
-
-## OpenClaw Gateway agent adapter
-
-MausBot includes an OpenClaw Gateway adapter using its OpenAI-compatible `POST /v1/chat/completions` endpoint:
-- Calls a fixed loopback-only Gateway URL with a bearer token held in worker environment.
-- Requires a dedicated least-privilege OpenClaw agent (for example `mausbot`) and routes to it through `x-openclaw-agent-id` and keeps a stable owner/task-specific session key.
-- Uses bounded request/response sizes, a timeout, no environment proxy and no redirects.
-- Requires the same exact owner-bound approval as other agents: `Execute task <task-id> with agent openclaw`.
-- The worker is disabled by default. Enable the OpenAI-compatible Chat Completions endpoint in OpenClaw and keep the Gateway on loopback/private ingress.
-
-**Security warning:** OpenClaw documents that a valid Gateway bearer token grants full operator access, not a narrow chat-only scope. Treat `MAUSBOT_OPENCLAW_API_TOKEN` as a privileged secret, keep it only in the isolated worker environment, and restrict the dedicated agent's configured tools/permissions. Do not point MausBot at an unrestricted `main` agent. The adapter does not sandbox OpenClaw.
-
-Official upstream reference: [OpenClaw OpenAI Chat Completions API](https://docs.openclaw.ai/gateway/openai-http-api).
-
-## Aider local coding adapter
-
-MausBot includes an Aider CLI adapter for local OpenAI-compatible model servers:
-- Runs Aider in one-shot `--message-file` mode with a fixed workspace, model and loopback HTTP endpoint.
-- Uses a temporary mode-0600 prompt file, no shell invocation, no auto-commits, no automatic lint/test, no interactive confirmation bypass and no user/repository config or .env loading.
-- Uses `--subtree-only` to keep the coding scope within the configured workspace subtree.
-- Reads the optional local model-server key from the worker process environment; it is never passed as a command-line argument.
-- Requires the same exact owner-bound approval as other coding agents: `Execute task <task-id> with agent aider`.
-- The worker is disabled by default and requires Aider installed, a local OpenAI-compatible model server, and an isolated unprivileged container. The adapter is not a kernel sandbox.
-
-Official upstream references: [Aider scripting](https://aider.chat/docs/scripting.html) and [Aider options reference](https://aider.chat/docs/config/options.html).
-
-## Hermes Agent runtime adapter
-
-MausBot includes a local Hermes CLI adapter:
-- Runs `hermes chat --oneshot --quiet --query-file -` with a fixed executable, working directory, model and provider.
-- Accepts only the local `lmstudio` provider or a `custom` provider whose endpoint is loopback HTTP. Remote provider names are rejected by default.
-- Uses no shell, passes the prompt over stdin, bounds timeout/output and runs with an explicit environment allowlist. An optional local model-server key is passed through the Hermes process environment, never command-line arguments.
-- Never passes `--yolo`. The queue requires a one-time owner-bound approval with exact summary `Execute task <task-id> with agent hermes`; the worker consumes it before execution.
-- The worker is disabled by default and requires Hermes CLI installed on the trusted host, a local model configured in Hermes and a restricted project directory. The adapter sets the working directory but does not provide a kernel sandbox; run the worker in a dedicated unprivileged container with only its data directory and selected project mounted. Do not run untrusted agent jobs directly on the host.
-- Uses the existing lease queue and renews the lease during long agent runs.
-- Hermes still reads trusted local configuration for tools, skills and MCP servers. Keep that configuration restricted to trusted integrations; task approval authorizes the selected task, not every third-party connector configured inside Hermes.
-
-Official upstream references: [Hermes CLI commands](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/reference/cli-commands.md) and [Hermes native MCP client](https://github.com/NousResearch/hermes-agent/blob/main/skills/autonomous-ai-agents/hermes-agent/references/native-mcp.md).
-
-Set `MAUSBOT_HERMES_ENABLED=1`, `SAQLAIN_ACTOR_ID`, `MAUSBOT_HERMES_WORKSPACE_DIR`, `MAUSBOT_HERMES_PROVIDER=custom`, a loopback `MAUSBOT_HERMES_BASE_URL` and `MAUSBOT_HERMES_MODEL`; then use `SAQLAIN_WORKER_FACTORY=src.deployment.hermes_worker:build_supervisor`. Run one worker per actor/tenant. Queue jobs must carry the matching approval ID.
-
-## OpenAI-compatible local model runtime
-
-MausBot can now call registered text models through the generic `/v1/chat/completions` interface:
-- Ollama, vLLM, LM Studio, llama.cpp and other compatible local servers can be registered with a loopback endpoint and model ID.
-- The coordinator selects a model by required capabilities, owner scope, priority and data policy, then invokes the local adapter.
-- The authenticated `POST /mausbot/chat` endpoint accepts role/content messages and returns the selected model and response.
-- Local endpoints must use HTTP loopback. Redirects and environment proxies are disabled; request/response sizes and timeouts are bounded.
-- Remote model adapters are not created automatically. A deployment must inject a trusted remote adapter, and the caller must explicitly opt in for each request; private data is never routed to remote providers.
-- This adapter is text-chat only. Image, audio and video continue through the dedicated multimodal perception pipeline.
-
-No model weights or inference server are bundled. The API returns a clear provider error when a registered local endpoint is unavailable.
-
 ## Multimodal routing
 
 MausBot accepts text, images, audio and video, then routes by capability:
@@ -213,7 +118,7 @@ State transitions must be persisted. Worker leases and heartbeats remain authori
 ## Incremental implementation gates
 
 1. **Contract first:** define MausBot request, plan, agent capability, child-job and result schemas; add schema and lifecycle tests.
-2. **Coordinator core — implemented foundation:** `src/mausbot/control.py` provides persistent owner-scoped agent/model registries, capability-based routing, local-first model selection, remote-data consent checks, approval-aware plans and injected-adapter execution. The authenticated workspace exposes catalog, registry, dry-run planning, local model chat and an approval-first task dispatch endpoint. Dispatch selects a configured agent, creates an owner-scoped task, and opens an exact task-bound human approval request; after approval, the existing task enqueue API sends it to the dedicated worker. SQLite child-job fan-out and durable plan persistence remain future work.
+2. **Coordinator core:** implement deterministic capability-based routing against the existing agent registry and SQLite queue. Start with dry-run planning and fake adapters.
 3. **Hermes adapter:** pin a Hermes release, verify license and runtime requirements, launch it in a trusted worker, connect its MCP client to this project's MCP server, and run end-to-end tool contract tests.
 4. **Telegram path:** route allowlisted Telegram messages to MausBot, persist task/session IDs, and deliver progress/final responses. Validate webhook deployment separately from the persistent worker.
 5. **Specialists:** register one verified adapter at a time (vision, ASR, TTS, image generation, rendering, browser, coding and research); run health, authorization, timeout, retry and isolation tests before enabling it.
@@ -222,8 +127,8 @@ State transitions must be persisted. Worker leases and heartbeats remain authori
 
 ## Current status and honest boundary
 
-Already present in the repository: Telegram webhook/allowlisting foundations; task and approval APIs; SQLite queue and worker framework; MCP task/memory/file/media/storyboard/voice tools; multimodal provider contracts and opt-in adapters; private media storage; storyboard/image/render orchestration contracts; dashboard foundations; MausBot's persistent agent/model registries, authenticated catalog/registration/planning API, local model chat endpoint, approval-first task dispatch endpoint, capability router and approval-aware coordinator; and an approval-gated OpenCode HTTP adapter/worker factory.
+Already present in the repository: Telegram webhook/allowlisting foundations; task and approval APIs; agent registry; SQLite queue and worker framework; MCP task/memory/file/media/storyboard/voice tools; multimodal provider contracts and opt-in adapters; private media storage; storyboard/image/render orchestration contracts; dashboard foundations.
 
-Still not live: production Telegram webhook registration/hosting and identity/session proxy, live OpenCode/Hermes/Aider runtimes and trusted worker deployment, real OpenHands/OpenClaw/browser/research adapters, local inference servers/model weights, ComfyUI/FLUX deployment, MOSS-TTS service, production FFmpeg renderer, durable multi-step MausBot orchestration, and persistent production hosting.
+Still not live: MausBot coordinator and plan executor, a pinned/running Hermes runtime, a connected Telegram backend, production identity/session proxy, real browser/coding/research execution adapters, local inference servers/model weights, ComfyUI/FLUX deployment, MOSS-TTS service, production FFmpeg renderer, and persistent production hosting.
 
 **Do not mark an agent as operational until its adapter has passed a live end-to-end test on the target host.**
