@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from src.multimodal.video_extractor import FFmpegVideoExtractor
+from src.multimodal.config import build_local_video_extractor
 
 
 class FFmpegVideoExtractorTests(unittest.TestCase):
@@ -90,6 +91,23 @@ class FFmpegVideoExtractorTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(RuntimeError, "usable video frames"):
                 extractor.extract_file(source, max_frames=1)
+
+    def test_video_extractor_factory_is_disabled_by_default_and_explicitly_opt_in(self):
+        self.assertIsNone(build_local_video_extractor({}))
+        extractor = build_local_video_extractor({
+            "SAQLAIN_VIDEO_EXTRACTOR_ENABLED": "true",
+            "SAQLAIN_FFMPEG_BINARY": "/opt/ffmpeg",
+            "SAQLAIN_FFPROBE_BINARY": "/opt/ffprobe",
+            "SAQLAIN_VIDEO_MAX_FRAMES": "8",
+            "SAQLAIN_VIDEO_FRAME_WIDTH": "512",
+            "SAQLAIN_VIDEO_AUDIO_SAMPLE_SECONDS": "15",
+            "SAQLAIN_VIDEO_EXTRACTION_TIMEOUT_SECONDS": "120",
+        })
+        self.assertIsInstance(extractor, FFmpegVideoExtractor)
+        self.assertEqual(extractor.max_frames, 8)
+        self.assertEqual(extractor.frame_width, 512)
+        self.assertEqual(extractor.audio_sample_seconds, 15)
+        self.assertEqual(extractor.timeout_seconds, 120)
 
     def test_rejects_invalid_limits_and_missing_executables(self):
         with self.assertRaises(ValueError):
