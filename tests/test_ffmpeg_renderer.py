@@ -182,6 +182,15 @@ class FFmpegRendererTests(unittest.TestCase):
             self.assertAlmostEqual(result["duration_seconds"], 0.35, places=2)
             Path(result["output_path"]).unlink()
 
+
+    def test_atempo_filters_cover_full_storyboard_speed_range(self):
+        self.assertEqual(FFmpegRenderer._atempo_filters(0.25), "atempo=0.5,atempo=0.5")
+        self.assertEqual(FFmpegRenderer._atempo_filters(1.25), "atempo=1.25")
+        self.assertEqual(FFmpegRenderer._atempo_filters(4.0), "atempo=2,atempo=2")
+        for speed in (0.1, 4.1, float("nan")):
+            with self.subTest(speed=speed), self.assertRaises(ValueError):
+                FFmpegRenderer._atempo_filters(speed)
+
     def test_narration_requires_voicebox_and_respects_duration_budget(self):
         with tempfile.TemporaryDirectory() as directory:
             fake = Path(directory) / "fake-ffmpeg"
