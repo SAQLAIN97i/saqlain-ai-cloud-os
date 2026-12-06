@@ -115,3 +115,14 @@ The MCP server exposes:
 Set `JOB_QUEUE_PATH` to select the SQLite database path. The default is `data/jobs.sqlite3`. The SQLite queue enforces at most one active (queued or running) job per task, making repeated enqueue requests return the existing active job instead of creating duplicate active jobs.
 
 Enqueueing does not change the task's lifecycle status and does not execute an agent. The queue payload is a snapshot of task metadata. A future worker must claim the job, revalidate authorization and agent readiness, execute through a constrained adapter, heartbeat while working, and acknowledge the result. The task record and job record are not yet reconciled automatically after worker completion.
+
+
+## Constrained SQLite queue worker (prototype)
+
+`src.jobs.worker.Worker` claims at most one job per `run_once()` call. It rechecks the registered agent state (`configured` or `online`) and requires an explicitly injected adapter keyed by agent ID. No adapter is dynamically loaded. The worker itself contains no shell, browser, network, model, or video execution implementation.
+
+An adapter implements `execute(payload, heartbeat)` and returns a dictionary of result metadata. It may call the heartbeat callback during long work; a false result means the worker no longer owns a valid lease. The worker acknowledges success only while it still owns a valid lease. Adapter exceptions and invalid result types are converted into bounded error labels and sent through the queue retry policy; exception messages are not exposed in job records.
+
+Run one processing pass from a trusted host application by constructing `Worker(queue, agents, adapters, worker_id)` and calling `run_once()`. A host may schedule repeated calls, but no daemon/service runner is bundled.
+
+**Limitations:** this is a synchronous worker framework, not a production sandbox. Adapter code is trusted host code and can perform arbitrary actions; only inject adapters you control. A lease can expire while an adapter is performing an external side effect, so adapters must implement their own idempotency. A process crash may leave a job running until lease expiry. Task lifecycle status is not yet synchronized automatically with queue job status. There is no worker authentication protocol, process supervisor, distributed queue, resource isolation, or live specialist-agent adapter.
