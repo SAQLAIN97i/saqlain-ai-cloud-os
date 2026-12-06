@@ -17,6 +17,9 @@ from src.video.outputs import RenderOutputStore
 from src.video.projects import VideoProjectStore
 from src.video.assets import MediaAssetStore
 from src.multimodal.voice_library import VoiceLibraryStore
+from src.multimodal.models import PerceptionResult
+from src.multimodal.pipeline import PerceptionService
+from src.multimodal.router import ProviderRouter
 
 
 class TaskApiTests(unittest.TestCase):
@@ -184,6 +187,86 @@ class TaskApiTests(unittest.TestCase):
         })
         self.assertTrue(response["status"].startswith("404"))
         self.assertEqual(rejected["error"], "media_asset_not_found_or_not_owned")
+
+    def test_media_analysis_api_routes_image_audio_and_video_to_local_service(self):
+        class StubPerception(PerceptionService):
+            def __init__(self, assets):
+                super().__init__(assets, ProviderRouter([]))
+                self.calls = []
+            def analyze_image(self, owner_id, asset_id, prompt, **kwargs):
+                self.calls.append(("image", prompt))
+                return PerceptionResult("stub-local", "vision-test", "A red bicycle.")
+            def analyze_audio(self, owner_id, asset_id, prompt, *, transcribe=True, **kwargs):
+                self.calls.append(("audio", transcribe, prompt))
+                return PerceptionResult(
+                    "stub-local", "audio-test",
+                    "Spoken words" if transcribe else "A dog barking.",
+                    transcript="Spoken words" if transcribe else None,
+                )
+            def analyze_video(self, owner_id, asset_id, prompt, **kwargs):
+                self.calls.append(("video", prompt))
+                return PerceptionResult("stub-local", "omni-test", "A person walks through a park.")
+
+        image = self.media_assets.save_base64(
+            "human:saqlain", "scene.png", "image/png",
+            base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\nimage").decode(),
+        )
+        audio = self.media_assets.save_base64(
+            "human:saqlain", "speech.wav", "audio/wav",
+            base64.b64encode(b"RIFF0000WAVEaudio-data").decode(),
+        )
+        video = self.media_assets.save_base64(
+            "human:saqlain", "clip.mp4", "video/mp4",
+            base64.b64encode(b"\\x00\\x00\\x00\\x18ftypisomvideo-data").decode(),
+        )
+        service = StubPerception(self.media_assets)
+        app = create_app(
+            self.store, "perception-secret", authenticated_actor="human:saqlain",
+            media_asset_store=self.media_assets, perception_service=service,
+        )
+
+        def call(path, payload, token="perception-secret", target_app=app):
+            body = json.dumps(payload).encode()
+            environ = {}
+            setup_testing_defaults(environ)
+            environ.update({
+                "REQUEST_METHOD": "POST", "PATH_INFO": path,
+                "CONTENT_LENGTH": str(len(body)), "CONTENT_TYPE": "application/json",
+                "HTTP_AUTHORIZATION": "Bearer " + token, "wsgi.input": io.BytesIO(body),
+            })
+            captured = {}
+            raw = b"".join(target_app(environ, lambda status, headers: captured.update(status=status)))
+            return captured["status"], json.loads(raw.decode())
+
+        status, result = call(f"/media/assets/{image['id']}/analyze", {"prompt": "What is shown?"})
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual(result["analysis"], "A red bicycle.")
+        status, result = call(f"/media/assets/{audio['id']}/analyze", {"mode": "understand"})
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual(result["analysis"], "A dog barking.")
+        self.assertIsNone(result["transcript"])
+        status, result = call(f"/media/assets/{video['id']}/analyze", {})
+        self.assertTrue(status.startswith("200"))
+        self.assertIn("park", result["analysis"])
+        self.assertEqual([entry[0] for entry in service.calls], ["image", "audio", "video"])
+        self.assertFalse(service.calls[1][1])
+
+        other_app = create_app(
+            self.store, "other-secret", authenticated_actor="user:other",
+            media_asset_store=self.media_assets, perception_service=service,
+        )
+        status, denied = call(f"/media/assets/{image['id']}/analyze", {}, "other-secret", other_app)
+        self.assertTrue(status.startswith("404"))
+        self.assertEqual(denied["error"], "media_asset_not_found_or_not_owned")
+
+    def test_media_analysis_api_fails_closed_without_configured_service(self):
+        image = self.media_assets.save_base64(
+            "human:saqlain", "scene.png", "image/png",
+            base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\nimage").decode(),
+        )
+        status, body = self.request("POST", f"/media/assets/{image['id']}/analyze", {})
+        self.assertTrue(status["status"].startswith("503"))
+        self.assertEqual(body["error"], "perception_service_unavailable")
 
     def test_voicebox_voice_discovery_endpoints_are_authenticated_and_injected(self):
         class FakeVoicebox:
