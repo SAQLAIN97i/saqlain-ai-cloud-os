@@ -1,6 +1,7 @@
 import base64
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from src.multimodal.models import Capability, PerceptionResult
 from src.multimodal.pipeline import ExtractedFrame, ExtractedVideo, PerceptionService
@@ -48,6 +49,40 @@ class MultimodalTests(unittest.TestCase):
         self.assertIn(Capability.VIDEO_UNDERSTANDING, request.required_capabilities)
         self.assertIn(Capability.AUDIO_UNDERSTANDING, request.required_capabilities)
         self.assertEqual(request.media[1].timestamp_seconds, 4.0)
+    def test_file_based_video_sampler_avoids_loading_original_video_into_memory(self):
+        raw = b"\\x00\\x00\\x00\\x18ftypisom" + b"v" * 5_100_000
+        asset = self.assets.save_stream(
+            "user:a", "long-video.mp4", "video/mp4",
+            __import__("io").BytesIO(raw), content_length=len(raw),
+        )
+
+        class FileOnlyExtractor:
+            def __init__(self):
+                self.observed_size = 0
+            def extract_file(self, source_path, *, max_frames):
+                path = Path(source_path)
+                self.observed_size = path.stat().st_size
+                self.asserted_private_path = path.parent.name.startswith("saqlain-video-source-")
+                return ExtractedVideo(
+                    3600.0,
+                    (ExtractedFrame(180.0, b"\\xff\\xd8\\xffframe"),),
+                    b"RIFF0000WAVEaudio",
+                    "audio/wav",
+                    ("Audio sample contains only the first 30 seconds.",),
+                )
+
+        extractor = FileOnlyExtractor()
+        service = PerceptionService(self.assets, self.router, extractor)
+        with patch.object(self.assets, "read_bytes", side_effect=AssertionError("full source must not be buffered")):
+            result = service.analyze_video("user:a", asset["id"], "Summarize the full video")
+        self.assertEqual(extractor.observed_size, len(raw))
+        self.assertTrue(extractor.asserted_private_path)
+        self.assertIn("first 30 seconds", result.warnings[-1])
+        request = self.provider.requests[-1]
+        self.assertEqual(request.task_kind, "video")
+        self.assertEqual(len(request.media), 2)
+        self.assertIn(Capability.AUDIO_UNDERSTANDING, request.required_capabilities)
+
     def test_owner_isolation(self):
         asset_id = self.save("photo.png", "image/png", b"\x89PNG\r\n\x1a\nimage")
         with self.assertRaises(LookupError): self.service.analyze_image("user:b", asset_id, "Describe")
