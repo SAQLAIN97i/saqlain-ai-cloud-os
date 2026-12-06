@@ -28,6 +28,7 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertIn("SAQLAIN_LOCAL_MODEL_ENABLED", script)
         self.assertIn("MAUSBOT_HERMES_ENABLED", script)
         self.assertIn("MAUSBOT_OPENCLAW_ENABLED", script)
+        self.assertIn("MAUSBOT_OPENCODE_ENABLED", script)
         self.assertIn("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN", script)
         self.assertIn("MAUSBOT_OPENCLAW_API_TOKEN", (ROOT / ".devcontainer" / "setup.sh").read_text())
         self.assertIn("OPENCODE|AIDER|OPENHANDS|MCP_AGENT", script)
@@ -55,6 +56,8 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertIn("OpenClaw Gateway", docs)
         worker_script = (ROOT / "scripts" / "start-agent-worker.sh").read_text()
         self.assertIn("openclaw gateway --port 18789", worker_script)
+        self.assertIn("opencode serve", worker_script)
+        self.assertIn("--hostname 127.0.0.1 --port 4096", worker_script)
         self.assertIn("gateway.bind loopback", worker_script)
         self.assertIn("Other agent CLIs (OpenCode, Aider and OpenHands) are not bundled", docs)
 
