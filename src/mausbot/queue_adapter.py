@@ -7,6 +7,7 @@ from typing import Any, Callable
 from src.approvals.store import ApprovalStore
 from .hermes import HermesCLIAdapter
 from .aider import AiderCLIAdapter
+from .openclaw import OpenClawHTTPAdapter
 from .opencode import OpenCodeHTTPAdapter
 
 
@@ -122,3 +123,16 @@ class AiderQueueAdapter(ApprovedAgentQueueAdapter):
         if not isinstance(adapter, AiderCLIAdapter):
             raise TypeError("adapter must be an AiderCLIAdapter.")
         super().__init__(adapter, approval_store, "aider", lease_seconds, heartbeat_interval_seconds)
+
+
+class OpenClawQueueAdapter(ApprovedAgentQueueAdapter):
+    """Queue bridge for a trusted OpenClaw Gateway agent."""
+
+    def __init__(
+        self, adapter: OpenClawHTTPAdapter, approval_store: ApprovalStore,
+        lease_seconds: int = 3600,
+        heartbeat_interval_seconds: float | None = None,
+    ):
+        if not isinstance(adapter, OpenClawHTTPAdapter):
+            raise TypeError("adapter must be an OpenClawHTTPAdapter.")
+        super().__init__(adapter, approval_store, "openclaw", lease_seconds, heartbeat_interval_seconds)
