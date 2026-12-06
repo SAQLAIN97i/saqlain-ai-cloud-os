@@ -19,9 +19,7 @@ from src.auth.identity import Actor, TokenAuthenticator
 from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.multimodal.voice_library import VoiceLibraryStore
 from src.multimodal.pipeline import PerceptionService
-from src.multimodal.config import build_local_provider_router
-from src.multimodal.pipeline import PerceptionService
-from src.multimodal.config import build_local_provider_router
+from src.multimodal.config import build_local_provider_router, build_local_video_extractor
 from src.tasks.api import create_app
 from src.tasks.store import TaskStore
 from src.video.assets import MediaAssetStore
@@ -90,7 +88,7 @@ def build_application(environ: Mapping[str, str] | None = None) -> Callable:
     projects = VideoProjectStore(_data_path(env, "VIDEO_PROJECTS_PATH", "video-projects.json", root))
     assets = MediaAssetStore(_data_path(env, "MEDIA_ASSETS_ROOT", "media-assets", root))
     voices = VoiceLibraryStore(_data_path(env, "VOICE_LIBRARY_PATH", "voice-library.json", root), assets)
-    perception = PerceptionService(assets, build_local_provider_router(env))
+    perception = PerceptionService(assets, build_local_provider_router(env), build_local_video_extractor(env))
     outputs = RenderOutputStore(_data_path(env, "RENDER_OUTPUTS_ROOT", "render-outputs", root))
 
     return create_app(
