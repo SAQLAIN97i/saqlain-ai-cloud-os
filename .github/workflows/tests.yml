@@ -40,6 +40,9 @@ jobs:
           assert values['SAQLAIN_LOCAL_MODEL_ENABLED'] == '1'
           assert values['MAUSBOT_HERMES_ENABLED'] == '1'
           assert values['MAUSBOT_OPENCLAW_ENABLED'] == '1'
+          assert values['MAUSBOT_OPENCODE_ENABLED'] == '1'
+          assert len(values['MAUSBOT_OPENCODE_PASSWORD']) >= 32
+          assert 'llamacpp' in values['MAUSBOT_OPENCODE_MODEL_JSON']
           assert len(values['MAUSBOT_OPENCLAW_API_TOKEN']) >= 32
           PY
           docker compose config --quiet
