@@ -213,6 +213,13 @@ window.setInterval(refreshMonitoring, MONITOR_INTERVAL_MS);
 window.setInterval(() => { if (taskApiReady) loadTasks(); }, 15000);
 
 
+let discoveredVoice = null;
+let storyboardProjects = [];
+let activeProjectId = null;
+let activeSceneIndex = 0;
+let draftScenes = [emptyScene()];
+function emptyScene() { return {narration:"", visual_prompt:"", duration_seconds:5, asset_ids:[], voice_profile:"", language:"hi-IN", speech_speed:1, delivery_style:""}; }
+
 async function loadSavedVoices() {
   const status = document.querySelector("#voice-status");
   const target = document.querySelector("#saved-voices");
@@ -251,6 +258,9 @@ async function loadPresetVoices() {
   }
 }
 function showSelectedVoice(voice) {
+  discoveredVoice = voice;
+  const voiceInput = document.querySelector("#scene-voice");
+  if (voiceInput) voiceInput.value = voice.selection_value || voice.name || "";
   const target = document.querySelector("#selected-voice");
   const details = [
     ["Name", voice.name], ["Selection value", voice.selection_value],
@@ -264,3 +274,106 @@ function showSelectedVoice(voice) {
 }
 document.querySelector("#refresh-voices")?.addEventListener("click", loadSavedVoices);
 document.querySelector("#load-presets")?.addEventListener("click", loadPresetVoices);
+
+
+function readSceneEditor() {
+  return {
+    narration: document.querySelector("#scene-narration").value,
+    visual_prompt: document.querySelector("#scene-visual").value,
+    duration_seconds: Number(document.querySelector("#scene-duration").value),
+    asset_ids: draftScenes[activeSceneIndex]?.asset_ids || [],
+    voice_profile: document.querySelector("#scene-voice").value.trim(),
+    language: document.querySelector("#scene-language").value.trim(),
+    speech_speed: Number(document.querySelector("#scene-speed").value),
+    delivery_style: document.querySelector("#scene-delivery").value.trim()
+  };
+}
+function writeSceneEditor(scene) {
+  document.querySelector("#scene-narration").value = scene.narration || "";
+  document.querySelector("#scene-visual").value = scene.visual_prompt || "";
+  document.querySelector("#scene-duration").value = scene.duration_seconds || 5;
+  document.querySelector("#scene-voice").value = scene.voice_profile || "";
+  document.querySelector("#scene-language").value = scene.language || "hi-IN";
+  document.querySelector("#scene-speed").value = scene.speech_speed || 1;
+  document.querySelector("#scene-speed-value").textContent = Number(scene.speech_speed || 1).toFixed(2) + "×";
+  document.querySelector("#scene-delivery").value = scene.delivery_style || "";
+}
+function renderSceneTabs() {
+  document.querySelector("#editor-scene-count").textContent = draftScenes.length + (draftScenes.length === 1 ? " scene" : " scenes");
+  document.querySelector("#add-scene").textContent = "＋ Add scene";
+  const list = document.querySelector("#project-list");
+  const projectRows = storyboardProjects.map(project =>
+    '<button type="button" class="project-option ' + (project.id === activeProjectId ? "active" : "") + '" data-project-id="' + escapeHTML(project.id) + '"><b>' + escapeHTML(project.title) + '</b><small>' + escapeHTML(project.scenes.length + " scenes · " + project.aspect_ratio) + '</small></button>'
+  ).join("");
+  const sceneRows = draftScenes.map((scene, index) =>
+    '<button type="button" class="scene-tab ' + (index === activeSceneIndex ? "active" : "") + '" data-scene-index="' + index + '">Scene ' + (index + 1) + (scene.voice_profile ? " · " + escapeHTML(scene.voice_profile) : "") + '</button>'
+  ).join("");
+  list.innerHTML = (projectRows || "<p>No saved storyboards yet.</p>") + '<div class="scene-tab-list">' + sceneRows + '</div>';
+  list.querySelectorAll("[data-project-id]").forEach(button => button.addEventListener("click", () => openStoryboard(button.dataset.projectId)));
+  list.querySelectorAll("[data-scene-index]").forEach(button => button.addEventListener("click", () => {
+    draftScenes[activeSceneIndex] = readSceneEditor();
+    activeSceneIndex = Number(button.dataset.sceneIndex);
+    writeSceneEditor(draftScenes[activeSceneIndex]);
+    renderSceneTabs();
+  }));
+}
+async function loadStoryboards() {
+  const status = document.querySelector("#storyboard-status");
+  try {
+    const response = await apiRequest("/video/projects");
+    storyboardProjects = Array.isArray(response.projects) ? response.projects : [];
+    renderSceneTabs();
+    status.textContent = storyboardProjects.length + " storyboard(s) loaded from your account.";
+  } catch {
+    storyboardProjects = [];
+    renderSceneTabs();
+    status.textContent = "Storyboard API unavailable. Connect the authenticated backend with a VideoProjectStore.";
+  }
+}
+function openStoryboard(id) {
+  const project = storyboardProjects.find(item => item.id === id);
+  if (!project) return;
+  activeProjectId = id;
+  draftScenes = project.scenes.map(scene => ({...scene}));
+  activeSceneIndex = 0;
+  document.querySelector("#project-title").value = project.title;
+  document.querySelector("#project-ratio").value = project.aspect_ratio;
+  document.querySelector("#editor-mode").textContent = "Editing storyboard";
+  writeSceneEditor(draftScenes[0] || emptyScene());
+  renderSceneTabs();
+}
+async function saveStoryboard() {
+  draftScenes[activeSceneIndex] = readSceneEditor();
+  const title = document.querySelector("#project-title").value.trim();
+  const aspect_ratio = document.querySelector("#project-ratio").value;
+  if (!title || !draftScenes.length) {
+    document.querySelector("#storyboard-status").textContent = "Add a project title and at least one scene.";
+    return;
+  }
+  const payload = {title, aspect_ratio, scenes:draftScenes};
+  const path = activeProjectId ? "/video/projects/" + encodeURIComponent(activeProjectId) : "/video/projects";
+  try {
+    const response = await apiRequest(path, {method:activeProjectId ? "PUT" : "POST", body:JSON.stringify(payload)});
+    const project = response.project;
+    activeProjectId = project.id;
+    storyboardProjects = [project, ...storyboardProjects.filter(row => row.id !== project.id)];
+    document.querySelector("#editor-mode").textContent = "Editing storyboard";
+    document.querySelector("#storyboard-status").textContent = "Saved securely. " + project.scenes.length + " scene(s), " + project.total_duration_seconds + " seconds planned.";
+    renderSceneTabs();
+  } catch {
+    document.querySelector("#storyboard-status").textContent = "Save failed. Check backend connection and scene fields; no local-only copy was created.";
+  }
+}
+document.querySelector("#refresh-projects")?.addEventListener("click", loadStoryboards);
+document.querySelector("#save-storyboard")?.addEventListener("click", saveStoryboard);
+document.querySelector("#add-scene")?.addEventListener("click", () => {
+  draftScenes[activeSceneIndex] = readSceneEditor();
+  draftScenes.push(emptyScene());
+  activeSceneIndex = draftScenes.length - 1;
+  writeSceneEditor(draftScenes[activeSceneIndex]);
+  renderSceneTabs();
+});
+document.querySelector("#scene-speed")?.addEventListener("input", event => {
+  document.querySelector("#scene-speed-value").textContent = Number(event.target.value).toFixed(2) + "×";
+});
+loadStoryboards();
