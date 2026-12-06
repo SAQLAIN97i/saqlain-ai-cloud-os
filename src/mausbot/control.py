@@ -67,7 +67,7 @@ def _endpoint(value: str | None, data_policy: str) -> str | None:
 # Discoverable integration targets. These are metadata only: no upstream
 # software is silently installed or assumed to be running.
 AGENT_CATALOG = {
-    "opencode": {"name": "OpenCode", "protocol": "cli_adapter", "capabilities": ["coding", "repository", "terminal"], "execution": "deployment_adapter_required"},
+    "opencode": {"name": "OpenCode", "protocol": "http_server_adapter", "capabilities": ["coding", "repository", "terminal"], "execution": "deployment_adapter_required"},
     "openhands": {"name": "OpenHands", "protocol": "http_or_cli_adapter", "capabilities": ["coding", "repository", "browser"], "execution": "deployment_adapter_required"},
     "aider": {"name": "Aider", "protocol": "cli_adapter", "capabilities": ["coding", "repository"], "execution": "deployment_adapter_required"},
     "cline": {"name": "Cline", "protocol": "extension_or_api_adapter", "capabilities": ["coding", "browser", "tools"], "execution": "deployment_adapter_required"},
