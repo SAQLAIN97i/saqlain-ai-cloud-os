@@ -24,6 +24,12 @@ def register_local_chat_model(registry, owner_id: str, environ: Mapping[str, str
         "http://localai:8080/v1" if provider == "LocalAI"
         else "http://llama:8080/v1"
     )
+    default_capabilities = ["general"] if provider == "LocalAI" else ["coding", "general", "reasoning"]
+    raw_capabilities = environ.get("SAQLAIN_LOCAL_MODEL_CAPABILITIES", "").strip()
+    capabilities = (
+        [item.strip() for item in raw_capabilities.split(",") if item.strip()]
+        if raw_capabilities else default_capabilities
+    )
     model_id = environ.get("SAQLAIN_LOCAL_MODEL_ID", default_model_id).strip()
     model_name = environ.get("SAQLAIN_LOCAL_MODEL_NAME", default_model_name).strip()
     endpoint = environ.get("SAQLAIN_LOCAL_MODEL_ENDPOINT", default_endpoint).strip()
@@ -32,7 +38,7 @@ def register_local_chat_model(registry, owner_id: str, environ: Mapping[str, str
     expected = {
         "provider": provider,
         "model_name": model_name,
-        "capabilities": ["coding", "general", "reasoning"],
+        "capabilities": capabilities,
         "data_policy": "local",
         "endpoint": endpoint.rstrip("/"),
         "enabled": True,
