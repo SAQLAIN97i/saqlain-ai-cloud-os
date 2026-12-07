@@ -1,6 +1,6 @@
 # Run MausBot in a free cloud workspace (no personal server)
 
-This is the supported **development / on-demand** deployment path for an owner who does not have a VPS or personal server. It runs the MausBot API, a local Qwen3-4B model server and an OpenCode-, Hermes- and OpenClaw-enabled worker together inside one GitHub Codespace. Telegram starts when its owner token and numeric allowlist are configured. Your Android phone is only the browser/remote-control device; the code and worker processes execute in the cloud workspace.
+This is the supported **development / on-demand** deployment path for an owner who does not have a VPS or personal server. It runs the MausBot API, a local Qwen3-4B model server and an Aider-, OpenCode-, Hermes- and OpenClaw-enabled worker together inside one GitHub Codespace. Telegram starts when its owner token and numeric allowlist are configured. Your Android phone is only the browser/remote-control device; the code and worker processes execute in the cloud workspace.
 
 ## What this does and does not provide
 
@@ -11,7 +11,7 @@ This is the supported **development / on-demand** deployment path for an owner w
 - To avoid surprise charges, either do not add a payment method or, if you add one, set the Codespaces spending limit to $0. Once included quota is exhausted, additional usage is blocked under that limit.
 - This is suitable for development, testing and on-demand sessions, **not a 24/7 always-on bot**.
 - A free Codespace does not include a GPU. This profile uses Qwen3-4B GGUF Q4_K_M (about 2.5 GB) on CPU with a 4K context and two threads. It is a practical no-model-API-key starting point, but generation will be slower than a GPU. High-quality vision, audio, image/video generation and heavy rendering are not included in this CPU profile.
-- The Codespaces worker image installs OpenCode CLI v2.4.5, Hermes CLI and OpenClaw Gateway and routes all three to the local Qwen3-4B server without a hosted model API key. The default agent workspace and its memory files are stored under `workspaces/`, which is Git-ignored by default. The OpenCode server and OpenClaw Gateway bind only to loopback inside the worker container; their generated password/token credentials are passed only to that worker. Other agent CLIs (Aider and OpenHands) are not bundled; keep them disabled until their runtimes and isolated services are installed.
+- The Codespaces worker image installs Aider CLI v0.86.0, OpenCode CLI v2.4.5, Hermes CLI and OpenClaw Gateway and routes all four to the local Qwen3-4B server without a hosted model API key. The default agent workspace and its memory files are stored under `workspaces/`, which is Git-ignored by default. The OpenCode server and OpenClaw Gateway bind only to loopback inside the worker container; their generated password/token credentials are passed only to that worker. OpenHands and generic MCP agent runtimes are not bundled; keep those adapters disabled until their runtimes and isolated services are installed.
 
 Check your own remaining allowance in GitHub billing before creating a Codespace. GitHub's current quota and idle-timeout rules are documented in [Codespaces included usage](https://docs.github.com/en/codespaces/troubleshooting/troubleshooting-included-usage) and [Codespaces billing](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces).
 
@@ -20,7 +20,7 @@ Check your own remaining allowance in GitHub billing before creating a Codespace
 1. [Open MausBot directly in GitHub Codespaces](https://codespaces.new/SAQLAIN97i/saqlain-ai-cloud-os) while signed in to your personal account. If the link opens the repository instead, choose **Code → Codespaces → Create codespace on main**.
 2. Open **Code → Codespaces → Create codespace on main**.
 3. Select the smallest available machine (2 cores) to conserve included core-hours.
-4. Wait for the dev container to finish setup. It generates private API, OpenCode and OpenClaw credentials in the ignored .env file, then downloads and starts a CPU-only Qwen3-4B local model, builds the OpenCode/Hermes/OpenClaw worker image, and waits for the agent worker health check before reporting readiness. The first model download is about 2.5 GB and can take several minutes.
+4. Wait for the dev container to finish setup. It generates private API, OpenCode and OpenClaw credentials in the ignored .env file, then downloads and starts a CPU-only Qwen3-4B local model, builds the Aider/OpenCode/Hermes/OpenClaw worker image, and waits for the agent worker health check before reporting readiness. The first model download is about 2.5 GB and can take several minutes.
 5. Open the **Ports** tab. Port 8000 is the authenticated MausBot API/web workspace; keep it private. Port 8001 is the Telegram webhook and must be public for Telegram to reach it. The webhook validates Telegram’s secret header and the configured numeric owner allowlist.
 6. To use Telegram, create a bot with BotFather and obtain your numeric Telegram user ID. Add these as Codespaces repository or account secrets named TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_IDS before creating the Codespace. Never put tokens in Git commits, issue comments or chat messages.
 
@@ -42,15 +42,15 @@ The Telegram adapter registers the configured local MausBot chat model for each 
 
 ## Enable agents safely
 
-The Codespaces worker image installs OpenCode v2, Hermes CLI and OpenClaw Gateway and routes all three to the local Qwen3-4B server without a hosted model API key. The OpenCode server and OpenClaw Gateway bind only to loopback inside the worker container; their generated passwords/tokens are passed only to that worker. Other agent CLIs (Aider and OpenHands) are not bundled; keep them disabled until their runtimes and isolated services are installed. Before enabling another adapter:
+The Codespaces worker image installs Aider CLI v0.86.0, OpenCode v2, Hermes CLI and OpenClaw Gateway and routes all four to the local Qwen3-4B server without a hosted model API key. The OpenCode server and OpenClaw Gateway bind only to loopback inside the worker container; their generated passwords/tokens are passed only to that worker. OpenHands and generic MCP agent runtimes are not bundled; keep those adapters disabled until their runtimes and isolated services are installed. Before enabling another adapter:
 
-1. Install its exact upstream CLI or start its service in the Codespace environment.
+1. For OpenHands or another external agent, install its exact upstream CLI or start its service in the Codespace environment.
 2. Check the official installation and license terms, pin a release/version, and run its own health check.
 3. Configure only that agent's required MAUSBOT_* variables in the ignored .env.
 4. Enable one specialist at a time, then run an owner-bound approval and harmless end-to-end task.
 5. Keep agent credentials separate from Telegram/API credentials. Do not put secrets in task prompts.
 
-Hermes is installed in the Codespaces worker image using the [official non-interactive installer](https://hermes-agent.nousresearch.com/docs/getting-started/installation), with computer-use omitted in the headless workspace. OpenClaw is installed at a pinned release and its [Gateway](https://docs.openclaw.ai/gateway) exposes only its loopback OpenAI-compatible endpoint to the MausBot worker. OpenCode v2 is installed at a pinned release and its password-protected API server is also loopback-only. The local model is [Qwen3-4B-GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF), Apache-2.0, served by [llama.cpp](https://github.com/ggml-org/llama.cpp). Aider and OpenHands still require separate upstream runtime images and configuration.
+Hermes is installed in the Codespaces worker image using the [official non-interactive installer](https://hermes-agent.nousresearch.com/docs/getting-started/installation), with computer-use omitted in the headless workspace. OpenClaw is installed at a pinned release and its [Gateway](https://docs.openclaw.ai/gateway) exposes only its loopback OpenAI-compatible endpoint to the MausBot worker. OpenCode v2 is installed at a pinned release and its password-protected API server is also loopback-only. The local model is [Qwen3-4B-GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF), Apache-2.0, served by [llama.cpp](https://github.com/ggml-org/llama.cpp). Aider is installed in a dedicated Python virtual environment in the worker image; OpenHands still requires a separately reviewed runtime and configuration.
 
 For production-grade per-agent isolation, use dedicated containers and mounts rather than treating a shared worker process as a kernel security boundary. See [worker security boundary](WORKER_SECURITY_BOUNDARY.md).
 
@@ -152,7 +152,7 @@ The cloud workspace is considered operational only after all of the following pa
 
 - [ ] API health check passes with authentication.
 - [ ] Unified worker starts and reports a heartbeat.
-- [ ] OpenCode, Hermes and OpenClaw each complete an approved task against the local Qwen3 model and return durable results.
+- [ ] Aider, OpenCode, Hermes and OpenClaw each complete an approved task against the local Qwen3 model and return durable results.
 - [ ] A task is planned by MausBot, requires approval, is executed by the worker and returns a durable result.
 - [ ] Telegram webhook is registered and owner allowlisting is verified (if Telegram is enabled).
 - [ ] Stop/restart preserves task state and the webhook is re-registered if its URL changed.
