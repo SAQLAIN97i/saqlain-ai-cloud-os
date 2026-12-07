@@ -42,7 +42,12 @@ class CodespacesWorkspaceTests(unittest.TestCase):
     def test_startup_runs_core_and_unified_worker_together(self):
         script = (ROOT / ".devcontainer" / "start.sh").read_text()
         self.assertIn("docker compose up -d --build api", script)
-        self.assertIn("docker compose --profile agent-worker --profile local-model up -d --build agent-worker", script)
+        self.assertIn("docker compose --profile agent-worker --profile local-model build agent-worker", script)
+        self.assertIn("docker compose --profile agent-worker --profile local-model up -d agent-worker", script)
+        self.assertIn('available_kb="$(df -Pk / | awk \'NR == 2 { print $4 }\')"', script)
+        self.assertIn("docker builder prune -af --filter until=24h", script)
+        self.assertIn("docker image prune -f", script)
+        self.assertIn("Less than 2 GiB remains after safe cleanup", script)
         self.assertIn("docker inspect --format '{{.State.Health.Status}}'", script)
         self.assertIn("MausBot agent worker is healthy.", script)
         self.assertIn("Unsupported agent flags are enabled", script)
