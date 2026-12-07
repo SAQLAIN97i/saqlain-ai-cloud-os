@@ -111,5 +111,15 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(result["job"]["last_error"], "adapter_error:TypeError")
 
 
+    def test_worker_never_claims_another_owners_job(self):
+        alice = self.queue.enqueue("alice-task", "research", {"prompt": "alice"}, owner_id="alice")
+        bob = self.queue.enqueue("bob-task", "research", {"prompt": "bob"}, owner_id="bob")
+        adapter = EchoAdapter()
+        worker = Worker(self.queue, self.agents, {"research": adapter}, "alice-worker", owner_id="alice")
+        result = worker.run_once()
+        self.assertEqual(result["job"]["id"], alice["id"])
+        self.assertEqual(result["job"]["owner_id"], "alice")
+        self.assertEqual(self.queue.get(bob["id"], owner_id="bob")["status"], "queued")
+
 if __name__ == "__main__":
     unittest.main()
