@@ -174,5 +174,22 @@ class SQLiteJobQueueTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.queue.claim_next("worker", owner_id="")
 
+    def test_successful_result_is_durable_and_owner_scoped(self):
+        job = self.queue.enqueue("result-task", "research", {}, owner_id="alice")
+        self.queue.claim_next("worker", owner_id="alice")
+        completed = self.queue.finish(job["id"], "worker", True, result={"answer": "saved"})
+        self.assertEqual(completed["result"], {"answer": "saved"})
+        reopened = SQLiteJobQueue(self.path)
+        self.assertEqual(reopened.get(job["id"], owner_id="alice")["result"], {"answer": "saved"})
+        self.assertIsNone(reopened.get(job["id"], owner_id="bob"))
+
+    def test_result_rejects_non_json_values(self):
+        job = self.queue.enqueue("bad-result", "research", {})
+        self.queue.claim_next("worker")
+        with self.assertRaises(ValueError):
+            self.queue.finish(job["id"], "worker", True, result={"bad": object()})
+
+
+
 if __name__ == "__main__":
     unittest.main()
