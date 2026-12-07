@@ -63,7 +63,7 @@ Before starting LocalAI, set a strong `LOCALAI_API_KEY` in the ignored `.env` fi
 
 2. Install a suitable model from LocalAI's gallery. For example, a small text model can be installed with:
 
-   `docker compose exec localai sh -lc 'curl -fsS http://localhost:8080/models/apply -H "Authorization: Bearer $LOCALAI_API_KEY" -H "Content-Type: application/json" -d "{\\"id\\":\\"localai@gemma-4-e2b-it-qat-q4_0\\"}"'`
+   `docker compose exec localai sh -lc 'curl -fsS http://localhost:8080/models/apply -H "Authorization: Bearer $LOCALAI_API_KEY" -H "Content-Type: application/json" -d "{\"id\":\"localai@gemma-4-e2b-it-qat-q4_0\"}"'`
 
    Check installed models with `docker compose exec localai sh -lc 'curl -fsS http://localhost:8080/v1/models -H "Authorization: Bearer $LOCALAI_API_KEY"'`. Query `GET /v1/models/capabilities` with the same Authorization header, which reports the capabilities and input/output modalities actually declared by each installed model. Choose model IDs from that response; do not assume every model supports vision, audio, or tools.
 
