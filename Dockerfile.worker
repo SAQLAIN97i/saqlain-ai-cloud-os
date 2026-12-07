@@ -13,7 +13,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     OPENCLAW_CONFIG_PATH=/app/.openclaw/openclaw.json \
     TMPDIR=/tmp \
     XDG_CACHE_HOME=/tmp/.cache \
-    PATH=/app/.local/bin:$PATH
+    PATH=/app/.venvs/aider/bin:/app/.local/bin:$PATH
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -39,7 +39,11 @@ RUN apt-get update \
 WORKDIR /app
 COPY requirements-mcp.txt requirements-deploy.txt ./
 RUN python -m pip install --upgrade pip \
-    && python -m pip install -r requirements-deploy.txt
+    && python -m pip install -r requirements-deploy.txt \
+    && python -m venv /app/.venvs/aider \
+    && /app/.venvs/aider/bin/python -m pip install --no-cache-dir --upgrade pip \
+    && /app/.venvs/aider/bin/python -m pip install --no-cache-dir aider-chat==0.86.0 \
+    && /app/.venvs/aider/bin/aider --version
 COPY --chown=saqlain:saqlain . .
 
 USER saqlain

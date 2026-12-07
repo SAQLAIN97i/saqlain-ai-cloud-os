@@ -4,8 +4,24 @@ umask 077
 
 opencode_enabled=0
 openclaw_enabled=0
+aider_enabled=0
 opencode_pid=""
 gateway_pid=""
+
+if [[ "${MAUSBOT_AIDER_ENABLED:-0}" =~ ^(1|true|yes|on)$ ]]; then
+  aider_enabled=1
+  : "${MAUSBOT_AIDER_WORKSPACE_DIR:?Aider workspace directory is required}"
+  command -v aider >/dev/null 2>&1 || {
+    echo "Aider is enabled but its pinned CLI is missing from the worker image."
+    exit 1
+  }
+  aider --version
+  mkdir -p "$MAUSBOT_AIDER_WORKSPACE_DIR"
+  if ! git -C "$MAUSBOT_AIDER_WORKSPACE_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    git -C "$MAUSBOT_AIDER_WORKSPACE_DIR" init -q
+  fi
+  echo "Aider is ready with a persistent Git-backed workspace and the configured local model."
+fi
 
 if [[ "${MAUSBOT_OPENCODE_ENABLED:-0}" =~ ^(1|true|yes|on)$ ]]; then
   opencode_enabled=1

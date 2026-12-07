@@ -7,12 +7,12 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 ## Project direction
 
 - **Product-level controller:** MausBot (deterministic capability router, authenticated planning and approval-first dispatch APIs, local model chat, and approval-gated OpenCode/Hermes/Aider/OpenClaw/OpenHands adapters plus a generic MCP stdio agent bridge implemented)
-- **Execution runtimes:** the Codespaces worker image installs OpenCode, Hermes and OpenClaw against a local Qwen3-4B model; Aider and OpenHands adapters remain deployment-provided until their isolated runtimes are installed and validated
+- **Execution runtimes:** the Codespaces worker image installs Aider, OpenCode, Hermes and OpenClaw against a local Qwen3-4B model; OpenHands remains deployment-provided until its isolated runtime is installed and validated
 - **Specialist agents:** coding, research, browser, file and video workflows
 - **Shared services:** task coordination, memory, files and tool adapters
 - **User interface:** custom responsive web workspace
 - **Remote control:** Telegram bot via `src.telegram.wsgi:application` (allowlisted MausBot commands, approval-first agent dispatch and local text chat; multimodal analysis requires an explicitly provisioned local inference runtime such as the optional LocalAI profile)
-- **Deployment topology:** MausBot Core and its OpenCode/Hermes/OpenClaw worker runtimes run together in an on-demand Codespace; the local Qwen3-4B model is CPU-only. Telegram webhooks work only while the Codespace is active, so this is not a 24/7 service. GPU model inference and high-end media generation require compatible private compute.
+- **Deployment topology:** MausBot Core and its Aider/OpenCode/Hermes/OpenClaw worker runtimes run together in an on-demand Codespace; the local Qwen3-4B model is CPU-only. Telegram webhooks work only while the Codespace is active, so this is not a 24/7 service. GPU model inference and high-end media generation require compatible private compute.
 
 ## Architecture decisions
 
@@ -110,8 +110,8 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Implement approval-gated OpenClaw Gateway adapter and worker (live Gateway validation pending)
 - [x] Implement approval-gated OpenHands CLI adapter and worker (live CLI/model host validation pending)
 - [x] Add generic approval-gated MCP stdio adapter for third-party agent servers
-- [ ] Implement trusted execution adapters for OpenHands, OpenClaw, Aider and other selected agents
-- [ ] Install and validate a pinned Hermes Agent runtime
+- [x] Implement approval-gated execution adapters for OpenHands, OpenClaw, Aider and other selected agents (live host/runtime validation remains separate)
+- [ ] Validate Hermes execution against the live local model and approved MausBot queue
 - [ ] Verify the MCP workspace adapter against a live Hermes process
 - [x] Add foundational agent registry and approval records (execution/auth integration still pending)
 - [x] Add authenticated single-actor approval API and gated agent assignment (production identity/dispatch still pending)

@@ -145,7 +145,7 @@ MausBot includes an Aider CLI adapter for local OpenAI-compatible model servers:
 - Uses `--subtree-only` to keep the coding scope within the configured workspace subtree.
 - Reads the optional local model-server key from the worker process environment; it is never passed as a command-line argument.
 - Requires the same exact owner-bound approval as other coding agents: `Execute task <task-id> with agent aider`.
-- The worker is disabled by default and requires Aider installed, a local OpenAI-compatible model server, and an isolated unprivileged container. The adapter is not a kernel sandbox.
+- In the Codespaces worker image, Aider CLI v0.86.0 is installed in a dedicated Python virtual environment and its adapter is enabled against the private llama.cpp endpoint. Other deployments must install and pin Aider separately. The worker still requires a local OpenAI-compatible model server and an isolated unprivileged container. The adapter is not a kernel sandbox.
 
 Official upstream references: [Aider scripting](https://aider.chat/docs/scripting.html) and [Aider options reference](https://aider.chat/docs/config/options.html).
 
@@ -224,6 +224,6 @@ State transitions must be persisted. Worker leases and heartbeats remain authori
 
 Already present in the repository: Telegram webhook WSGI entrypoint, allowlisting, owner mapping, MausBot commands, multimodal media routing and a setWebhook/getWebhookInfo registration CLI; task and approval APIs; SQLite queue and worker framework; MCP task/memory/file/media/storyboard/voice tools; multimodal provider contracts and opt-in adapters; private media storage; storyboard/image/render orchestration contracts; dashboard foundations; MausBot's persistent agent/model registries, authenticated catalog/registration/planning API, local model chat endpoint, approval-first task dispatch endpoint, capability router and approval-aware coordinator; and an approval-gated OpenCode HTTP adapter/worker factory.
 
-Still not live: production Telegram HTTPS hosting, target bot credentials and actual webhook registration, plus identity/session proxy, live OpenCode/Hermes/Aider runtimes and trusted worker deployment, real OpenHands/OpenClaw/browser/research adapters, local inference servers/model weights, ComfyUI/FLUX deployment, MOSS-TTS service, production FFmpeg renderer, parallel child-job fan-out and production workflow-worker integration, and persistent production hosting.
+Still not live: production Telegram HTTPS hosting, target bot credentials and actual webhook registration, plus identity/session proxy, live OpenCode/Hermes/Aider model-task execution and trusted worker deployment, real OpenHands/OpenClaw/browser/research adapters, local inference servers/model weights, ComfyUI/FLUX deployment, MOSS-TTS service, production FFmpeg renderer, parallel child-job fan-out and production workflow-worker integration, and persistent production hosting.
 
 **Do not mark an agent as operational until its adapter has passed a live end-to-end test on the target host.**
