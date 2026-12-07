@@ -23,6 +23,21 @@ class LocalProviderConfigTests(unittest.TestCase):
         self.assertEqual([item["data_policy"] for item in available], ["local", "local"])
 
 
+    def test_localai_api_key_is_used_by_vision_asr_and_omni_adapters(self):
+        router = build_local_provider_router({
+            "LOCALAI_API_KEY": "localai-secret",
+            "SAQLAIN_VISION_ENABLED": "1",
+            "SAQLAIN_VISION_BASE_URL": "http://localai:8080/v1",
+            "SAQLAIN_ASR_ENABLED": "1",
+            "SAQLAIN_ASR_BASE_URL": "http://localai:8080/v1",
+            "SAQLAIN_OMNI_ENABLED": "1",
+            "SAQLAIN_OMNI_BASE_URL": "http://localai:8080/v1",
+        })
+        self.assertTrue(all(
+            item.provider.api_key == "localai-secret"
+            for item in router._registrations
+        ))
+
     def test_localai_private_service_can_back_vision_asr_and_omni_adapters(self):
         router = build_local_provider_router({
             "SAQLAIN_VISION_ENABLED": "1",
