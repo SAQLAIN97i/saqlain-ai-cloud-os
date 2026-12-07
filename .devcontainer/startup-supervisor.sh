@@ -6,6 +6,15 @@ cd "$(dirname "$0")/.."
 
 log_file="logs/codespaces-start.log"
 mkdir -p logs
+
+# A kernel-managed lock is released automatically when the process exits or
+# the Codespace stops; unlike a persisted PID file, it cannot become stale.
+exec 9>"logs/.codespaces-start.lock"
+if ! flock -n 9; then
+  echo "MausBot startup supervisor is already active; skipping duplicate launch."
+  exit 0
+fi
+
 echo "Waiting for Docker-in-Docker daemon readiness..."
 
 docker_ready=no
