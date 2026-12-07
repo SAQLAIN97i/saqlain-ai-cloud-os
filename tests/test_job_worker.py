@@ -122,6 +122,7 @@ class WorkerTests(unittest.TestCase):
         result = worker.run_once()
         self.assertEqual(result["job"]["id"], alice["id"])
         self.assertEqual(result["job"]["owner_id"], "alice")
+        self.assertTrue(adapter.called)
         self.assertEqual(self.queue.get(bob["id"], owner_id="bob")["status"], "queued")
 
 if __name__ == "__main__":
