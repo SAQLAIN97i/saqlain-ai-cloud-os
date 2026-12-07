@@ -191,7 +191,7 @@ class SQLiteJobQueue:
         params: list[Any] = [now, now]
         if owner_id is not None:
             query += " AND owner_id=?"
-            params.append(owner_id)
+            params.append(owner_id.strip())
         db.execute(query, params)
 
     def claim_next(
