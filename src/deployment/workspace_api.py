@@ -95,15 +95,21 @@ def build_application(environ: Mapping[str, str] | None = None) -> Callable:
     perception = PerceptionService(assets, build_local_provider_router(env), build_local_video_extractor(env))
     outputs = RenderOutputStore(_data_path(env, "RENDER_OUTPUTS_ROOT", "render-outputs", root))
     mausbot_registry = MausBotRegistry(_data_path(env, "MAUSBOT_REGISTRY_PATH", "mausbot-registry.json", root))
-    register_local_chat_model(mausbot_registry, default_actor, env)
+    actor_ids = {default_actor}
+    raw_credentials = env.get("SAQLAIN_API_CREDENTIALS_JSON", "").strip()
+    if raw_credentials:
+        credentials = json.loads(raw_credentials)
+        actor_ids.update(spec["actor_id"] for spec in credentials.values())
     local_model_adapters = {}
     local_model_api_key = env.get("SAQLAIN_LOCAL_MODEL_API_KEY") or env.get("LOCALAI_API_KEY") or None
-    for model in mausbot_registry.list_models(default_actor):
-        if model.get("provider", "").lower() == "localai" and model.get("endpoint"):
-            local_model_adapters[model["id"]] = OpenAICompatibleChatAdapter(
-                model["endpoint"], model["model_name"],
-                data_policy="local", api_key=local_model_api_key,
-            )
+    for owner_id in actor_ids:
+        register_local_chat_model(mausbot_registry, owner_id, env)
+        for model in mausbot_registry.list_models(owner_id):
+            if model.get("provider", "").lower() == "localai" and model.get("endpoint"):
+                local_model_adapters[model["id"]] = OpenAICompatibleChatAdapter(
+                    model["endpoint"], model["model_name"],
+                    data_policy="local", api_key=local_model_api_key,
+                )
     mausbot_plans = SQLitePlanStore(_data_path(env, "MAUSBOT_PLAN_STORE_PATH", "mausbot-plans.sqlite3", root))
     mausbot_coordinator = MausBotCoordinator(
         mausbot_registry, model_adapters=local_model_adapters, plan_store=mausbot_plans,
