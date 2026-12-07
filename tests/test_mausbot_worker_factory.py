@@ -36,6 +36,7 @@ class MausBotWorkerFactoryTests(unittest.TestCase):
         with patch.dict(os.environ, self.env(), clear=True):
             supervisor = build_supervisor()
         self.assertIsInstance(supervisor, WorkerSupervisor)
+        self.assertEqual(supervisor.worker.owner_id, "user:alice")
         agents = AgentRegistry(self.root / "agents.json")
         row = next(x for x in agents.list_agents(owner_id="user:alice") if x["id"] == "opencode")
         self.assertEqual(row["state"], "configured")
