@@ -54,6 +54,13 @@ class TelegramMausBotFactoryTests(unittest.TestCase):
         self.assertEqual(handler.coordinator.plan_store.path, str(plan_path))
 
     def test_localai_chat_model_is_registered_for_each_telegram_owner(self):
+        class FakeLocalAI:
+            def __init__(self, endpoint, model_name, **kwargs):
+                self.api_key = kwargs.get("api_key")
+
+            def complete(self, messages, **kwargs):
+                return {"text": "LocalAI Telegram response", "model": "fake-localai"}
+
         with patch.dict(os.environ, {
             "SAQLAIN_DATA_DIR": str(self.root),
             "TELEGRAM_ACTOR_MAP_JSON": '{"111":"user:alice","222":"user:bob"}',
@@ -61,7 +68,9 @@ class TelegramMausBotFactoryTests(unittest.TestCase):
             "SAQLAIN_LOCAL_MODEL_PROVIDER": "LocalAI",
             "SAQLAIN_LOCAL_MODEL_ID": "localai-chat",
             "LOCALAI_API_KEY": "localai-secret",
-        }, clear=True):
+        }, clear=True), patch(
+            "src.deployment.telegram_mausbot.OpenAICompatibleChatAdapter", FakeLocalAI,
+        ):
             handler = build_handler(self.config)
         self.assertEqual(
             handler.registry.list_models("user:alice")[0]["endpoint"],
@@ -75,6 +84,10 @@ class TelegramMausBotFactoryTests(unittest.TestCase):
             handler.coordinator.model_adapters["localai-chat"].api_key,
             "localai-secret",
         )
+        reply = handler.handle_update({
+            "message": {"from": {"id": 111}, "chat": {"id": 111, "type": "private"}, "text": "/chat hello"}
+        })
+        self.assertEqual(reply["text"], "LocalAI Telegram response")
 
     def test_mapping_must_cover_exact_allowlist(self):
         with patch.dict(os.environ, {
