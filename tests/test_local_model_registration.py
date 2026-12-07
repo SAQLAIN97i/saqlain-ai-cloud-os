@@ -70,8 +70,6 @@ class LocalModelRegistrationTests(unittest.TestCase):
                 "SAQLAIN_LOCAL_MODEL_ENABLED": "1",
                 "SAQLAIN_LOCAL_MODEL_PROVIDER": "LocalAI",
                 "SAQLAIN_LOCAL_MODEL_ID": "localai-chat",
-                "SAQLAIN_LOCAL_MODEL_NAME": "gemma-4-e2b-it-qat-q4_0",
-                "SAQLAIN_LOCAL_MODEL_ENDPOINT": "http://localai:8080/v1",
             })
             self.assertEqual(row["provider"], "LocalAI")
             self.assertEqual(row["endpoint"], "http://localai:8080/v1")
