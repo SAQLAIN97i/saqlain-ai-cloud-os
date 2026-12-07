@@ -32,7 +32,7 @@ jobs:
         run: |
           npm install --global @devcontainers/cli@0.83.3
           devcontainer build --workspace-folder . --image-name saqlain-ai-cloud-os:codespaces-ci
-          docker run --rm --entrypoint /bin/bash saqlain-ai-cloud-os:codespaces-ci -lc 'command -v docker && docker --version && docker compose version'
+          docker run --rm --entrypoint /bin/bash saqlain-ai-cloud-os:codespaces-ci -lc 'python --version && command -v docker && docker --version && docker compose version && command -v flock'
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Validate Docker Compose configuration
