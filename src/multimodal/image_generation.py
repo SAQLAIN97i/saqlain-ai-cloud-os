@@ -421,3 +421,86 @@ class QueuedStoryboardImageAdapter:
             seed=payload.get("seed"),
             heartbeat=heartbeat,
         )
+
+
+class LocalAIImageProvider:
+    """OpenAI-compatible LocalAI image generation adapter.
+
+    Only the trusted LocalAI service endpoint is accepted. Responses must
+    contain bounded base64 image bytes; remote image URLs are never fetched.
+    """
+
+    def __init__(
+        self,
+        model_id: str,
+        *,
+        base_url: str = "http://localai:8080",
+        api_key: str | None = None,
+        timeout_seconds: int = 900,
+    ):
+        if not isinstance(model_id, str) or not model_id.strip() or len(model_id) > 200:
+            raise ValueError("A valid LocalAI image model identifier is required.")
+        if not isinstance(timeout_seconds, int) or isinstance(timeout_seconds, bool) or not 1 <= timeout_seconds <= 3600:
+            raise ValueError("LocalAI image timeout must be between 1 and 3600 seconds.")
+        self.model_id = model_id.strip()
+        self.base_url = _local_base_url(base_url)
+        self.api_key = _validate_api_key(api_key)
+        self.timeout_seconds = timeout_seconds
+
+    def generate(
+        self,
+        prompt: str,
+        *,
+        negative_prompt: str = "",
+        width: int = 720,
+        height: int = 1280,
+        seed: int | None = None,
+        heartbeat: Callable[[], bool] | None = None,
+    ) -> GeneratedImage:
+        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > _MAX_PROMPT_LENGTH:
+            raise ValueError(f"Image prompt must contain 1–{_MAX_PROMPT_LENGTH} characters.")
+        if not isinstance(negative_prompt, str) or len(negative_prompt) > _MAX_PROMPT_LENGTH:
+            raise ValueError("Negative image prompt is too long.")
+        ComfyUIImageProvider._dimensions(width, height)
+        if seed is not None and (not isinstance(seed, int) or isinstance(seed, bool) or not 0 <= seed <= 2**32 - 1):
+            raise ValueError("Image seed must be an unsigned 32-bit integer.")
+        if heartbeat is not None and heartbeat() is False:
+            raise RuntimeError("Image generation job lease was lost.")
+        payload = {
+            "model": self.model_id,
+            "prompt": prompt.strip(),
+            "size": f"{width}x{height}",
+            "response_format": "b64_json",
+        }
+        if negative_prompt:
+            payload["negative_prompt"] = negative_prompt
+        if seed is not None:
+            payload["seed"] = seed
+        headers = {"Content-Type": "application/json", "Accept": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = "Bearer " + self.api_key
+        request = Request(
+            self.base_url + "/v1/images/generations",
+            data=json.dumps(payload, separators=(",", ":")).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        try:
+            with _open_local(request, timeout=self.timeout_seconds) as response:
+                raw = response.read(_MAX_JSON_RESPONSE_BYTES + 1)
+        except (HTTPError, URLError, TimeoutError, OSError) as exc:
+            raise RuntimeError("LocalAI image generation request failed.") from exc
+        if len(raw) > _MAX_JSON_RESPONSE_BYTES:
+            raise RuntimeError("LocalAI returned an oversized image response.")
+        try:
+            result = json.loads(raw.decode("utf-8"))
+            encoded = result["data"][0]["b64_json"]
+            image_bytes = base64.b64decode(encoded, validate=True)
+        except (UnicodeDecodeError, json.JSONDecodeError, KeyError, IndexError, TypeError, ValueError) as exc:
+            raise RuntimeError("LocalAI returned an invalid base64 image response.") from exc
+        if not image_bytes or len(image_bytes) > _MAX_IMAGE_RESPONSE_BYTES:
+            raise RuntimeError("LocalAI image output is empty or exceeds the image size limit.")
+        mime_type = ComfyUIImageProvider._image_type(image_bytes)
+        if heartbeat is not None and heartbeat() is False:
+            raise RuntimeError("Image generation job lease was lost.")
+        return GeneratedImage(self.model_id, str(uuid.uuid4()), seed, mime_type, image_bytes)
