@@ -75,6 +75,7 @@ class LocalModelRegistrationTests(unittest.TestCase):
             self.assertEqual(row["endpoint"], "http://localai:8080/v1")
             self.assertEqual(row["model_name"], "gemma-4-e2b-it-qat-q4_0")
             self.assertEqual(row["capabilities"], ["general"])
+            self.assertIsNone(row["license"])
 
     def test_workspace_factory_injects_localai_api_key_into_chat_adapter(self):
         with tempfile.TemporaryDirectory() as temp:
