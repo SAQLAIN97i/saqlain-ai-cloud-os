@@ -150,5 +150,37 @@ class MausBotModelRoutingTests(unittest.TestCase):
                 )
 
 
+    def test_coordinator_builds_adapter_for_registered_local_endpoint(self):
+        from unittest.mock import patch
+        import tempfile
+        from pathlib import Path
+
+        class FakeModel:
+            def __init__(self, endpoint, model_name, **kwargs):
+                self.endpoint = endpoint
+                self.model_name = model_name
+
+            def complete(self, messages, **kwargs):
+                return {"text": "dynamic local response", "model": self.model_name}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            registry = MausBotRegistry(Path(tmp) / "models.json")
+            registry.register_model(
+                "qwen-local", "llama.cpp", "Qwen/Qwen3-4B-GGUF:Q4_K_M",
+                ["general", "coding", "reasoning"], owner_id="alice",
+                endpoint="http://llama:8080/v1", data_policy="local",
+            )
+            coordinator = MausBotCoordinator(registry)
+            with patch("src.mausbot.control.OpenAICompatibleChatAdapter", FakeModel):
+                result = coordinator.complete_with_model(
+                    [{"role": "user", "content": "Hello"}], ["general"],
+                    owner_id="alice",
+                )
+            self.assertEqual(result["model_id"], "qwen-local")
+            self.assertEqual(result["text"], "dynamic local response")
+            self.assertEqual(result["provider"], "llama.cpp")
+            self.assertEqual(coordinator.model_adapters["qwen-local"].endpoint, "http://llama:8080/v1")
+
+
 if __name__ == "__main__":
     unittest.main()
