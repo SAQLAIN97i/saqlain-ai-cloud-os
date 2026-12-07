@@ -59,7 +59,7 @@ if [[ "$other_agents_enabled" == "yes" ]]; then
 fi
 if [[ "$local_model_enabled" != "yes" ]] && { [[ "$hermes_enabled" == "yes" ]] || [[ "$openclaw_enabled" == "yes" ]] || [[ "$opencode_enabled" == "yes" ]] || [[ "$aider_enabled" == "yes" ]]; }; then
   docker compose --profile agent-worker stop agent-worker >/dev/null 2>&1 || true
-  echo "An agent runtime is enabled but SAQLAIN_LOCAL_MODEL_ENABLED is off. Enable the local model or disable OpenCode, Hermes and OpenClaw."
+  echo "An agent runtime is enabled but SAQLAIN_LOCAL_MODEL_ENABLED is off. Enable the local model or disable Aider, OpenCode, Hermes and OpenClaw."
   exit 1
 fi
 
