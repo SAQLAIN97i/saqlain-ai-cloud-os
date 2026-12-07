@@ -90,6 +90,33 @@ class MausBotControlTests(unittest.TestCase):
         self.assertEqual(result["result"]["echo"], "hello")
         self.assertEqual(result["result"]["owner_id"], "alice")
 
+    def test_caller_context_cannot_override_trusted_execution_identity(self):
+        class ContextAdapter:
+            def __init__(self):
+                self.context = None
+            def execute(self, payload, context):
+                self.context = dict(context)
+                return {"ok": True}
+
+        adapter = ContextAdapter()
+        coordinator = MausBotCoordinator(self.registry, {"opencode": adapter}, approval_verifier=lambda plan: True)
+        plan = coordinator.plan("Read code", ["coding"], owner_id="alice")
+        result = coordinator.execute(plan, {}, context={
+            "owner_id": "bob",
+            "agent_id": "research",
+            "plan_id": "forged-plan",
+            "data_classification": "public",
+            "model": {"id": "unapproved-model"},
+            "trace_id": "trace-123",
+        })
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(adapter.context["owner_id"], "alice")
+        self.assertEqual(adapter.context["agent_id"], "opencode")
+        self.assertEqual(adapter.context["plan_id"], plan["plan_id"])
+        self.assertEqual(adapter.context["data_classification"], "internal")
+        self.assertIsNone(adapter.context["model"])
+        self.assertEqual(adapter.context["trace_id"], "trace-123")
+
     def test_missing_adapter_fails_closed(self):
         coordinator = MausBotCoordinator(self.registry, approval_verifier=lambda plan: True)
         plan = coordinator.plan("Edit code", ["coding"], owner_id="alice")
