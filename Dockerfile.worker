@@ -50,8 +50,20 @@ RUN python -m pip install --upgrade pip \
 COPY --chown=saqlain:saqlain . .
 
 USER saqlain
-RUN curl -fsSL https://hermes-agent.nousresearch.com/install.sh -o /tmp/hermes-install.sh \
-    && bash /tmp/hermes-install.sh --non-interactive --skip-computer-use --verbose \
+RUN --mount=type=cache,target=/tmp/.cache/uv \
+    curl -fsSL https://hermes-agent.nousresearch.com/install.sh -o /tmp/hermes-install.sh \
+    && bash /tmp/hermes-install.sh --non-interactive --skip-computer-use --verbose --stage prerequisites \
+    && bash /tmp/hermes-install.sh --non-interactive --skip-computer-use --verbose --stage repository \
+    && test -f /app/.hermes/hermes-agent/pm/runtime_stage.py \
+    && sed -i 's/timeout=600/timeout=86400/g' /app/.hermes/hermes-agent/pm/runtime_stage.py \
+    && grep -q 'timeout=86400' /app/.hermes/hermes-agent/pm/runtime_stage.py \
+    && bash /tmp/hermes-install.sh --non-interactive --skip-computer-use --verbose --stage venv \
+    && bash /tmp/hermes-install.sh --non-interactive --skip-computer-use --verbose --stage python-deps \
+    && bash /tmp/hermes-install.sh --non-interactive --skip-computer-use --verbose --stage config \
+    && bash /tmp/hermes-install.sh --non-interactive --skip-computer-use --verbose --stage products \
+    && bash /tmp/hermes-install.sh --non-interactive --skip-computer-use --verbose --stage setup \
+    && bash /tmp/hermes-install.sh --non-interactive --skip-computer-use --verbose --stage gateway \
+    && bash /tmp/hermes-install.sh --non-interactive --skip-computer-use --verbose --stage complete \
     && rm -f /tmp/hermes-install.sh \
     && hermes --version
 
