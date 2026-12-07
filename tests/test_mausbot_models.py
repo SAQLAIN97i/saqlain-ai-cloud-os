@@ -95,6 +95,15 @@ class OpenAICompatibleChatAdapterTests(unittest.TestCase):
         self.assertEqual(result["text"], "Hello from local Qwen.")
         self.assertEqual(self.requests[0][0].full_url, "http://llama:8080/v1/chat/completions")
 
+    def test_accepts_trusted_private_localai_chat_endpoint(self):
+        adapter = OpenAICompatibleChatAdapter(
+            "http://localai:8080/v1", "gemma-4-e2b-it-qat-q4_0",
+            http_open=self.fake_open,
+        )
+        result = adapter.complete([{"role": "user", "content": "hello"}])
+        self.assertEqual(result["text"], "Hello from local Qwen.")
+        self.assertEqual(self.requests[0][0].full_url, "http://localai:8080/v1/chat/completions")
+
     def test_rejects_oversized_and_invalid_provider_responses(self):
         adapter = OpenAICompatibleChatAdapter(
             "http://127.0.0.1:8000/v1", "model",
