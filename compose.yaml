@@ -99,6 +99,37 @@ services:
     tmpfs:
       - /tmp:size=256m,mode=1777
 
+  # Optional unified local inference engine for text, vision, speech and media.
+  # No host port is published; only trusted Compose services can reach this API.
+  # Models and backend artifacts persist in named volumes and are installed on demand.
+  localai:
+    image: localai/localai:v5.0.0
+    profiles: ["localai"]
+    environment:
+      LOCALAI_ADDRESS: 0.0.0.0:8080
+      LOCALAI_MODELS_PATH: /models
+      LOCALAI_BACKENDS_PATH: /backends
+      LOCALAI_CONFIG_DIR: /configuration
+      LOCALAI_DATA_PATH: /data
+    volumes:
+      - localai-models:/models
+      - localai-backends:/backends
+      - localai-configuration:/configuration
+      - localai-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/readyz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+
   # The reviewed Codespaces worker image includes Hermes CLI; additional agent
   # CLIs must be added to a derived image before their adapters are enabled.
   agent-worker:
