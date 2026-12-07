@@ -15,7 +15,7 @@ from src.multimodal.router import ProviderRegistration, ProviderRouter
 from src.multimodal.providers.tts import MossTTSProvider, MossTTSRendererAdapter
 from src.video.assets import MediaAssetStore
 from src.multimodal.voice_library import VoiceLibraryStore
-from src.multimodal.image_generation import ComfyUIImageProvider, StoryboardImageGenerator
+from src.multimodal.image_generation import ComfyUIImageProvider, LocalAIImageProvider, StoryboardImageGenerator
 from src.multimodal.video_extractor import FFmpegVideoExtractor
 from src.video.projects import VideoProjectStore
 
@@ -144,11 +144,21 @@ def build_local_ffmpeg_renderer(
     return FFmpegRenderer(ffmpeg_binary=ffmpeg_binary, speech_synthesizer=synthesizer)
 
 
-def build_local_comfy_image_provider(environ: Mapping[str, str] | None = None) -> ComfyUIImageProvider | None:
-    """Load a trusted ComfyUI API workflow only when image generation is enabled."""
+def build_local_comfy_image_provider(environ: Mapping[str, str] | None = None) -> ComfyUIImageProvider | LocalAIImageProvider | None:
+    """Build the selected trusted local image backend only when explicitly enabled."""
     env = os.environ if environ is None else environ
     if not _enabled(env, "SAQLAIN_IMAGE_ENABLED"):
         return None
+    image_provider = env.get("SAQLAIN_IMAGE_PROVIDER", "comfyui").strip().lower()
+    if image_provider == "localai":
+        return LocalAIImageProvider(
+            env.get("SAQLAIN_IMAGE_MODEL_ID", "stable-diffusion-3-medium"),
+            base_url=env.get("SAQLAIN_IMAGE_BASE_URL", "http://localai:8080"),
+            api_key=env.get("SAQLAIN_IMAGE_API_KEY") or None,
+            timeout_seconds=int(env.get("SAQLAIN_IMAGE_TIMEOUT_SECONDS", "900")),
+        )
+    if image_provider != "comfyui":
+        raise ValueError("SAQLAIN_IMAGE_PROVIDER must be comfyui or localai.")
     workflow_path = Path(env.get("SAQLAIN_IMAGE_WORKFLOW_PATH", "")).expanduser()
     if not workflow_path.is_absolute():
         raise ValueError("SAQLAIN_IMAGE_WORKFLOW_PATH must be an absolute trusted path.")
