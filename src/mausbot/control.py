@@ -595,13 +595,15 @@ class MausBotCoordinator:
         adapter = self.adapters.get(agent["adapter"])
         if adapter is None:
             return {"status": "adapter_unavailable", "plan_id": plan.get("plan_id"), "adapter": agent["adapter"]}
-        execution_context = {
+        # Caller context may add non-authoritative metadata, but it must never
+        # override identity, routing or data-policy fields derived from the
+        # immutable plan. Keep trusted fields authoritative at the adapter edge.
+        execution_context = dict(context or {})
+        execution_context.update({
             "plan_id": plan["plan_id"], "owner_id": plan["owner_id"],
             "agent_id": agent_id, "model": plan.get("model"),
             "data_classification": plan.get("data_classification"),
-        }
-        if context:
-            execution_context.update(context)
+        })
         # Claim atomically before crossing the adapter boundary.
         if not self.plan_store.claim(plan):
             raise ValueError("Plan is already running, completed, failed, or was replayed.")
