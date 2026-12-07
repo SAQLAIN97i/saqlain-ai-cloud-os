@@ -20,8 +20,6 @@ from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.multimodal.voice_library import VoiceLibraryStore
 from src.multimodal.pipeline import PerceptionService
 from src.multimodal.config import build_local_provider_router, build_local_video_extractor
-from src.multimodal.pipeline import PerceptionService
-from src.multimodal.config import build_local_provider_router
 from src.tasks.api import create_app
 from src.tasks.store import TaskStore
 from src.video.assets import MediaAssetStore
@@ -29,6 +27,7 @@ from src.video.outputs import RenderOutputStore
 from src.video.projects import VideoProjectStore
 from src.mausbot.control import MausBotCoordinator, MausBotRegistry, SQLitePlanStore
 from src.mausbot.http import MausBotHTTPAPI
+from src.mausbot.models import OpenAICompatibleChatAdapter
 from src.deployment.local_model import register_local_chat_model
 
 
@@ -97,8 +96,18 @@ def build_application(environ: Mapping[str, str] | None = None) -> Callable:
     outputs = RenderOutputStore(_data_path(env, "RENDER_OUTPUTS_ROOT", "render-outputs", root))
     mausbot_registry = MausBotRegistry(_data_path(env, "MAUSBOT_REGISTRY_PATH", "mausbot-registry.json", root))
     register_local_chat_model(mausbot_registry, default_actor, env)
+    local_model_adapters = {}
+    local_model_api_key = env.get("SAQLAIN_LOCAL_MODEL_API_KEY") or None
+    for model in mausbot_registry.list_models(default_actor):
+        if model.get("provider", "").lower() == "localai" and model.get("endpoint"):
+            local_model_adapters[model["id"]] = OpenAICompatibleChatAdapter(
+                model["endpoint"], model["model_name"],
+                data_policy="local", api_key=local_model_api_key,
+            )
     mausbot_plans = SQLitePlanStore(_data_path(env, "MAUSBOT_PLAN_STORE_PATH", "mausbot-plans.sqlite3", root))
-    mausbot_coordinator = MausBotCoordinator(mausbot_registry, plan_store=mausbot_plans)
+    mausbot_coordinator = MausBotCoordinator(
+        mausbot_registry, model_adapters=local_model_adapters, plan_store=mausbot_plans,
+    )
 
     workspace_app = create_app(
         tasks,
