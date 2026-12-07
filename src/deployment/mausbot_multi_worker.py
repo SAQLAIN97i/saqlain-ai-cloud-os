@@ -242,7 +242,7 @@ def build_supervisor() -> WorkerSupervisor:
 
     worker_id = os.environ.get("SAQLAIN_WORKER_ID", socket.gethostname() or "mausbot-multi-agent-worker")
     worker = Worker(queue, agents, adapters, worker_id, lease_seconds=lease_seconds,
-                    tasks=tasks, mausbot_plan_store=plan_store)
+                    tasks=tasks, mausbot_plan_store=plan_store, owner_id=actor_id)
     return WorkerSupervisor(
         worker,
         idle_poll_seconds=float(os.environ.get("SAQLAIN_WORKER_IDLE_POLL_SECONDS", "2")),
