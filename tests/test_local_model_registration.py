@@ -110,5 +110,24 @@ class LocalModelRegistrationTests(unittest.TestCase):
             self.assertEqual(payload["models"][0]["data_policy"], "local")
 
 
+    def test_workspace_factory_registers_local_model_for_every_api_actor(self):
+        with tempfile.TemporaryDirectory() as temp:
+            token_a, token_b = "A" * 48, "B" * 48
+            app = build_application({
+                "SAQLAIN_DATA_DIR": temp,
+                "SAQLAIN_API_CREDENTIALS_JSON": json.dumps({
+                    token_a: {"actor_id": "owner:a", "role": "admin"},
+                    token_b: {"actor_id": "owner:b", "role": "user"},
+                }),
+                "SAQLAIN_LOCAL_MODEL_ENABLED": "1",
+            })
+            status_a, result_a = api_request(app, token_a, "/mausbot/models")
+            status_b, result_b = api_request(app, token_b, "/mausbot/models")
+            self.assertTrue(status_a.startswith("200"))
+            self.assertTrue(status_b.startswith("200"))
+            self.assertEqual(result_a["models"][0]["id"], "qwen3-4b-local")
+            self.assertEqual(result_b["models"][0]["id"], "qwen3-4b-local")
+
+
 if __name__ == "__main__":
     unittest.main()
