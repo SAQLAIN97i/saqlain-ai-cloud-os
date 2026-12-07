@@ -30,6 +30,8 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
         caddy = self.compose.split("  caddy:\n", 1)[1].split("  # CPU-only local text model", 1)[0]
         self.assertNotIn("env_file:", api)
         self.assertIn("SAQLAIN_API_TOKEN:", api)
+        self.assertIn("SAQLAIN_API_CREDENTIALS_JSON:", api)
+        self.assertIn("next(iter", api)
         self.assertIn("LOCALAI_API_KEY:", api)
         self.assertNotIn("TELEGRAM_BOT_TOKEN:", api)
         self.assertNotIn("env_file:", telegram)
