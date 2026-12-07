@@ -28,6 +28,8 @@ jobs:
           bash -n .devcontainer/launch.sh
           bash -n .devcontainer/startup-supervisor.sh
           bash -n scripts/start-agent-worker.sh
+          test -f .devcontainer/Dockerfile
+          grep -q 'dl.yarnpkg.com' .devcontainer/Dockerfile
       - name: Build the actual Codespaces Dev Container
         run: |
           npm install --global @devcontainers/cli@0.83.3
