@@ -113,6 +113,8 @@ class WorkerTests(unittest.TestCase):
 
 
     def test_worker_never_claims_another_owners_job(self):
+        self.agents.register("research", "Alice Research", "Research", owner_id="alice")
+        self.agents.update_state("research", "configured", owner_id="alice")
         alice = self.queue.enqueue("alice-task", "research", {"prompt": "alice"}, owner_id="alice")
         bob = self.queue.enqueue("bob-task", "research", {"prompt": "bob"}, owner_id="bob")
         adapter = EchoAdapter()
