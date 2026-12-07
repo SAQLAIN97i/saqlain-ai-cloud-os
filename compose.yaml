@@ -130,6 +130,64 @@ services:
     tmpfs:
       - /tmp:size=512m,mode=1777
 
+  # Optional persistent video render/storyboard worker. Use with --profile video-worker.
+  # It shares only the durable app data and explicitly allowlisted media settings.
+  video-worker:
+    image: saqlain-ai-cloud-os:local
+    profiles: ["video-worker"]
+    command: ["python", "-m", "src.jobs.runner"]
+    environment:
+      SAQLAIN_DATA_DIR: /var/lib/saqlain-ai-cloud-os
+      SAQLAIN_WORKER_FACTORY: src.deployment.video_worker:build_supervisor
+      SAQLAIN_WORKER_ID: ${SAQLAIN_VIDEO_WORKER_ID:-video-worker}
+      SAQLAIN_WORKER_LEASE_SECONDS: ${SAQLAIN_WORKER_LEASE_SECONDS:-3600}
+      SAQLAIN_WORKER_IDLE_POLL_SECONDS: ${SAQLAIN_WORKER_IDLE_POLL_SECONDS:-2}
+      JOB_QUEUE_PATH: ${JOB_QUEUE_PATH:-}
+      AGENT_REGISTRY_PATH: ${AGENT_REGISTRY_PATH:-}
+      TASK_STORE_PATH: ${TASK_STORE_PATH:-}
+      VIDEO_PROJECTS_PATH: ${VIDEO_PROJECTS_PATH:-}
+      MEDIA_ASSETS_ROOT: ${MEDIA_ASSETS_ROOT:-}
+      RENDER_OUTPUTS_ROOT: ${RENDER_OUTPUTS_ROOT:-}
+      VOICE_LIBRARY_PATH: ${VOICE_LIBRARY_PATH:-}
+      FFMPEG_BINARY: ${FFMPEG_BINARY:-ffmpeg}
+      LOCALAI_API_KEY: ${LOCALAI_API_KEY:-}
+      SAQLAIN_TTS_ENABLED: ${SAQLAIN_TTS_ENABLED:-0}
+      SAQLAIN_TTS_MODEL_ID: ${SAQLAIN_TTS_MODEL_ID:-OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5}
+      SAQLAIN_TTS_BASE_URL: ${SAQLAIN_TTS_BASE_URL:-http://127.0.0.1:8002}
+      SAQLAIN_TTS_API_KEY: ${SAQLAIN_TTS_API_KEY:-}
+      SAQLAIN_TTS_TIMEOUT_SECONDS: ${SAQLAIN_TTS_TIMEOUT_SECONDS:-900}
+      SAQLAIN_TTS_DEFAULT_LANGUAGE: ${SAQLAIN_TTS_DEFAULT_LANGUAGE:-}
+      SAQLAIN_IMAGE_ENABLED: ${SAQLAIN_IMAGE_ENABLED:-0}
+      SAQLAIN_IMAGE_PROVIDER: ${SAQLAIN_IMAGE_PROVIDER:-comfyui}
+      SAQLAIN_IMAGE_MODEL_ID: ${SAQLAIN_IMAGE_MODEL_ID:-black-forest-labs/FLUX.1-schnell}
+      SAQLAIN_IMAGE_BASE_URL: ${SAQLAIN_IMAGE_BASE_URL:-http://127.0.0.1:8188}
+      SAQLAIN_IMAGE_API_KEY: ${SAQLAIN_IMAGE_API_KEY:-}
+      SAQLAIN_IMAGE_TIMEOUT_SECONDS: ${SAQLAIN_IMAGE_TIMEOUT_SECONDS:-900}
+      SAQLAIN_IMAGE_POLL_SECONDS: ${SAQLAIN_IMAGE_POLL_SECONDS:-1}
+      SAQLAIN_IMAGE_WORKFLOW_PATH: ${SAQLAIN_IMAGE_WORKFLOW_PATH:-}
+      SAQLAIN_IMAGE_PROMPT_NODE_ID: ${SAQLAIN_IMAGE_PROMPT_NODE_ID:-}
+      SAQLAIN_IMAGE_PROMPT_INPUT: ${SAQLAIN_IMAGE_PROMPT_INPUT:-text}
+      SAQLAIN_IMAGE_NEGATIVE_NODE_ID: ${SAQLAIN_IMAGE_NEGATIVE_NODE_ID:-}
+      SAQLAIN_IMAGE_NEGATIVE_INPUT: ${SAQLAIN_IMAGE_NEGATIVE_INPUT:-text}
+      SAQLAIN_IMAGE_SIZE_NODE_ID: ${SAQLAIN_IMAGE_SIZE_NODE_ID:-}
+      SAQLAIN_IMAGE_WIDTH_INPUT: ${SAQLAIN_IMAGE_WIDTH_INPUT:-width}
+      SAQLAIN_IMAGE_HEIGHT_INPUT: ${SAQLAIN_IMAGE_HEIGHT_INPUT:-height}
+      SAQLAIN_IMAGE_SEED_NODE_ID: ${SAQLAIN_IMAGE_SEED_NODE_ID:-}
+      SAQLAIN_IMAGE_SEED_INPUT: ${SAQLAIN_IMAGE_SEED_INPUT:-seed}
+    volumes:
+      - app-data:/var/lib/saqlain-ai-cloud-os
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    depends_on:
+      api:
+        condition: service_healthy
+
   # The reviewed Codespaces worker image includes Hermes CLI; additional agent
   # CLIs must be added to a derived image before their adapters are enabled.
   agent-worker:
