@@ -110,7 +110,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Implement approval-gated OpenClaw Gateway adapter and worker (live Gateway validation pending)
 - [x] Implement approval-gated OpenHands CLI adapter and worker (live CLI/model host validation pending)
 - [x] Add generic approval-gated MCP stdio adapter for third-party agent servers
-- [ ] Implement trusted execution adapters for OpenHands, OpenClaw, Aider and other selected agents
+- [x] Implement approval-gated execution adapters for OpenHands, OpenClaw, Aider and other selected agents (live host/runtime validation remains separate)
 - [ ] Install and validate a pinned Hermes Agent runtime
 - [ ] Verify the MCP workspace adapter against a live Hermes process
 - [x] Add foundational agent registry and approval records (execution/auth integration still pending)
