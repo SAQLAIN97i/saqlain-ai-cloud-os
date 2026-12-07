@@ -9,6 +9,8 @@ from src.agents.registry import AgentRegistry
 from src.approvals.store import ApprovalStore
 from src.jobs.sqlite_queue import SQLiteJobQueue
 from src.mausbot.control import MausBotCoordinator, MausBotRegistry, SQLitePlanStore
+from src.mausbot.models import OpenAICompatibleChatAdapter
+from src.deployment.local_model import register_local_chat_model
 from src.multimodal.config import build_local_provider_router, build_local_video_extractor
 from src.multimodal.pipeline import PerceptionService
 from src.video.assets import MediaAssetStore
@@ -63,12 +65,24 @@ def build_handler(config: TelegramConfig) -> MausBotTelegramHandler:
         os.chmod(root, 0o700)
 
     registry = MausBotRegistry(_path("MAUSBOT_REGISTRY_PATH", "mausbot-registry.json", root))
+    owner_map = _owner_map(config)
+    model_adapters = {}
+    for owner_id in set(owner_map.values()):
+        local_model = register_local_chat_model(registry, owner_id, os.environ)
+        if local_model and local_model.get("provider", "").lower() == "localai":
+            model_adapters[local_model["id"]] = OpenAICompatibleChatAdapter(
+                local_model["endpoint"], local_model["model_name"],
+                data_policy="local",
+                api_key=os.environ.get("SAQLAIN_LOCAL_MODEL_API_KEY") or os.environ.get("LOCALAI_API_KEY") or None,
+            )
     tasks = TaskStore(_path("TASK_STORE_PATH", "tasks.json", root))
     agents = AgentRegistry(_path("AGENT_REGISTRY_PATH", "agents.json", root))
     queue = SQLiteJobQueue(_path("JOB_QUEUE_PATH", "jobs.sqlite3", root))
     approvals = ApprovalStore(_path("APPROVAL_STORE_PATH", "approvals.json", root))
     plan_store = SQLitePlanStore(_path("MAUSBOT_PLAN_STORE_PATH", "mausbot-plans.sqlite3", root))
-    coordinator = MausBotCoordinator(registry, plan_store=plan_store)
+    coordinator = MausBotCoordinator(
+        registry, model_adapters=model_adapters, plan_store=plan_store,
+    )
     media_assets = MediaAssetStore(_path("MEDIA_ASSETS_ROOT", "media-assets", root))
     perception = PerceptionService(media_assets, build_local_provider_router(), build_local_video_extractor())
     max_media_bytes = int(os.environ.get("TELEGRAM_MEDIA_MAX_BYTES", "20000000"))
@@ -81,7 +95,7 @@ def build_handler(config: TelegramConfig) -> MausBotTelegramHandler:
         raise ValueError("TELEGRAM_MEDIA_BACKGROUND must be a boolean value.")
     return MausBotTelegramHandler(
         coordinator, registry, tasks, agents, queue, approvals,
-        _owner_map(config), bot_token=config.bot_token,
+        owner_map, bot_token=config.bot_token,
         media_assets=media_assets, perception_service=perception,
         max_media_bytes=max_media_bytes, media_background=media_background,
         max_concurrent_media_jobs=int(os.environ.get("TELEGRAM_MEDIA_MAX_CONCURRENT", "2")),
