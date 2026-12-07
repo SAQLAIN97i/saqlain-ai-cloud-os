@@ -77,6 +77,24 @@ class LocalModelRegistrationTests(unittest.TestCase):
             self.assertEqual(row["endpoint"], "http://localai:8080/v1")
             self.assertEqual(row["model_name"], "gemma-4-e2b-it-qat-q4_0")
 
+    def test_workspace_factory_injects_localai_api_key_into_chat_adapter(self):
+        with tempfile.TemporaryDirectory() as temp:
+            app = build_application({
+                "SAQLAIN_DATA_DIR": temp,
+                "SAQLAIN_API_TOKEN": "K" * 48,
+                "SAQLAIN_ACTOR_ID": "user:owner",
+                "SAQLAIN_LOCAL_MODEL_ENABLED": "1",
+                "SAQLAIN_LOCAL_MODEL_PROVIDER": "LocalAI",
+                "SAQLAIN_LOCAL_MODEL_ID": "localai-chat",
+                "SAQLAIN_LOCAL_MODEL_NAME": "gemma-4-e2b-it-qat-q4_0",
+                "SAQLAIN_LOCAL_MODEL_ENDPOINT": "http://localai:8080/v1",
+                "LOCALAI_API_KEY": "localai-secret",
+            })
+            self.assertEqual(
+                app.coordinator.model_adapters["localai-chat"].api_key,
+                "localai-secret",
+            )
+
     def test_workspace_api_exposes_registered_local_model(self):
         with tempfile.TemporaryDirectory() as temp:
             token = "L" * 48
