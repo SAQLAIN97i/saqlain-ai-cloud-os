@@ -61,9 +61,9 @@ The Codespaces default remains the small CPU-only llama.cpp Qwen profile. LocalA
 
 2. Install a suitable model from LocalAI's gallery. For example, a small text model can be installed with:
 
-   `docker compose exec localai local-ai models install gemma-4-e2b-it-qat-q4_0`
+   `docker compose exec localai curl -fsS http://localhost:8080/models/apply -H 'Content-Type: application/json' -d '{"id":"localai@gemma-4-e2b-it-qat-q4_0"}'`
 
-   Check installed models with `docker compose exec localai local-ai models list`. LocalAI also exposes `GET /v1/models/capabilities`, which reports the capabilities and input/output modalities actually declared by each installed model. Choose model IDs from that response; do not assume every model supports vision, audio, or tools.
+   Check installed models with `docker compose exec localai curl -fsS http://localhost:8080/v1/models`. LocalAI also exposes `GET /v1/models/capabilities`, which reports the capabilities and input/output modalities actually declared by each installed model. Choose model IDs from that response; do not assume every model supports vision, audio, or tools.
 
 3. To route MausBot chat through LocalAI, set these values in the ignored `.env` file (use a new model ID if a different provider is already registered):
 
@@ -108,7 +108,7 @@ The Codespaces default remains the small CPU-only llama.cpp Qwen profile. LocalA
    SAQLAIN_IMAGE_MODEL_ID=<installed-image-model-id>
    ```
 
-6. Restart the API after changing its model settings:
+7. Restart the API after changing its model settings:
 
    `docker compose restart api`
 
