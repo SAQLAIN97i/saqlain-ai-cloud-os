@@ -22,7 +22,7 @@ The Android/Telegram/web clients are interfaces, not compute hosts. The persiste
 | Vision, Omni, ASR and TTS adapters | Implemented as opt-in adapters | Install compatible model server and weights; run capability-specific tests |
 | ComfyUI + FLUX image generation | Adapter and workflow contract implemented | Install ComfyUI, pin workflow/nodes, verify model license and GPU memory |
 | Video storyboard/render orchestration | Queue and storage contracts implemented | Install FFmpeg/FFprobe and a real renderer; test long jobs and crash recovery |
-| Durable multi-step plan/child-job orchestration | Not complete | Persist plans, dependencies, child jobs, retries and aggregate results |
+| Durable multi-step plan/child-job orchestration | Persisted plans, bounded dependency-aware workflows, child-plan claims and aggregate results are implemented; queue job results are now persisted | Validate crash recovery, partial workflow resume policy and end-to-end result delivery on the target host |
 | Production operations | Not complete | HTTPS proxy, process supervisor, backups, quotas, metrics and restore drill |
 
 A catalog entry or adapter class does not mean an agent is installed, healthy or operational.
@@ -119,6 +119,8 @@ Keep a small local model for fast routing/classification and a stronger local mo
 - [ ] Encrypted off-host backups and a tested restore procedure.
 - [ ] Dependency and model revision pinning with license inventory.
 - [ ] Recovery test for process crash, expired lease and partial media render.
+- [ ] Tenant-isolation test proving a worker bound to actor A cannot claim actor B's jobs, even when agent IDs and task IDs collide.
+- [ ] Completed queue results survive process restart and are retrievable only by the owning actor.
 
 ## 7. Acceptance criteria
 
