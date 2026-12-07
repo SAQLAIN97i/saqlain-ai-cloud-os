@@ -23,6 +23,19 @@ class LocalProviderConfigTests(unittest.TestCase):
         self.assertEqual([item["data_policy"] for item in available], ["local", "local"])
 
 
+    def test_localai_private_service_can_back_vision_asr_and_omni_adapters(self):
+        router = build_local_provider_router({
+            "SAQLAIN_VISION_ENABLED": "1",
+            "SAQLAIN_VISION_BASE_URL": "http://localai:8080/v1",
+            "SAQLAIN_ASR_ENABLED": "1",
+            "SAQLAIN_ASR_BASE_URL": "http://localai:8080/v1",
+            "SAQLAIN_OMNI_ENABLED": "1",
+            "SAQLAIN_OMNI_BASE_URL": "http://localai:8080/v1",
+        })
+        available = router.available()
+        self.assertEqual(len(available), 3)
+        self.assertTrue(all(item["data_policy"] == "local" for item in available))
+
     def test_specialist_vision_has_priority_for_image_requests(self):
         router = build_local_provider_router({
             "SAQLAIN_OMNI_ENABLED": "1",
