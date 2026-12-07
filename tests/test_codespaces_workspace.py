@@ -51,6 +51,21 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertNotIn("print(api_token)", script)
         self.assertNotIn("print(webhook_secret)", script)
 
+    def test_localai_profile_is_private_optional_and_persistent(self):
+        compose = (ROOT / "compose.yaml").read_text()
+        service = compose.split("  localai:\\n", 1)[1].split("  # The reviewed Codespaces worker image", 1)[0]
+        self.assertIn('profiles: ["localai"]', service)
+        self.assertIn("image: localai/localai:v5.0.0", service)
+        self.assertIn("localai-models:/models", service)
+        self.assertIn("localai-backends:/backends", service)
+        self.assertIn("localai-configuration:/configuration", service)
+        self.assertIn("localai-data:/data", service)
+        self.assertNotIn("ports:", service)
+        self.assertIn("/readyz", service)
+        docs = (ROOT / "docs" / "FREE_CLOUD_WORKSPACE.md").read_text()
+        self.assertIn("LocalAI multimodal runtime", docs)
+        self.assertIn("never publish the LocalAI port", docs)
+
     def test_docs_disclose_ephemeral_quota_and_agent_gates(self):
         docs = (ROOT / "docs" / "FREE_CLOUD_WORKSPACE.md").read_text()
         self.assertIn("not a permanent server", docs)
