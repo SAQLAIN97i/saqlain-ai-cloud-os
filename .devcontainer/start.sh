@@ -92,7 +92,25 @@ fi
 docker compose up -d --build api
 
 if [[ "$hermes_enabled" == "yes" || "$openclaw_enabled" == "yes" || "$opencode_enabled" == "yes" || "$aider_enabled" == "yes" ]]; then
-  docker compose --profile agent-worker --profile local-model up -d --build agent-worker
+  # Codespaces disks are finite and repeated Docker builds can exhaust them.
+  # Reclaim only stale BuildKit cache and dangling images when free space is low;
+  # never prune named volumes, which contain user data and model downloads.
+  available_kb="$(df -Pk / | awk 'NR == 2 { print $4 }')"
+  if [[ "$available_kb" =~ ^[0-9]+$ ]] && (( available_kb < 6291456 )); then
+    echo "Low disk space detected ($(awk -v kb="$available_kb" 'BEGIN { printf "%.1f GiB", kb/1048576 }') free). Cleaning stale Docker build cache..."
+    docker builder prune -af --filter until=24h || true
+    docker image prune -f || true
+    available_kb="$(df -Pk / | awk 'NR == 2 { print $4 }')"
+    if [[ "$available_kb" =~ ^[0-9]+$ ]] && (( available_kb < 2097152 )); then
+      echo "Less than 2 GiB remains after safe cleanup; skipping worker image build to avoid exhausting the Codespace disk." >&2
+      docker system df || true
+      exit 1
+    fi
+  fi
+  # Keep BuildKit cache enabled: --no-cache needlessly duplicates large layers
+  # and defeats the persistent Hermes package cache.
+  docker compose --profile agent-worker --profile local-model build agent-worker
+  docker compose --profile agent-worker --profile local-model up -d agent-worker
   worker_container="$(docker compose --profile agent-worker --profile local-model ps -q agent-worker)"
   if [[ -z "$worker_container" ]]; then
     echo "MausBot agent worker container was not created."
