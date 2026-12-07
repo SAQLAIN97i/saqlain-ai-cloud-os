@@ -37,6 +37,9 @@ Before deleting a Codespace, export or commit important files from `workspaces/`
 
 The forwarded hostname may change when a Codespace is recreated. Re-register the webhook whenever the public port URL changes. The webhook is unavailable while the Codespace is stopped.
 
+The Telegram adapter registers the configured local MausBot chat model for each allowlisted owner, so /chat can use the same local Qwen or LocalAI model as the workspace API. When LocalAI is enabled, its multimodal provider settings and optional API key are passed to Telegram explicitly; the Telegram container does not receive the workspace API bearer token, agent CLI credentials, or Caddy settings.
+
+
 ## Enable agents safely
 
 The Codespaces worker image installs OpenCode v2, Hermes CLI and OpenClaw Gateway and routes all three to the local Qwen3-4B server without a hosted model API key. The OpenCode server and OpenClaw Gateway bind only to loopback inside the worker container; their generated passwords/tokens are passed only to that worker. Other agent CLIs (Aider and OpenHands) are not bundled; keep them disabled until their runtimes and isolated services are installed. Before enabling another adapter:
