@@ -51,6 +51,63 @@ Hermes is installed in the Codespaces worker image using the [official non-inter
 
 For production-grade per-agent isolation, use dedicated containers and mounts rather than treating a shared worker process as a kernel security boundary. See [worker security boundary](WORKER_SECURITY_BOUNDARY.md).
 
+## Optional LocalAI multimodal runtime
+
+The Codespaces default remains the small CPU-only llama.cpp Qwen profile. LocalAI is an additional, opt-in inference service for deployments that want one OpenAI-compatible API for text, vision, speech, and supported image-generation models. It starts with no model installed, so it does not silently download several large models or consume storage until you choose them.
+
+1. Start the private LocalAI service:
+
+   `docker compose --profile localai up -d localai`
+
+2. Install a suitable model from LocalAI's gallery. For example, a small text model can be installed with:
+
+   `docker compose exec localai local-ai models install gemma-4-e2b-it-qat-q4_0`
+
+   Check installed models with `docker compose exec localai local-ai models list`. LocalAI also exposes `GET /v1/models/capabilities`, which reports the capabilities and input/output modalities actually declared by each installed model. Choose model IDs from that response; do not assume every model supports vision, audio, or tools.
+
+3. To route MausBot chat through LocalAI, set these values in the ignored `.env` file (use a new model ID if a different provider is already registered):
+
+   ```dotenv
+   SAQLAIN_LOCAL_MODEL_ENABLED=1
+   SAQLAIN_LOCAL_MODEL_PROVIDER=LocalAI
+   SAQLAIN_LOCAL_MODEL_ID=localai-chat
+   SAQLAIN_LOCAL_MODEL_NAME=gemma-4-e2b-it-qat-q4_0
+   SAQLAIN_LOCAL_MODEL_ENDPOINT=http://localai:8080/v1
+   ```
+
+4. For image understanding, speech recognition, or an omni model, enable only the capability whose matching model you installed and set its model ID and base URL:
+
+   ```dotenv
+   SAQLAIN_VISION_ENABLED=1
+   SAQLAIN_VISION_BASE_URL=http://localai:8080/v1
+   SAQLAIN_VISION_MODEL_ID=<installed-vision-model-id>
+   SAQLAIN_ASR_ENABLED=1
+   SAQLAIN_ASR_BASE_URL=http://localai:8080/v1
+   SAQLAIN_ASR_MODEL_ID=<installed-transcription-model-id>
+   SAQLAIN_OMNI_ENABLED=1
+   SAQLAIN_OMNI_BASE_URL=http://localai:8080/v1
+   SAQLAIN_OMNI_MODEL_ID=<installed-omni-model-id>
+   ```
+
+5. For storyboard image generation, select the LocalAI image API instead of ComfyUI:
+
+   ```dotenv
+   SAQLAIN_IMAGE_ENABLED=1
+   SAQLAIN_IMAGE_PROVIDER=localai
+   SAQLAIN_IMAGE_BASE_URL=http://localai:8080
+   SAQLAIN_IMAGE_MODEL_ID=<installed-image-model-id>
+   ```
+
+6. Restart the API after changing its model settings:
+
+   `docker compose restart api`
+
+   The API and worker share the private Compose network, but LocalAI has no published host port. Keep it that way: LocalAI authentication is not enabled by this profile, so exposing its port publicly would expose model-management and inference routes. Only trusted services in this Compose project should be allowed to reach it.
+
+LocalAI supports several backends, but capability and hardware support are model-specific. CPU-only inference is available for some backends; large vision, audio, and image-generation models can exceed a small Codespace's RAM, storage, and CPU budget. Install one model at a time and remove unused model assets when finished. The existing FFmpeg video renderer remains the video assembly path; this integration does not claim that text-to-video generation is enabled. TTS can use the LocalAI endpoint only when the selected speech model is compatible with the existing MOSS-TTS request and 48 kHz stereo WAV response contract.
+
+Official model installation and capability references: [LocalAI model gallery](https://localai.io/docs/models/), [model capability discovery](https://localai.io/docs/api/api-discovery/), [image generation API](https://localai.io/docs/models/capabilities/vision/image-generation/).
+
 ## Start, stop and resume
 
 From the Codespace terminal:
