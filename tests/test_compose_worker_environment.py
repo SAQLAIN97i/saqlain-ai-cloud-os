@@ -25,9 +25,9 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
 
 
     def test_api_telegram_and_caddy_receive_separate_environment_allowlists(self):
-        api = self.compose.split("  api:\\n", 1)[1].split("  telegram:\\n", 1)[0]
-        telegram = self.compose.split("  telegram:\\n", 1)[1].split("  # Optional public HTTPS ingress", 1)[0]
-        caddy = self.compose.split("  caddy:\\n", 1)[1].split("  # CPU-only local text model", 1)[0]
+        api = self.compose.split("  api:\n", 1)[1].split("  telegram:\n", 1)[0]
+        telegram = self.compose.split("  telegram:\n", 1)[1].split("  # Optional public HTTPS ingress", 1)[0]
+        caddy = self.compose.split("  caddy:\n", 1)[1].split("  # CPU-only local text model", 1)[0]
         self.assertNotIn("env_file:", api)
         self.assertIn("SAQLAIN_API_TOKEN:", api)
         self.assertIn("LOCALAI_API_KEY:", api)
