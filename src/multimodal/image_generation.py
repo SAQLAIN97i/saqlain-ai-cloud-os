@@ -487,10 +487,10 @@ class LocalAIImageProvider:
         )
         try:
             with _open_local(request, timeout=self.timeout_seconds) as response:
-                raw = response.read(_MAX_JSON_RESPONSE_BYTES + 1)
+                raw = response.read(8_000_001)
         except (HTTPError, URLError, TimeoutError, OSError) as exc:
             raise RuntimeError("LocalAI image generation request failed.") from exc
-        if len(raw) > _MAX_JSON_RESPONSE_BYTES:
+        if len(raw) > 8_000_000:
             raise RuntimeError("LocalAI returned an oversized image response.")
         try:
             result = json.loads(raw.decode("utf-8"))
