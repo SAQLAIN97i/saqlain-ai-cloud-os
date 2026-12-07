@@ -151,7 +151,7 @@ class Worker:
             if claimed_plan is not None:
                 self.mausbot_plan_store.finish(claimed_plan["plan_id"], claimed_plan["owner_id"], True)
             # Refuse to acknowledge if the lease was lost during execution.
-            finished = self.queue.finish(job["id"], self.worker_id, True)
+            finished = self.queue.finish(job["id"], self.worker_id, True, result=result)
             if finished is None:
                 current = self.queue.get(job["id"])
                 self._sync_task(current)
