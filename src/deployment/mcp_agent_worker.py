@@ -96,7 +96,7 @@ def build_supervisor() -> WorkerSupervisor:
 
     worker_id = os.environ.get("SAQLAIN_WORKER_ID", socket.gethostname() or "mcp-agent-worker")
     worker = Worker(queue, agents, {agent_id: job_adapter}, worker_id,
-                    lease_seconds=lease_seconds, tasks=tasks)
+                    lease_seconds=lease_seconds, tasks=tasks, owner_id=actor_id)
     return WorkerSupervisor(
         worker,
         idle_poll_seconds=float(os.environ.get("SAQLAIN_WORKER_IDLE_POLL_SECONDS", "2")),
