@@ -111,6 +111,7 @@ services:
       LOCALAI_BACKENDS_PATH: /backends
       LOCALAI_CONFIG_DIR: /configuration
       LOCALAI_DATA_PATH: /data
+      LOCALAI_API_KEY: ${LOCALAI_API_KEY:-}
     volumes:
       - localai-models:/models
       - localai-backends:/backends
