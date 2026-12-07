@@ -52,12 +52,12 @@ other_agents_enabled="$(awk -F= '
   END { if (found) print "yes"; else print "no" }
 ' .env)"
 
-if [[ "$other_agents_enabled" == "yes" ]] && { [[ "$hermes_enabled" == "yes" ]] || [[ "$openclaw_enabled" == "yes" || "$opencode_enabled" == "yes" ]]; }; then
+if [[ "$other_agents_enabled" == "yes" ]]; then
   docker compose --profile agent-worker stop agent-worker >/dev/null 2>&1 || true
   echo "Unsupported agent flags are enabled. This Codespaces image includes Aider, OpenCode, Hermes and OpenClaw; disable OpenHands and MCP_AGENT until their runtimes are installed."
   exit 1
 fi
-if [[ "$local_model_enabled" != "yes" ]] && { [[ "$hermes_enabled" == "yes" ]] || [[ "$openclaw_enabled" == "yes" ]] || [[ "$opencode_enabled" == "yes" ]]; }; then
+if [[ "$local_model_enabled" != "yes" ]] && { [[ "$hermes_enabled" == "yes" ]] || [[ "$openclaw_enabled" == "yes" ]] || [[ "$opencode_enabled" == "yes" ]] || [[ "$aider_enabled" == "yes" ]]; }; then
   docker compose --profile agent-worker stop agent-worker >/dev/null 2>&1 || true
   echo "An agent runtime is enabled but SAQLAIN_LOCAL_MODEL_ENABLED is off. Enable the local model or disable OpenCode, Hermes and OpenClaw."
   exit 1
@@ -91,7 +91,7 @@ fi
 # registry never advertises an endpoint that is still downloading its weights.
 docker compose up -d --build api
 
-if [[ "$hermes_enabled" == "yes" || "$openclaw_enabled" == "yes" || "$opencode_enabled" == "yes" ]]; then
+if [[ "$hermes_enabled" == "yes" || "$openclaw_enabled" == "yes" || "$opencode_enabled" == "yes" || "$aider_enabled" == "yes" ]]; then
   docker compose --profile agent-worker --profile local-model up -d --build agent-worker
   worker_container="$(docker compose --profile agent-worker --profile local-model ps -q agent-worker)"
   if [[ -z "$worker_container" ]]; then
