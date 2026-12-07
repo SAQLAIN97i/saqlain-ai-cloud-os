@@ -66,6 +66,18 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertIn("LocalAI multimodal runtime", docs)
         self.assertIn("LocalAI has no published host port", docs)
 
+    def test_video_worker_profile_is_optional_and_uses_an_environment_allowlist(self):
+        compose = (ROOT / "compose.yaml").read_text()
+        service = compose.split("  video-worker:\\n", 1)[1].split("  # The reviewed Codespaces worker image", 1)[0]
+        self.assertIn('profiles: ["video-worker"]', service)
+        self.assertIn("src.deployment.video_worker:build_supervisor", service)
+        self.assertIn("app-data:/var/lib/saqlain-ai-cloud-os", service)
+        self.assertIn("SAQLAIN_IMAGE_ENABLED:", service)
+        self.assertIn("SAQLAIN_TTS_ENABLED:", service)
+        self.assertNotIn("TELEGRAM_BOT_TOKEN", service)
+        self.assertNotIn("TELEGRAM_WEBHOOK_SECRET", service)
+        self.assertNotIn("SAQLAIN_API_TOKEN", service)
+
     def test_docs_disclose_ephemeral_quota_and_agent_gates(self):
         docs = (ROOT / "docs" / "FREE_CLOUD_WORKSPACE.md").read_text()
         self.assertIn("not a permanent server", docs)
