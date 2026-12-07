@@ -42,7 +42,7 @@ def build_local_provider_router(environ: Mapping[str, str] | None = None) -> Pro
             OpenAICompatibleOmniProvider(
                 env.get("SAQLAIN_OMNI_MODEL_ID", "Qwen/Qwen3-Omni-30B-A3B-Instruct"),
                 base_url=env.get("SAQLAIN_OMNI_BASE_URL", "http://127.0.0.1:8091/v1"),
-                api_key=env.get("SAQLAIN_OMNI_API_KEY", "EMPTY"),
+                api_key=env.get("SAQLAIN_OMNI_API_KEY") or env.get("LOCALAI_API_KEY") or "EMPTY",
                 timeout_seconds=int(env.get("SAQLAIN_OMNI_TIMEOUT_SECONDS", "900")),
             ),
             data_policy="local",
@@ -53,7 +53,7 @@ def build_local_provider_router(environ: Mapping[str, str] | None = None) -> Pro
             OpenAICompatibleASRProvider(
                 env.get("SAQLAIN_ASR_MODEL_ID", "Qwen/Qwen3-ASR-1.7B"),
                 base_url=env.get("SAQLAIN_ASR_BASE_URL", "http://127.0.0.1:8001/v1"),
-                api_key=env.get("SAQLAIN_ASR_API_KEY", "EMPTY"),
+                api_key=env.get("SAQLAIN_ASR_API_KEY") or env.get("LOCALAI_API_KEY") or "EMPTY",
                 timeout_seconds=int(env.get("SAQLAIN_ASR_TIMEOUT_SECONDS", "180")),
             ),
             data_policy="local",
@@ -64,7 +64,7 @@ def build_local_provider_router(environ: Mapping[str, str] | None = None) -> Pro
             OpenAICompatibleVisionProvider(
                 env.get("SAQLAIN_VISION_MODEL_ID", "Qwen/Qwen3-VL-8B-Instruct"),
                 base_url=env.get("SAQLAIN_VISION_BASE_URL", "http://127.0.0.1:8000/v1"),
-                api_key=env.get("SAQLAIN_VISION_API_KEY", "EMPTY"),
+                api_key=env.get("SAQLAIN_VISION_API_KEY") or env.get("LOCALAI_API_KEY") or "EMPTY",
                 timeout_seconds=int(env.get("SAQLAIN_VISION_TIMEOUT_SECONDS", "120")),
             ),
             data_policy="local",
@@ -98,7 +98,7 @@ def build_local_tts_provider(assets: MediaAssetStore, environ: Mapping[str, str]
         assets,
         env.get("SAQLAIN_TTS_MODEL_ID", "OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5"),
         base_url=env.get("SAQLAIN_TTS_BASE_URL", "http://127.0.0.1:8002"),
-        api_key=env.get("SAQLAIN_TTS_API_KEY", "EMPTY"),
+        api_key=env.get("SAQLAIN_TTS_API_KEY") or env.get("LOCALAI_API_KEY") or "EMPTY",
         timeout_seconds=int(env.get("SAQLAIN_TTS_TIMEOUT_SECONDS", "900")),
     )
 
@@ -154,7 +154,7 @@ def build_local_comfy_image_provider(environ: Mapping[str, str] | None = None) -
         return LocalAIImageProvider(
             env.get("SAQLAIN_IMAGE_MODEL_ID", "stable-diffusion-3-medium"),
             base_url=env.get("SAQLAIN_IMAGE_BASE_URL", "http://localai:8080"),
-            api_key=env.get("SAQLAIN_IMAGE_API_KEY") or None,
+            api_key=env.get("SAQLAIN_IMAGE_API_KEY") or env.get("LOCALAI_API_KEY") or None,
             timeout_seconds=int(env.get("SAQLAIN_IMAGE_TIMEOUT_SECONDS", "900")),
         )
     if image_provider != "comfyui":
