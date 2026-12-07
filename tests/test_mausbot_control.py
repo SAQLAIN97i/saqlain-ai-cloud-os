@@ -99,7 +99,7 @@ class MausBotControlTests(unittest.TestCase):
                 return {"ok": True}
 
         adapter = ContextAdapter()
-        coordinator = MausBotCoordinator(self.registry, {"opencode": adapter})
+        coordinator = MausBotCoordinator(\n            self.registry, {"opencode": adapter}, approval_verifier=lambda plan: True,\n        )
         plan = coordinator.plan("Read code", ["coding"], owner_id="alice")
         result = coordinator.execute(plan, {}, context={
             "owner_id": "bob",
