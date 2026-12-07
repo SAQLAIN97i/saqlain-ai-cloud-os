@@ -3,9 +3,56 @@ services:
     build: .
     image: saqlain-ai-cloud-os:local
     command: ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "8", "--timeout", "120", "src.deployment.workspace_api:application"]
-    env_file: .env
     environment:
+      SAQLAIN_API_TOKEN: ${SAQLAIN_API_TOKEN:-}
+      SAQLAIN_API_CREDENTIALS_JSON: ${SAQLAIN_API_CREDENTIALS_JSON:-}
+      SAQLAIN_ACTOR_ID: ${SAQLAIN_ACTOR_ID:-user:owner}
+      SAQLAIN_API_ROLE: ${SAQLAIN_API_ROLE:-admin}
       SAQLAIN_DATA_DIR: /var/lib/saqlain-ai-cloud-os
+      TASK_STORE_PATH: ${TASK_STORE_PATH:-}
+      APPROVAL_STORE_PATH: ${APPROVAL_STORE_PATH:-}
+      AGENT_REGISTRY_PATH: ${AGENT_REGISTRY_PATH:-}
+      JOB_QUEUE_PATH: ${JOB_QUEUE_PATH:-}
+      VIDEO_PROJECTS_PATH: ${VIDEO_PROJECTS_PATH:-}
+      MEDIA_ASSETS_ROOT: ${MEDIA_ASSETS_ROOT:-}
+      VOICE_LIBRARY_PATH: ${VOICE_LIBRARY_PATH:-}
+      RENDER_OUTPUTS_ROOT: ${RENDER_OUTPUTS_ROOT:-}
+      MAUSBOT_REGISTRY_PATH: ${MAUSBOT_REGISTRY_PATH:-}
+      MAUSBOT_PLAN_STORE_PATH: ${MAUSBOT_PLAN_STORE_PATH:-}
+      MEDIA_ASSET_MAX_BYTES: ${MEDIA_ASSET_MAX_BYTES:-0}
+      LOCALAI_API_KEY: ${LOCALAI_API_KEY:-}
+      SAQLAIN_LOCAL_MODEL_ENABLED: ${SAQLAIN_LOCAL_MODEL_ENABLED:-0}
+      SAQLAIN_LOCAL_MODEL_PROVIDER: ${SAQLAIN_LOCAL_MODEL_PROVIDER:-llama.cpp}
+      SAQLAIN_LOCAL_MODEL_ID: ${SAQLAIN_LOCAL_MODEL_ID:-qwen3-4b-local}
+      SAQLAIN_LOCAL_MODEL_NAME: ${SAQLAIN_LOCAL_MODEL_NAME:-Qwen/Qwen3-4B-GGUF:Q4_K_M}
+      SAQLAIN_LOCAL_MODEL_ENDPOINT: ${SAQLAIN_LOCAL_MODEL_ENDPOINT:-http://llama:8080/v1}
+      SAQLAIN_LOCAL_MODEL_CAPABILITIES: ${SAQLAIN_LOCAL_MODEL_CAPABILITIES:-}
+      SAQLAIN_LOCAL_MODEL_LICENSE: ${SAQLAIN_LOCAL_MODEL_LICENSE:-}
+      SAQLAIN_LOCAL_MODEL_API_KEY: ${SAQLAIN_LOCAL_MODEL_API_KEY:-}
+      SAQLAIN_OMNI_ENABLED: ${SAQLAIN_OMNI_ENABLED:-0}
+      SAQLAIN_OMNI_MODEL_ID: ${SAQLAIN_OMNI_MODEL_ID:-Qwen/Qwen3-Omni-30B-A3B-Instruct}
+      SAQLAIN_OMNI_BASE_URL: ${SAQLAIN_OMNI_BASE_URL:-http://127.0.0.1:8091/v1}
+      SAQLAIN_OMNI_API_KEY: ${SAQLAIN_OMNI_API_KEY:-}
+      SAQLAIN_OMNI_TIMEOUT_SECONDS: ${SAQLAIN_OMNI_TIMEOUT_SECONDS:-900}
+      SAQLAIN_ASR_ENABLED: ${SAQLAIN_ASR_ENABLED:-0}
+      SAQLAIN_ASR_MODEL_ID: ${SAQLAIN_ASR_MODEL_ID:-Qwen/Qwen3-ASR-1.7B}
+      SAQLAIN_ASR_BASE_URL: ${SAQLAIN_ASR_BASE_URL:-http://127.0.0.1:8001/v1}
+      SAQLAIN_ASR_API_KEY: ${SAQLAIN_ASR_API_KEY:-}
+      SAQLAIN_ASR_TIMEOUT_SECONDS: ${SAQLAIN_ASR_TIMEOUT_SECONDS:-180}
+      SAQLAIN_VISION_ENABLED: ${SAQLAIN_VISION_ENABLED:-0}
+      SAQLAIN_VISION_MODEL_ID: ${SAQLAIN_VISION_MODEL_ID:-Qwen/Qwen3-VL-8B-Instruct}
+      SAQLAIN_VISION_BASE_URL: ${SAQLAIN_VISION_BASE_URL:-http://127.0.0.1:8000/v1}
+      SAQLAIN_VISION_API_KEY: ${SAQLAIN_VISION_API_KEY:-}
+      SAQLAIN_VISION_TIMEOUT_SECONDS: ${SAQLAIN_VISION_TIMEOUT_SECONDS:-120}
+      SAQLAIN_VIDEO_EXTRACTOR_ENABLED: ${SAQLAIN_VIDEO_EXTRACTOR_ENABLED:-0}
+      SAQLAIN_FFMPEG_BINARY: ${SAQLAIN_FFMPEG_BINARY:-ffmpeg}
+      SAQLAIN_FFPROBE_BINARY: ${SAQLAIN_FFPROBE_BINARY:-ffprobe}
+      SAQLAIN_VIDEO_MAX_FRAMES: ${SAQLAIN_VIDEO_MAX_FRAMES:-12}
+      SAQLAIN_VIDEO_FRAME_WIDTH: ${SAQLAIN_VIDEO_FRAME_WIDTH:-640}
+      SAQLAIN_VIDEO_MAX_TOTAL_BYTES: ${SAQLAIN_VIDEO_MAX_TOTAL_BYTES:-12000000}
+      SAQLAIN_VIDEO_AUDIO_SAMPLE_SECONDS: ${SAQLAIN_VIDEO_AUDIO_SAMPLE_SECONDS:-30}
+      SAQLAIN_VIDEO_EXTRACTION_TIMEOUT_SECONDS: ${SAQLAIN_VIDEO_EXTRACTION_TIMEOUT_SECONDS:-300}
+      SAQLAIN_IMAGE_ENABLED: ${SAQLAIN_IMAGE_ENABLED:-0}
     volumes:
       - app-data:/var/lib/saqlain-ai-cloud-os
       - ./workspaces:/workspaces
@@ -20,7 +67,7 @@ services:
     tmpfs:
       - /tmp:size=128m,mode=1777
     healthcheck:
-      test: ["CMD", "python", "-c", "import os,urllib.request; req=urllib.request.Request('http://127.0.0.1:8000/health', headers={'Authorization':'Bearer '+os.environ['SAQLAIN_API_TOKEN']}); urllib.request.urlopen(req, timeout=3).read()"]
+      test: ["CMD", "python", "-c", "import json,os,urllib.request; token=os.environ.get('SAQLAIN_API_TOKEN','').strip() or next(iter(json.loads(os.environ.get('SAQLAIN_API_CREDENTIALS_JSON','{}')))); req=urllib.request.Request('http://127.0.0.1:8000/health', headers={'Authorization':'Bearer '+token}); urllib.request.urlopen(req, timeout=3).read()"]
       interval: 20s
       timeout: 5s
       retries: 5
@@ -29,10 +76,57 @@ services:
   telegram:
     image: saqlain-ai-cloud-os:local
     command: ["gunicorn", "--bind", "0.0.0.0:8001", "--workers", "1", "--threads", "8", "--timeout", "120", "src.telegram.wsgi:application"]
-    env_file: .env
     environment:
-      SAQLAIN_DATA_DIR: /var/lib/saqlain-ai-cloud-os
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      TELEGRAM_ALLOWED_USER_IDS: ${TELEGRAM_ALLOWED_USER_IDS:-}
+      TELEGRAM_ACTOR_MAP_JSON: ${TELEGRAM_ACTOR_MAP_JSON:-}
+      TELEGRAM_MEDIA_MAX_BYTES: ${TELEGRAM_MEDIA_MAX_BYTES:-20000000}
+      TELEGRAM_MEDIA_BACKGROUND: ${TELEGRAM_MEDIA_BACKGROUND:-1}
+      TELEGRAM_MEDIA_MAX_CONCURRENT: ${TELEGRAM_MEDIA_MAX_CONCURRENT:-2}
       TELEGRAM_MAUSBOT_ENABLED: "1"
+      SAQLAIN_ACTOR_ID: ${SAQLAIN_ACTOR_ID:-user:owner}
+      SAQLAIN_DATA_DIR: /var/lib/saqlain-ai-cloud-os
+      TASK_STORE_PATH: ${TASK_STORE_PATH:-}
+      APPROVAL_STORE_PATH: ${APPROVAL_STORE_PATH:-}
+      AGENT_REGISTRY_PATH: ${AGENT_REGISTRY_PATH:-}
+      JOB_QUEUE_PATH: ${JOB_QUEUE_PATH:-}
+      VIDEO_PROJECTS_PATH: ${VIDEO_PROJECTS_PATH:-}
+      MEDIA_ASSETS_ROOT: ${MEDIA_ASSETS_ROOT:-}
+      MAUSBOT_REGISTRY_PATH: ${MAUSBOT_REGISTRY_PATH:-}
+      MAUSBOT_PLAN_STORE_PATH: ${MAUSBOT_PLAN_STORE_PATH:-}
+      LOCALAI_API_KEY: ${LOCALAI_API_KEY:-}
+      SAQLAIN_LOCAL_MODEL_ENABLED: ${SAQLAIN_LOCAL_MODEL_ENABLED:-0}
+      SAQLAIN_LOCAL_MODEL_PROVIDER: ${SAQLAIN_LOCAL_MODEL_PROVIDER:-llama.cpp}
+      SAQLAIN_LOCAL_MODEL_ID: ${SAQLAIN_LOCAL_MODEL_ID:-qwen3-4b-local}
+      SAQLAIN_LOCAL_MODEL_NAME: ${SAQLAIN_LOCAL_MODEL_NAME:-Qwen/Qwen3-4B-GGUF:Q4_K_M}
+      SAQLAIN_LOCAL_MODEL_ENDPOINT: ${SAQLAIN_LOCAL_MODEL_ENDPOINT:-http://llama:8080/v1}
+      SAQLAIN_LOCAL_MODEL_CAPABILITIES: ${SAQLAIN_LOCAL_MODEL_CAPABILITIES:-}
+      SAQLAIN_LOCAL_MODEL_LICENSE: ${SAQLAIN_LOCAL_MODEL_LICENSE:-}
+      SAQLAIN_LOCAL_MODEL_API_KEY: ${SAQLAIN_LOCAL_MODEL_API_KEY:-}
+      SAQLAIN_OMNI_ENABLED: ${SAQLAIN_OMNI_ENABLED:-0}
+      SAQLAIN_OMNI_MODEL_ID: ${SAQLAIN_OMNI_MODEL_ID:-Qwen/Qwen3-Omni-30B-A3B-Instruct}
+      SAQLAIN_OMNI_BASE_URL: ${SAQLAIN_OMNI_BASE_URL:-http://127.0.0.1:8091/v1}
+      SAQLAIN_OMNI_API_KEY: ${SAQLAIN_OMNI_API_KEY:-}
+      SAQLAIN_OMNI_TIMEOUT_SECONDS: ${SAQLAIN_OMNI_TIMEOUT_SECONDS:-900}
+      SAQLAIN_ASR_ENABLED: ${SAQLAIN_ASR_ENABLED:-0}
+      SAQLAIN_ASR_MODEL_ID: ${SAQLAIN_ASR_MODEL_ID:-Qwen/Qwen3-ASR-1.7B}
+      SAQLAIN_ASR_BASE_URL: ${SAQLAIN_ASR_BASE_URL:-http://127.0.0.1:8001/v1}
+      SAQLAIN_ASR_API_KEY: ${SAQLAIN_ASR_API_KEY:-}
+      SAQLAIN_ASR_TIMEOUT_SECONDS: ${SAQLAIN_ASR_TIMEOUT_SECONDS:-180}
+      SAQLAIN_VISION_ENABLED: ${SAQLAIN_VISION_ENABLED:-0}
+      SAQLAIN_VISION_MODEL_ID: ${SAQLAIN_VISION_MODEL_ID:-Qwen/Qwen3-VL-8B-Instruct}
+      SAQLAIN_VISION_BASE_URL: ${SAQLAIN_VISION_BASE_URL:-http://127.0.0.1:8000/v1}
+      SAQLAIN_VISION_API_KEY: ${SAQLAIN_VISION_API_KEY:-}
+      SAQLAIN_VISION_TIMEOUT_SECONDS: ${SAQLAIN_VISION_TIMEOUT_SECONDS:-120}
+      SAQLAIN_VIDEO_EXTRACTOR_ENABLED: ${SAQLAIN_VIDEO_EXTRACTOR_ENABLED:-0}
+      SAQLAIN_FFMPEG_BINARY: ${SAQLAIN_FFMPEG_BINARY:-ffmpeg}
+      SAQLAIN_FFPROBE_BINARY: ${SAQLAIN_FFPROBE_BINARY:-ffprobe}
+      SAQLAIN_VIDEO_MAX_FRAMES: ${SAQLAIN_VIDEO_MAX_FRAMES:-12}
+      SAQLAIN_VIDEO_FRAME_WIDTH: ${SAQLAIN_VIDEO_FRAME_WIDTH:-640}
+      SAQLAIN_VIDEO_MAX_TOTAL_BYTES: ${SAQLAIN_VIDEO_MAX_TOTAL_BYTES:-12000000}
+      SAQLAIN_VIDEO_AUDIO_SAMPLE_SECONDS: ${SAQLAIN_VIDEO_AUDIO_SAMPLE_SECONDS:-30}
+      SAQLAIN_VIDEO_EXTRACTION_TIMEOUT_SECONDS: ${SAQLAIN_VIDEO_EXTRACTION_TIMEOUT_SECONDS:-300}
     volumes:
       - app-data:/var/lib/saqlain-ai-cloud-os
       - ./workspaces:/workspaces
@@ -62,7 +156,9 @@ services:
     profiles: ["public"]
     restart: unless-stopped
     init: true
-    env_file: .env
+    environment:
+      DOMAIN: ${DOMAIN:-example.com}
+      ACME_EMAIL: ${ACME_EMAIL:-}
     ports:
       - "80:80"
       - "443:443"
@@ -98,6 +194,97 @@ services:
     cap_drop: [ALL]
     tmpfs:
       - /tmp:size=256m,mode=1777
+
+  # Optional unified local inference engine for text, vision, speech and media.
+  # No host port is published; only trusted Compose services can reach this API.
+  # Models and backend artifacts persist in named volumes and are installed on demand.
+  localai:
+    image: localai/localai:v5.0.0
+    profiles: ["localai"]
+    environment:
+      LOCALAI_ADDRESS: 0.0.0.0:8080
+      LOCALAI_MODELS_PATH: /models
+      LOCALAI_BACKENDS_PATH: /backends
+      LOCALAI_CONFIG_DIR: /configuration
+      LOCALAI_DATA_PATH: /data
+      LOCALAI_API_KEY: ${LOCALAI_API_KEY:-}
+      LOCALAI_MAX_CONCURRENT_BACKEND_REQUESTS: "1"
+      LOCALAI_MAX_ACTIVE_BACKENDS: "1"
+    volumes:
+      - localai-models:/models
+      - localai-backends:/backends
+      - localai-configuration:/configuration
+      - localai-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/readyz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+
+  # Optional persistent video render/storyboard worker. Use with --profile video-worker.
+  # It shares only the durable app data and explicitly allowlisted media settings.
+  video-worker:
+    image: saqlain-ai-cloud-os:local
+    profiles: ["video-worker"]
+    command: ["python", "-m", "src.jobs.runner"]
+    environment:
+      SAQLAIN_DATA_DIR: /var/lib/saqlain-ai-cloud-os
+      SAQLAIN_WORKER_FACTORY: src.deployment.video_worker:build_supervisor
+      SAQLAIN_WORKER_ID: ${SAQLAIN_VIDEO_WORKER_ID:-video-worker}
+      SAQLAIN_WORKER_LEASE_SECONDS: ${SAQLAIN_WORKER_LEASE_SECONDS:-3600}
+      SAQLAIN_WORKER_IDLE_POLL_SECONDS: ${SAQLAIN_WORKER_IDLE_POLL_SECONDS:-2}
+      JOB_QUEUE_PATH: ${JOB_QUEUE_PATH:-}
+      AGENT_REGISTRY_PATH: ${AGENT_REGISTRY_PATH:-}
+      TASK_STORE_PATH: ${TASK_STORE_PATH:-}
+      VIDEO_PROJECTS_PATH: ${VIDEO_PROJECTS_PATH:-}
+      MEDIA_ASSETS_ROOT: ${MEDIA_ASSETS_ROOT:-}
+      RENDER_OUTPUTS_ROOT: ${RENDER_OUTPUTS_ROOT:-}
+      VOICE_LIBRARY_PATH: ${VOICE_LIBRARY_PATH:-}
+      FFMPEG_BINARY: ${FFMPEG_BINARY:-ffmpeg}
+      LOCALAI_API_KEY: ${LOCALAI_API_KEY:-}
+      SAQLAIN_TTS_ENABLED: ${SAQLAIN_TTS_ENABLED:-0}
+      SAQLAIN_TTS_MODEL_ID: ${SAQLAIN_TTS_MODEL_ID:-OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5}
+      SAQLAIN_TTS_BASE_URL: ${SAQLAIN_TTS_BASE_URL:-http://127.0.0.1:8002}
+      SAQLAIN_TTS_API_KEY: ${SAQLAIN_TTS_API_KEY:-}
+      SAQLAIN_TTS_TIMEOUT_SECONDS: ${SAQLAIN_TTS_TIMEOUT_SECONDS:-900}
+      SAQLAIN_TTS_DEFAULT_LANGUAGE: ${SAQLAIN_TTS_DEFAULT_LANGUAGE:-}
+      SAQLAIN_IMAGE_ENABLED: ${SAQLAIN_IMAGE_ENABLED:-0}
+      SAQLAIN_IMAGE_PROVIDER: ${SAQLAIN_IMAGE_PROVIDER:-comfyui}
+      SAQLAIN_IMAGE_MODEL_ID: ${SAQLAIN_IMAGE_MODEL_ID:-black-forest-labs/FLUX.1-schnell}
+      SAQLAIN_IMAGE_BASE_URL: ${SAQLAIN_IMAGE_BASE_URL:-http://127.0.0.1:8188}
+      SAQLAIN_IMAGE_API_KEY: ${SAQLAIN_IMAGE_API_KEY:-}
+      SAQLAIN_IMAGE_TIMEOUT_SECONDS: ${SAQLAIN_IMAGE_TIMEOUT_SECONDS:-900}
+      SAQLAIN_IMAGE_POLL_SECONDS: ${SAQLAIN_IMAGE_POLL_SECONDS:-1}
+      SAQLAIN_IMAGE_WORKFLOW_PATH: ${SAQLAIN_IMAGE_WORKFLOW_PATH:-}
+      SAQLAIN_IMAGE_PROMPT_NODE_ID: ${SAQLAIN_IMAGE_PROMPT_NODE_ID:-}
+      SAQLAIN_IMAGE_PROMPT_INPUT: ${SAQLAIN_IMAGE_PROMPT_INPUT:-text}
+      SAQLAIN_IMAGE_NEGATIVE_NODE_ID: ${SAQLAIN_IMAGE_NEGATIVE_NODE_ID:-}
+      SAQLAIN_IMAGE_NEGATIVE_INPUT: ${SAQLAIN_IMAGE_NEGATIVE_INPUT:-text}
+      SAQLAIN_IMAGE_SIZE_NODE_ID: ${SAQLAIN_IMAGE_SIZE_NODE_ID:-}
+      SAQLAIN_IMAGE_WIDTH_INPUT: ${SAQLAIN_IMAGE_WIDTH_INPUT:-width}
+      SAQLAIN_IMAGE_HEIGHT_INPUT: ${SAQLAIN_IMAGE_HEIGHT_INPUT:-height}
+      SAQLAIN_IMAGE_SEED_NODE_ID: ${SAQLAIN_IMAGE_SEED_NODE_ID:-}
+      SAQLAIN_IMAGE_SEED_INPUT: ${SAQLAIN_IMAGE_SEED_INPUT:-seed}
+    volumes:
+      - app-data:/var/lib/saqlain-ai-cloud-os
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    depends_on:
+      api:
+        condition: service_healthy
 
   # The reviewed Codespaces worker image includes Hermes CLI; additional agent
   # CLIs must be added to a derived image before their adapters are enabled.
@@ -213,3 +400,7 @@ volumes:
   openclaw-data:
   opencode-config:
   opencode-data:
+  localai-models:
+  localai-backends:
+  localai-configuration:
+  localai-data:

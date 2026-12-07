@@ -63,6 +63,38 @@ class LocalModelRegistrationTests(unittest.TestCase):
                     "SAQLAIN_LOCAL_MODEL_ENDPOINT": "https://public.example/v1",
                 })
 
+    def test_localai_model_can_be_registered_as_the_chat_provider(self):
+        with tempfile.TemporaryDirectory() as temp:
+            registry = MausBotRegistry(Path(temp) / "registry.json")
+            row = register_local_chat_model(registry, "user:owner", {
+                "SAQLAIN_LOCAL_MODEL_ENABLED": "1",
+                "SAQLAIN_LOCAL_MODEL_PROVIDER": "LocalAI",
+                "SAQLAIN_LOCAL_MODEL_ID": "localai-chat",
+            })
+            self.assertEqual(row["provider"], "LocalAI")
+            self.assertEqual(row["endpoint"], "http://localai:8080/v1")
+            self.assertEqual(row["model_name"], "gemma-4-e2b-it-qat-q4_0")
+            self.assertEqual(row["capabilities"], ["general"])
+            self.assertIsNone(row["license"])
+
+    def test_workspace_factory_injects_localai_api_key_into_chat_adapter(self):
+        with tempfile.TemporaryDirectory() as temp:
+            app = build_application({
+                "SAQLAIN_DATA_DIR": temp,
+                "SAQLAIN_API_TOKEN": "K" * 48,
+                "SAQLAIN_ACTOR_ID": "user:owner",
+                "SAQLAIN_LOCAL_MODEL_ENABLED": "1",
+                "SAQLAIN_LOCAL_MODEL_PROVIDER": "LocalAI",
+                "SAQLAIN_LOCAL_MODEL_ID": "localai-chat",
+                "SAQLAIN_LOCAL_MODEL_NAME": "gemma-4-e2b-it-qat-q4_0",
+                "SAQLAIN_LOCAL_MODEL_ENDPOINT": "http://localai:8080/v1",
+                "LOCALAI_API_KEY": "localai-secret",
+            })
+            self.assertEqual(
+                app.coordinator.model_adapters["localai-chat"].api_key,
+                "localai-secret",
+            )
+
     def test_workspace_api_exposes_registered_local_model(self):
         with tempfile.TemporaryDirectory() as temp:
             token = "L" * 48
@@ -76,6 +108,25 @@ class LocalModelRegistrationTests(unittest.TestCase):
             self.assertTrue(status.startswith("200"))
             self.assertEqual(payload["models"][0]["id"], "qwen3-4b-local")
             self.assertEqual(payload["models"][0]["data_policy"], "local")
+
+
+    def test_workspace_factory_registers_local_model_for_every_api_actor(self):
+        with tempfile.TemporaryDirectory() as temp:
+            token_a, token_b = "A" * 48, "B" * 48
+            app = build_application({
+                "SAQLAIN_DATA_DIR": temp,
+                "SAQLAIN_API_CREDENTIALS_JSON": json.dumps({
+                    token_a: {"actor_id": "owner:a", "role": "admin"},
+                    token_b: {"actor_id": "owner:b", "role": "user"},
+                }),
+                "SAQLAIN_LOCAL_MODEL_ENABLED": "1",
+            })
+            status_a, result_a = api_request(app, token_a, "/mausbot/models")
+            status_b, result_b = api_request(app, token_b, "/mausbot/models")
+            self.assertTrue(status_a.startswith("200"))
+            self.assertTrue(status_b.startswith("200"))
+            self.assertEqual(result_a["models"][0]["id"], "qwen3-4b-local")
+            self.assertEqual(result_b["models"][0]["id"], "qwen3-4b-local")
 
 
 if __name__ == "__main__":

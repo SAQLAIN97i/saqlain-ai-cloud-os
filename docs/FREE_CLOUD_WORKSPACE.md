@@ -37,6 +37,9 @@ Before deleting a Codespace, export or commit important files from `workspaces/`
 
 The forwarded hostname may change when a Codespace is recreated. Re-register the webhook whenever the public port URL changes. The webhook is unavailable while the Codespace is stopped.
 
+The Telegram adapter registers the configured local MausBot chat model for each allowlisted owner, so /chat can use the same local Qwen or LocalAI model as the workspace API. When LocalAI is enabled, its multimodal provider settings and optional API key are passed to Telegram explicitly; the Telegram container does not receive the workspace API bearer token, agent CLI credentials, or Caddy settings.
+
+
 ## Enable agents safely
 
 The Codespaces worker image installs OpenCode v2, Hermes CLI and OpenClaw Gateway and routes all three to the local Qwen3-4B server without a hosted model API key. The OpenCode server and OpenClaw Gateway bind only to loopback inside the worker container; their generated passwords/tokens are passed only to that worker. Other agent CLIs (Aider and OpenHands) are not bundled; keep them disabled until their runtimes and isolated services are installed. Before enabling another adapter:
@@ -50,6 +53,85 @@ The Codespaces worker image installs OpenCode v2, Hermes CLI and OpenClaw Gatewa
 Hermes is installed in the Codespaces worker image using the [official non-interactive installer](https://hermes-agent.nousresearch.com/docs/getting-started/installation), with computer-use omitted in the headless workspace. OpenClaw is installed at a pinned release and its [Gateway](https://docs.openclaw.ai/gateway) exposes only its loopback OpenAI-compatible endpoint to the MausBot worker. OpenCode v2 is installed at a pinned release and its password-protected API server is also loopback-only. The local model is [Qwen3-4B-GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF), Apache-2.0, served by [llama.cpp](https://github.com/ggml-org/llama.cpp). Aider and OpenHands still require separate upstream runtime images and configuration.
 
 For production-grade per-agent isolation, use dedicated containers and mounts rather than treating a shared worker process as a kernel security boundary. See [worker security boundary](WORKER_SECURITY_BOUNDARY.md).
+
+## Optional LocalAI multimodal runtime
+
+The Codespaces default remains the small CPU-only llama.cpp Qwen profile. LocalAI is an additional, opt-in inference service for deployments that want one OpenAI-compatible API for text, vision, speech, and supported image-generation models. It starts with no model installed, so it does not silently download several large models or consume storage until you choose them.
+
+Before starting LocalAI, set a strong `LOCALAI_API_KEY` in the ignored `.env` file. You can generate one in the Codespace terminal with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. LocalAI API keys grant full administrative access; keep the service port private and never commit the key. MausBot's LocalAI chat, vision, ASR, Omni, TTS and image adapters reuse this key automatically unless a provider-specific `SAQLAIN_*_API_KEY` override is set.
+
+1. Start the private LocalAI service:
+
+   `docker compose --profile localai up -d localai`
+
+2. Install a suitable model from LocalAI's gallery. For example, a small text model can be installed with:
+
+   `docker compose exec localai sh -lc 'curl -fsS http://localhost:8080/models/apply -H "Authorization: Bearer $LOCALAI_API_KEY" -H "Content-Type: application/json" -d "{\"id\":\"localai@gemma-4-e2b-it-qat-q4_0\"}"'`
+
+   Check installed models with `docker compose exec localai sh -lc 'curl -fsS http://localhost:8080/v1/models -H "Authorization: Bearer $LOCALAI_API_KEY"'`. The install response includes a job UUID; poll it with `docker compose exec localai sh -lc 'curl -fsS http://localhost:8080/models/jobs/<job-id> -H "Authorization: Bearer $LOCALAI_API_KEY"'` until `processed` is true before selecting the model. Query `GET /v1/models/capabilities` with the same Authorization header, which reports the capabilities and input/output modalities actually declared by each installed model. Choose model IDs from that response; do not assume every model supports vision, audio, or tools. Review each model card's license before installing; LocalAI model registration leaves the license unset unless you explicitly provide a verified `SAQLAIN_LOCAL_MODEL_LICENSE`.
+
+3. To route MausBot chat through LocalAI, set these values in the ignored `.env` file (use a new model ID if a different provider is already registered):
+
+   ```dotenv
+   SAQLAIN_LOCAL_MODEL_ENABLED=1
+   SAQLAIN_LOCAL_MODEL_PROVIDER=LocalAI
+   SAQLAIN_LOCAL_MODEL_ID=localai-chat
+   SAQLAIN_LOCAL_MODEL_NAME=gemma-4-e2b-it-qat-q4_0
+   SAQLAIN_LOCAL_MODEL_ENDPOINT=http://localai:8080/v1
+   ```
+
+4. For image understanding, speech recognition, or an omni model, enable only the capability whose matching model you installed and set its model ID and base URL:
+
+   ```dotenv
+   SAQLAIN_VISION_ENABLED=1
+   SAQLAIN_VISION_BASE_URL=http://localai:8080/v1
+   SAQLAIN_VISION_MODEL_ID=<installed-vision-model-id>
+   SAQLAIN_ASR_ENABLED=1
+   SAQLAIN_ASR_BASE_URL=http://localai:8080/v1
+   SAQLAIN_ASR_MODEL_ID=<installed-transcription-model-id>
+   SAQLAIN_OMNI_ENABLED=1
+   SAQLAIN_OMNI_BASE_URL=http://localai:8080/v1
+   SAQLAIN_OMNI_MODEL_ID=<installed-omni-model-id>
+   ```
+
+5. For compatible local speech synthesis, configure the existing MOSS-TTS adapter to use LocalAI's speech endpoint:
+
+   ```dotenv
+   SAQLAIN_TTS_ENABLED=1
+   SAQLAIN_TTS_BASE_URL=http://localai:8080
+   SAQLAIN_TTS_MODEL_ID=<installed-compatible-tts-model-id>
+   ```
+
+   This adapter expects a 48 kHz stereo WAV response and the MOSS-style request fields; a generic TTS model may not satisfy that contract.
+
+6. For storyboard image generation, select the LocalAI image API instead of ComfyUI:
+
+   ```dotenv
+   SAQLAIN_IMAGE_ENABLED=1
+   SAQLAIN_IMAGE_PROVIDER=localai
+   SAQLAIN_IMAGE_BASE_URL=http://localai:8080
+   SAQLAIN_IMAGE_MODEL_ID=<installed-image-model-id>
+   ```
+
+7. Restart the API after changing its model settings:
+
+   `docker compose restart api`
+
+   The API and worker share the private Compose network, but LocalAI has no published host port. Keep it that way: if `LOCALAI_API_KEY` is blank, LocalAI has no API authentication; if configured, its API key grants full administrative access. Only trusted services in this Compose project should be allowed to reach it.
+
+To actually process queued storyboard-image and video-render jobs, start the optional video worker on the same private network and persistent data volume:
+
+`docker compose --profile localai --profile video-worker up -d localai video-worker`
+
+Check it with `docker compose --profile video-worker logs --tail=100 video-worker`. This worker receives only the video, TTS, image and LocalAI settings it needs; it does not inherit Telegram bot or MausBot API credentials.
+
+If you want the Hermes worker to use LocalAI too, set `MAUSBOT_HERMES_PROVIDER=custom`, `MAUSBOT_HERMES_BASE_URL=http://localai:8080/v1`, and `MAUSBOT_HERMES_API_KEY` to the same LocalAI key. This key is passed only to the configured Hermes worker process; it is not added to the worker's general environment.
+
+On the smallest Codespaces machine, avoid loading the default Qwen llama.cpp model and a large LocalAI model at the same time. If switching chat inference to LocalAI, stop the Qwen service first with `docker compose --profile local-model stop llama`; use a larger machine if you intentionally need both models resident. Starting LocalAI alone does not preload weights. The Compose profile also limits LocalAI to one resident backend and one concurrent backend request; switching between modality models may unload and reload weights rather than running them all in parallel.
+
+LocalAI supports several backends, but capability and hardware support are model-specific. CPU-only inference is available for some backends; large vision, audio, and image-generation models can exceed a small Codespace's RAM, storage, and CPU budget. Install one model at a time and remove unused model assets when finished. The existing FFmpeg video renderer remains the video assembly path; this integration does not claim that text-to-video generation is enabled. TTS can use the LocalAI endpoint only when the selected speech model is compatible with the existing MOSS-TTS request and 48 kHz stereo WAV response contract.
+
+Official model installation and capability references: [LocalAI model gallery](https://localai.io/docs/models/), [model capability discovery](https://localai.io/docs/api/api-discovery/), [image generation API](https://localai.io/docs/models/capabilities/vision/image-generation/).
 
 ## Start, stop and resume
 

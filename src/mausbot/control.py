@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 
 _ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,95}$")
 _CAPABILITY = re.compile(r"^[a-z][a-z0-9_.:-]{0,63}$")
-_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "llama"}
+_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "llama", "localai"}
 _AGENT_STATES = {"planned", "configured", "online", "offline", "error"}
 _DATA_POLICIES = {"local", "remote"}
 _CLASSIFICATIONS = {"public", "internal", "private"}

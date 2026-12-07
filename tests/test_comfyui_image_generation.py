@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from src.multimodal.image_generation import (
     ComfyUIImageProvider,
+    LocalAIImageProvider,
     GeneratedImage,
     QueuedStoryboardImageAdapter,
     StoryboardImageGenerator,
@@ -104,6 +105,42 @@ class ComfyUIImageTests(unittest.TestCase):
         with self.assertRaises(ValueError): provider._dimensions(700, 1280)
         with self.assertRaises(ValueError): provider.generate("cat", width=720, height=1280, seed=-1)
         with self.assertRaises(ValueError): provider.generate("", width=720, height=1280)
+
+class LocalAIImageTests(unittest.TestCase):
+    def test_localai_image_generation_uses_private_openai_api_and_validates_output(self):
+        response = FakeResponse(json.dumps({
+            "data": [{"b64_json": base64.b64encode(PNG).decode("ascii")}],
+        }).encode())
+        provider = LocalAIImageProvider(
+            "stable-diffusion-3-medium",
+            base_url="http://localai:8080",
+            api_key="private-local-key",
+            timeout_seconds=5,
+        )
+        with patch("src.multimodal.image_generation._open_local", return_value=response) as mocked:
+            result = provider.generate(
+                "A cute cat", negative_prompt="blurry",
+                width=720, height=1280, seed=42,
+            )
+        self.assertEqual(result.model_id, "stable-diffusion-3-medium")
+        self.assertEqual(result.image_bytes, PNG)
+        self.assertEqual(result.mime_type, "image/png")
+        request = mocked.call_args.args[0]
+        self.assertEqual(request.full_url, "http://localai:8080/v1/images/generations")
+        self.assertEqual(request.get_header("Authorization"), "Bearer private-local-key")
+        payload = json.loads(request.data.decode())
+        self.assertEqual(payload["size"], "720x1280")
+        self.assertEqual(payload["negative_prompt"], "blurry")
+        self.assertEqual(payload["seed"], 42)
+        self.assertEqual(payload["response_format"], "b64_json")
+
+    def test_localai_image_provider_rejects_untrusted_endpoint_and_lost_lease(self):
+        with self.assertRaises(ValueError):
+            LocalAIImageProvider("model", base_url="http://192.168.1.2:8080")
+        provider = LocalAIImageProvider("model")
+        with self.assertRaisesRegex(RuntimeError, "lease was lost"):
+            provider.generate("cat", heartbeat=lambda: False)
+
 
 class StoryboardImageTests(unittest.TestCase):
     def setUp(self):

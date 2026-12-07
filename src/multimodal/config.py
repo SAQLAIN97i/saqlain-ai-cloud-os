@@ -15,7 +15,7 @@ from src.multimodal.router import ProviderRegistration, ProviderRouter
 from src.multimodal.providers.tts import MossTTSProvider, MossTTSRendererAdapter
 from src.video.assets import MediaAssetStore
 from src.multimodal.voice_library import VoiceLibraryStore
-from src.multimodal.image_generation import ComfyUIImageProvider, StoryboardImageGenerator
+from src.multimodal.image_generation import ComfyUIImageProvider, LocalAIImageProvider, StoryboardImageGenerator
 from src.multimodal.video_extractor import FFmpegVideoExtractor
 from src.video.projects import VideoProjectStore
 
@@ -42,7 +42,7 @@ def build_local_provider_router(environ: Mapping[str, str] | None = None) -> Pro
             OpenAICompatibleOmniProvider(
                 env.get("SAQLAIN_OMNI_MODEL_ID", "Qwen/Qwen3-Omni-30B-A3B-Instruct"),
                 base_url=env.get("SAQLAIN_OMNI_BASE_URL", "http://127.0.0.1:8091/v1"),
-                api_key=env.get("SAQLAIN_OMNI_API_KEY", "EMPTY"),
+                api_key=env.get("SAQLAIN_OMNI_API_KEY") or env.get("LOCALAI_API_KEY") or "EMPTY",
                 timeout_seconds=int(env.get("SAQLAIN_OMNI_TIMEOUT_SECONDS", "900")),
             ),
             data_policy="local",
@@ -53,7 +53,7 @@ def build_local_provider_router(environ: Mapping[str, str] | None = None) -> Pro
             OpenAICompatibleASRProvider(
                 env.get("SAQLAIN_ASR_MODEL_ID", "Qwen/Qwen3-ASR-1.7B"),
                 base_url=env.get("SAQLAIN_ASR_BASE_URL", "http://127.0.0.1:8001/v1"),
-                api_key=env.get("SAQLAIN_ASR_API_KEY", "EMPTY"),
+                api_key=env.get("SAQLAIN_ASR_API_KEY") or env.get("LOCALAI_API_KEY") or "EMPTY",
                 timeout_seconds=int(env.get("SAQLAIN_ASR_TIMEOUT_SECONDS", "180")),
             ),
             data_policy="local",
@@ -64,7 +64,7 @@ def build_local_provider_router(environ: Mapping[str, str] | None = None) -> Pro
             OpenAICompatibleVisionProvider(
                 env.get("SAQLAIN_VISION_MODEL_ID", "Qwen/Qwen3-VL-8B-Instruct"),
                 base_url=env.get("SAQLAIN_VISION_BASE_URL", "http://127.0.0.1:8000/v1"),
-                api_key=env.get("SAQLAIN_VISION_API_KEY", "EMPTY"),
+                api_key=env.get("SAQLAIN_VISION_API_KEY") or env.get("LOCALAI_API_KEY") or "EMPTY",
                 timeout_seconds=int(env.get("SAQLAIN_VISION_TIMEOUT_SECONDS", "120")),
             ),
             data_policy="local",
@@ -98,7 +98,7 @@ def build_local_tts_provider(assets: MediaAssetStore, environ: Mapping[str, str]
         assets,
         env.get("SAQLAIN_TTS_MODEL_ID", "OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5"),
         base_url=env.get("SAQLAIN_TTS_BASE_URL", "http://127.0.0.1:8002"),
-        api_key=env.get("SAQLAIN_TTS_API_KEY", "EMPTY"),
+        api_key=env.get("SAQLAIN_TTS_API_KEY") or env.get("LOCALAI_API_KEY") or "EMPTY",
         timeout_seconds=int(env.get("SAQLAIN_TTS_TIMEOUT_SECONDS", "900")),
     )
 
@@ -144,11 +144,21 @@ def build_local_ffmpeg_renderer(
     return FFmpegRenderer(ffmpeg_binary=ffmpeg_binary, speech_synthesizer=synthesizer)
 
 
-def build_local_comfy_image_provider(environ: Mapping[str, str] | None = None) -> ComfyUIImageProvider | None:
-    """Load a trusted ComfyUI API workflow only when image generation is enabled."""
+def build_local_comfy_image_provider(environ: Mapping[str, str] | None = None) -> ComfyUIImageProvider | LocalAIImageProvider | None:
+    """Build the selected trusted local image backend only when explicitly enabled."""
     env = os.environ if environ is None else environ
     if not _enabled(env, "SAQLAIN_IMAGE_ENABLED"):
         return None
+    image_provider = env.get("SAQLAIN_IMAGE_PROVIDER", "comfyui").strip().lower()
+    if image_provider == "localai":
+        return LocalAIImageProvider(
+            env.get("SAQLAIN_IMAGE_MODEL_ID", "stable-diffusion-3-medium"),
+            base_url=env.get("SAQLAIN_IMAGE_BASE_URL", "http://localai:8080"),
+            api_key=env.get("SAQLAIN_IMAGE_API_KEY") or env.get("LOCALAI_API_KEY") or None,
+            timeout_seconds=int(env.get("SAQLAIN_IMAGE_TIMEOUT_SECONDS", "900")),
+        )
+    if image_provider != "comfyui":
+        raise ValueError("SAQLAIN_IMAGE_PROVIDER must be comfyui or localai.")
     workflow_path = Path(env.get("SAQLAIN_IMAGE_WORKFLOW_PATH", "")).expanduser()
     if not workflow_path.is_absolute():
         raise ValueError("SAQLAIN_IMAGE_WORKFLOW_PATH must be an absolute trusted path.")

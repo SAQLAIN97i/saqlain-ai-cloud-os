@@ -24,6 +24,26 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
         self.assertNotIn("SAQLAIN_API_CREDENTIALS_JSON", self.worker)
 
 
+    def test_api_telegram_and_caddy_receive_separate_environment_allowlists(self):
+        api = self.compose.split("  api:\n", 1)[1].split("  telegram:\n", 1)[0]
+        telegram = self.compose.split("  telegram:\n", 1)[1].split("  # Optional public HTTPS ingress", 1)[0]
+        caddy = self.compose.split("  caddy:\n", 1)[1].split("  # CPU-only local text model", 1)[0]
+        self.assertNotIn("env_file:", api)
+        self.assertIn("SAQLAIN_API_TOKEN:", api)
+        self.assertIn("SAQLAIN_API_CREDENTIALS_JSON:", api)
+        self.assertIn("next(iter", api)
+        self.assertIn("LOCALAI_API_KEY:", api)
+        self.assertNotIn("TELEGRAM_BOT_TOKEN:", api)
+        self.assertNotIn("env_file:", telegram)
+        self.assertIn("TELEGRAM_BOT_TOKEN:", telegram)
+        self.assertIn("LOCALAI_API_KEY:", telegram)
+        self.assertNotIn("SAQLAIN_API_TOKEN:", telegram)
+        self.assertNotIn("MAUSBOT_OPENCODE_PASSWORD:", telegram)
+        self.assertNotIn("env_file:", caddy)
+        self.assertIn("DOMAIN:", caddy)
+        self.assertIn("ACME_EMAIL:", caddy)
+        self.assertNotIn("LOCALAI_API_KEY:", caddy)
+
     def test_worker_uses_reviewed_multi_agent_image_and_persistent_home(self):
         self.assertIn("dockerfile: Dockerfile.worker", self.worker)
         self.assertIn("hermes-data:/app/.hermes", self.worker)
@@ -54,6 +74,9 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
         self.assertIn("MAUSBOT_OPENCLAW_API_TOKEN:", self.worker)
         self.assertIn("MAUSBOT_OPENCLAW_WORKSPACE_DIR:", self.worker)
         self.assertIn("MAUSBOT_MCP_AGENT_ENABLED:", self.worker)
+        self.assertNotIn("TELEGRAM_BOT_TOKEN:", self.worker)
+        self.assertNotIn("SAQLAIN_API_TOKEN:", self.worker)
+        self.assertNotIn("LOCALAI_API_KEY:", self.worker)
 
 
 if __name__ == "__main__":

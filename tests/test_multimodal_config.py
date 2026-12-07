@@ -23,6 +23,34 @@ class LocalProviderConfigTests(unittest.TestCase):
         self.assertEqual([item["data_policy"] for item in available], ["local", "local"])
 
 
+    def test_localai_api_key_is_used_by_vision_asr_and_omni_adapters(self):
+        router = build_local_provider_router({
+            "LOCALAI_API_KEY": "localai-secret",
+            "SAQLAIN_VISION_ENABLED": "1",
+            "SAQLAIN_VISION_BASE_URL": "http://localai:8080/v1",
+            "SAQLAIN_ASR_ENABLED": "1",
+            "SAQLAIN_ASR_BASE_URL": "http://localai:8080/v1",
+            "SAQLAIN_OMNI_ENABLED": "1",
+            "SAQLAIN_OMNI_BASE_URL": "http://localai:8080/v1",
+        })
+        self.assertTrue(all(
+            item.provider.api_key == "localai-secret"
+            for item in router._registrations
+        ))
+
+    def test_localai_private_service_can_back_vision_asr_and_omni_adapters(self):
+        router = build_local_provider_router({
+            "SAQLAIN_VISION_ENABLED": "1",
+            "SAQLAIN_VISION_BASE_URL": "http://localai:8080/v1",
+            "SAQLAIN_ASR_ENABLED": "1",
+            "SAQLAIN_ASR_BASE_URL": "http://localai:8080/v1",
+            "SAQLAIN_OMNI_ENABLED": "1",
+            "SAQLAIN_OMNI_BASE_URL": "http://localai:8080/v1",
+        })
+        available = router.available()
+        self.assertEqual(len(available), 3)
+        self.assertTrue(all(item["data_policy"] == "local" for item in available))
+
     def test_specialist_vision_has_priority_for_image_requests(self):
         router = build_local_provider_router({
             "SAQLAIN_OMNI_ENABLED": "1",
@@ -48,6 +76,19 @@ class LocalProviderConfigTests(unittest.TestCase):
             self.assertEqual(provider.provider_id, "local-moss-tts")
             self.assertEqual(provider.model_id, "OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5")
 
+
+    def test_moss_tts_can_target_private_localai_when_compatible_model_is_installed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            assets = MediaAssetStore(Path(temp) / "assets")
+            provider = build_local_tts_provider(assets, {
+                "SAQLAIN_TTS_ENABLED": "1",
+                "SAQLAIN_TTS_BASE_URL": "http://localai:8080",
+                "SAQLAIN_TTS_MODEL_ID": "moss-tts-compatible",
+                "LOCALAI_API_KEY": "localai-secret",
+            })
+            self.assertEqual(provider.base_url, "http://localai:8080")
+            self.assertEqual(provider.model_id, "moss-tts-compatible")
+            self.assertEqual(provider.api_key, "localai-secret")
 
     def test_renderer_factory_binds_owner_and_hindi_language(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -97,6 +138,23 @@ class LocalProviderConfigTests(unittest.TestCase):
             })
             self.assertEqual(provider.model_id, "black-forest-labs/FLUX.1-schnell")
             self.assertEqual(provider.prompt_node_id, "1")
+
+    def test_localai_image_provider_is_opt_in_and_uses_private_service(self):
+        self.assertIsNone(build_local_comfy_image_provider({}))
+        provider = build_local_comfy_image_provider({
+            "SAQLAIN_IMAGE_ENABLED": "1",
+            "SAQLAIN_IMAGE_PROVIDER": "localai",
+            "SAQLAIN_IMAGE_MODEL_ID": "stable-diffusion-3-medium",
+            "LOCALAI_API_KEY": "localai-secret",
+        })
+        self.assertEqual(provider.model_id, "stable-diffusion-3-medium")
+        self.assertEqual(provider.base_url, "http://localai:8080")
+        self.assertEqual(provider.api_key, "localai-secret")
+        with self.assertRaises(ValueError):
+            build_local_comfy_image_provider({
+                "SAQLAIN_IMAGE_ENABLED": "1",
+                "SAQLAIN_IMAGE_PROVIDER": "unsupported",
+            })
 
     def test_comfyui_image_factory_rejects_relative_workflow_path(self):
         with self.assertRaises(ValueError):
