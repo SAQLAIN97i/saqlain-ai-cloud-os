@@ -68,7 +68,7 @@ class CodespacesWorkspaceTests(unittest.TestCase):
 
     def test_video_worker_profile_is_optional_and_uses_an_environment_allowlist(self):
         compose = (ROOT / "compose.yaml").read_text()
-        service = compose.split("  video-worker:\\n", 1)[1].split("  # The reviewed Codespaces worker image", 1)[0]
+        service = compose.split("  video-worker:\n", 1)[1].split("  # The reviewed Codespaces worker image", 1)[0]
         self.assertIn('profiles: ["video-worker"]', service)
         self.assertIn("src.deployment.video_worker:build_supervisor", service)
         self.assertIn("app-data:/var/lib/saqlain-ai-cloud-os", service)
