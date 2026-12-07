@@ -114,7 +114,7 @@ def build_supervisor() -> WorkerSupervisor:
     worker_id = os.environ.get("SAQLAIN_WORKER_ID", socket.gethostname() or "opencode-worker")
     worker = Worker(
         queue, agents, {"opencode": job_adapter}, worker_id,
-        lease_seconds=lease_seconds, tasks=tasks,
+        lease_seconds=lease_seconds, tasks=tasks, owner_id=actor_id,
     )
     return WorkerSupervisor(
         worker,
