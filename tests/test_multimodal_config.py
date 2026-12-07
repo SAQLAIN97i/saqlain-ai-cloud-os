@@ -87,7 +87,6 @@ class LocalProviderConfigTests(unittest.TestCase):
                 "LOCALAI_API_KEY": "localai-secret",
             })
             self.assertEqual(provider.base_url, "http://localai:8080")
-        self.assertEqual(provider.api_key, "localai-secret")
             self.assertEqual(provider.model_id, "moss-tts-compatible")
             self.assertEqual(provider.api_key, "localai-secret")
 
@@ -150,6 +149,7 @@ class LocalProviderConfigTests(unittest.TestCase):
         })
         self.assertEqual(provider.model_id, "stable-diffusion-3-medium")
         self.assertEqual(provider.base_url, "http://localai:8080")
+        self.assertEqual(provider.api_key, "localai-secret")
         with self.assertRaises(ValueError):
             build_local_comfy_image_provider({
                 "SAQLAIN_IMAGE_ENABLED": "1",
