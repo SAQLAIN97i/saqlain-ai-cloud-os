@@ -48,7 +48,7 @@ COPY --chown=saqlain:saqlain . .
 
 USER saqlain
 RUN curl -fsSL https://hermes-agent.nousresearch.com/install.sh -o /tmp/hermes-install.sh \
-    && bash /tmp/hermes-install.sh --non-interactive --skip-computer-use \
+    && bash /tmp/hermes-install.sh --non-interactive --skip-computer-use --verbose \
     && rm -f /tmp/hermes-install.sh \
     && hermes --version
 
