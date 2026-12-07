@@ -114,7 +114,13 @@ Before starting LocalAI, set a strong `LOCALAI_API_KEY` in the ignored `.env` fi
 
    `docker compose restart api`
 
-   The API and worker share the private Compose network, but LocalAI has no published host port. Keep it that way: LocalAI authentication is not enabled by this profile, so exposing its port publicly would expose model-management and inference routes. Only trusted services in this Compose project should be allowed to reach it.
+   The API and worker share the private Compose network, but LocalAI has no published host port. Keep it that way: if `LOCALAI_API_KEY` is blank, LocalAI has no API authentication; if configured, its API key grants full administrative access. Only trusted services in this Compose project should be allowed to reach it.
+
+To actually process queued storyboard-image and video-render jobs, start the optional video worker on the same private network and persistent data volume:
+
+`docker compose --profile localai --profile video-worker up -d localai video-worker`
+
+Check it with `docker compose --profile video-worker logs --tail=100 video-worker`. This worker receives only the video, TTS, image and LocalAI settings it needs; it does not inherit Telegram bot or MausBot API credentials.
 
 If you want the Hermes worker to use LocalAI too, set `MAUSBOT_HERMES_PROVIDER=custom`, `MAUSBOT_HERMES_BASE_URL=http://localai:8080/v1`, and `MAUSBOT_HERMES_API_KEY` to the same LocalAI key. This key is passed only to the configured Hermes worker process; it is not added to the worker's general environment.
 
