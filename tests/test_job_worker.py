@@ -48,6 +48,7 @@ class WorkerTests(unittest.TestCase):
         self.assertTrue(adapter.heartbeat_result)
         self.assertEqual(result["job"]["id"], job["id"])
         self.assertEqual(result["job"]["status"], "completed")
+        self.assertEqual(self.queue.get(job["id"])["result"], {"sources": 3})
         self.assertEqual(result["result"], {"sources": 3})
 
     def test_empty_queue_returns_none(self):
