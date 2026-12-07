@@ -53,6 +53,29 @@ class TelegramMausBotFactoryTests(unittest.TestCase):
         self.assertEqual(handler.media_assets.root, media_root.resolve())
         self.assertEqual(handler.coordinator.plan_store.path, str(plan_path))
 
+    def test_localai_chat_model_is_registered_for_each_telegram_owner(self):
+        with patch.dict(os.environ, {
+            "SAQLAIN_DATA_DIR": str(self.root),
+            "TELEGRAM_ACTOR_MAP_JSON": '{"111":"user:alice","222":"user:bob"}',
+            "SAQLAIN_LOCAL_MODEL_ENABLED": "1",
+            "SAQLAIN_LOCAL_MODEL_PROVIDER": "LocalAI",
+            "SAQLAIN_LOCAL_MODEL_ID": "localai-chat",
+            "LOCALAI_API_KEY": "localai-secret",
+        }, clear=True):
+            handler = build_handler(self.config)
+        self.assertEqual(
+            handler.registry.list_models("user:alice")[0]["endpoint"],
+            "http://localai:8080/v1",
+        )
+        self.assertEqual(
+            handler.registry.list_models("user:bob")[0]["id"],
+            "localai-chat",
+        )
+        self.assertEqual(
+            handler.coordinator.model_adapters["localai-chat"].api_key,
+            "localai-secret",
+        )
+
     def test_mapping_must_cover_exact_allowlist(self):
         with patch.dict(os.environ, {
             "SAQLAIN_DATA_DIR": str(self.root),
