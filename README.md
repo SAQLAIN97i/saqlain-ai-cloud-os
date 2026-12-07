@@ -11,7 +11,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - **Specialist agents:** coding, research, browser, file and video workflows
 - **Shared services:** task coordination, memory, files and tool adapters
 - **User interface:** custom responsive web workspace
-- **Remote control:** Telegram bot via `src.telegram.wsgi:application` (allowlisted MausBot commands, approval-first agent dispatch and local text chat; multimodal analysis requires separately provisioned vision/ASR/audio runtimes)
+- **Remote control:** Telegram bot via `src.telegram.wsgi:application` (allowlisted MausBot commands, approval-first agent dispatch and local text chat; multimodal analysis requires an explicitly provisioned local inference runtime such as the optional LocalAI profile)
 - **Deployment topology:** MausBot Core and its OpenCode/Hermes/OpenClaw worker runtimes run together in an on-demand Codespace; the local Qwen3-4B model is CPU-only. Telegram webhooks work only while the Codespace is active, so this is not a 24/7 service. GPU model inference and high-end media generation require compatible private compute.
 
 ## Architecture decisions
@@ -66,6 +66,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - Provider-neutral multimodal perception contracts and capability-aware routing for owner-scoped image, audio/transcription and uploaded-video analysis; the authenticated workspace API and dashboard can run local analysis when enabled, and remote media sharing remains disabled by default.
 - Dashboard Analyze controls call the authenticated workspace API for image descriptions, speech transcription, sound understanding and video summaries; local model servers remain opt-in and must be deployed separately.
 - Local OpenAI-compatible vision, Qwen3-Omni multimodal, Qwen3-ASR and MOSS-TTS adapters for separately hosted open-weight models; MOSS-TTS has an owner-aware shared storyboard-renderer adapter with persistent voice-library lookup and FFmpeg speech-speed processing.
+- Optional LocalAI v5.0.0 Compose profile with private internal networking, persistent model/backend volumes, owner-scoped chat registration, multimodal vision/ASR/Omni routing and OpenAI-compatible storyboard image generation; models remain opt-in and must be installed and capability-checked individually.
 - Local ComfyUI image generation via a deployment-owned FLUX workflow, with a dashboard scene action, queued per-scene generation, validated private asset storage and atomic storyboard attachment; image generation is disabled by default.
 - Hermes MCP tools for listing configured models and analysing owned image, audio and uploaded-video assets; local model services remain opt-in.
 - Persistent owner-scoped voice library with reference-audio cloning profiles, Hermes tools to create/list/delete voices, storyboard voice assignment, and dashboard upload/list/delete controls. No model weights or inference server are bundled.
@@ -92,6 +93,7 @@ A modular, multi-agent AI workspace designed for Telegram-first access.
 - [x] Connect dashboard task loading, creation and status updates to the authenticated task API (session/proxy deployment and multi-user authorization pending)
 - [x] Add provider-neutral multimodal perception contracts, capability routing and image/audio/video orchestration
 - [x] Add local OpenAI-compatible vision, Qwen3-Omni multimodal, Hindi ASR and MOSS-TTS synthesis adapters (inference servers and model weights must be deployed separately)
+- [x] Add an optional private LocalAI inference profile and OpenAI-compatible storyboard image-generation adapter; live model inference still requires installing compatible model weights
 - [x] Expose owner-scoped image, audio, transcription and video perception tools through Hermes MCP
 - [x] Expose authenticated multimodal analysis endpoints and dashboard controls for private media assets
 - [x] Add persistent multi-voice library and Hermes MCP tools for voice creation, listing, deletion and storyboard voice assignment
