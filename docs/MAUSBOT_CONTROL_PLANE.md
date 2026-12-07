@@ -145,7 +145,7 @@ MausBot includes an Aider CLI adapter for local OpenAI-compatible model servers:
 - Uses `--subtree-only` to keep the coding scope within the configured workspace subtree.
 - Reads the optional local model-server key from the worker process environment; it is never passed as a command-line argument.
 - Requires the same exact owner-bound approval as other coding agents: `Execute task <task-id> with agent aider`.
-- The worker is disabled by default and requires Aider installed, a local OpenAI-compatible model server, and an isolated unprivileged container. The adapter is not a kernel sandbox.
+- In the Codespaces worker image, Aider CLI v0.86.0 is installed in a dedicated Python virtual environment and its adapter is enabled against the private llama.cpp endpoint. Other deployments must install and pin Aider separately. The worker still requires a local OpenAI-compatible model server and an isolated unprivileged container. The adapter is not a kernel sandbox.
 
 Official upstream references: [Aider scripting](https://aider.chat/docs/scripting.html) and [Aider options reference](https://aider.chat/docs/config/options.html).
 
