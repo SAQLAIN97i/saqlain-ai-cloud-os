@@ -486,10 +486,31 @@ class TaskApiTests(unittest.TestCase):
     def test_job_status_and_render_output_listing_are_owner_scoped(self):
         job = self.queue.enqueue("task-1", "video-renderer", {"private":"payload"},
                                  owner_id="human:saqlain")
+        claimed = self.queue.claim_next("result-worker", owner_id="human:saqlain")
+        self.assertEqual(claimed["id"], job["id"])
+        self.queue.finish(job["id"], "result-worker", True, result={"summary": "render complete"})
         response, body = self.request("GET", f"/jobs/{job['id']}")
         self.assertTrue(response["status"].startswith("200"))
-        self.assertEqual(body["job"]["status"], "queued")
+        self.assertEqual(body["job"]["status"], "completed")
+        self.assertEqual(body["job"]["result"], {"summary": "render complete"})
         self.assertNotIn("payload", body["job"])
+
+        other_app = create_app(
+            self.store, "other-secret", authenticated_actor="user:other",
+            job_queue=self.queue,
+        )
+        environ = {}
+        setup_testing_defaults(environ)
+        environ.update({
+            "REQUEST_METHOD": "GET", "PATH_INFO": f"/jobs/{job['id']}",
+            "CONTENT_LENGTH": "0", "HTTP_AUTHORIZATION": "Bearer other-secret",
+            "wsgi.input": io.BytesIO(b""),
+        })
+        denied = {}
+        denied_body = b"".join(other_app(environ, lambda status, headers: denied.update(status=status)))
+        self.assertTrue(denied["status"].startswith("404"))
+        self.assertIn(b"not_found", denied_body)
+
         response, outputs = self.request("GET", "/video/outputs")
         self.assertTrue(response["status"].startswith("200"))
         self.assertEqual(outputs["outputs"], [])
