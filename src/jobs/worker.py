@@ -31,6 +31,7 @@ class Worker:
         lease_seconds: int = 60,
         tasks: TaskStore | None = None,
         mausbot_plan_store: SQLitePlanStore | None = None,
+        owner_id: str | None = None,
     ):
         if not isinstance(worker_id, str) or not worker_id.strip():
             raise ValueError("worker_id is required.")
@@ -41,6 +42,11 @@ class Worker:
         self.adapters = adapters
         self.worker_id = worker_id.strip()
         self.lease_seconds = lease_seconds
+        if owner_id is not None and (
+            not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 120
+        ):
+            raise ValueError("owner_id must be a non-empty string of at most 120 characters.")
+        self.owner_id = owner_id.strip() if owner_id is not None else None
         self.tasks = tasks
         if mausbot_plan_store is not None and not isinstance(mausbot_plan_store, SQLitePlanStore):
             raise ValueError("mausbot_plan_store must be a SQLitePlanStore.")
@@ -67,7 +73,10 @@ class Worker:
 
     def run_once(self) -> dict[str, Any] | None:
         """Claim and process at most one job; return None when queue is empty."""
-        job = self.queue.claim_next(self.worker_id, self.lease_seconds, agent_ids=set(self.adapters))
+        job = self.queue.claim_next(
+            self.worker_id, self.lease_seconds, agent_ids=set(self.adapters),
+            owner_id=self.owner_id,
+        )
         if job is None:
             return None
         # Built-in media jobs are created directly from owner-scoped storyboard
