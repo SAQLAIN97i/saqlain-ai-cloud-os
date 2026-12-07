@@ -53,7 +53,7 @@ class CodespacesWorkspaceTests(unittest.TestCase):
 
     def test_localai_profile_is_private_optional_and_persistent(self):
         compose = (ROOT / "compose.yaml").read_text()
-        service = compose.split("  localai:\\n", 1)[1].split("  # The reviewed Codespaces worker image", 1)[0]
+        service = compose.split("  localai:\n", 1)[1].split("  # The reviewed Codespaces worker image", 1)[0]
         self.assertIn('profiles: ["localai"]', service)
         self.assertIn("image: localai/localai:v5.0.0", service)
         self.assertIn("localai-models:/models", service)
