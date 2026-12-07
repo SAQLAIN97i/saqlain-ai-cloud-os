@@ -15,8 +15,16 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 0
 fi
 
-if ! docker info >/dev/null 2>&1; then
-  printf '%s\n' "Docker CLI is installed but the Docker daemon is not ready; MausBot startup was skipped." \
+docker_ready=no
+for attempt in $(seq 1 30); do
+  if docker info >/dev/null 2>&1; then
+    docker_ready=yes
+    break
+  fi
+  sleep 2
+done
+if [[ "$docker_ready" != "yes" ]]; then
+  printf '%s\n' "Docker CLI is installed but the Docker daemon did not become ready within 60 seconds; MausBot startup was skipped." \
     "Inspect Docker-in-Docker startup logs, then retry with: bash .devcontainer/launch.sh" | tee -a "$log_file"
   exit 0
 fi
