@@ -106,7 +106,7 @@ def build_supervisor() -> WorkerSupervisor:
     worker_id = os.environ.get("SAQLAIN_WORKER_ID", socket.gethostname() or "hermes-worker")
     worker = Worker(queue, agents, {"hermes": job_adapter}, worker_id,
                     lease_seconds=int(os.environ.get("SAQLAIN_WORKER_LEASE_SECONDS", "3600")),
-                    tasks=tasks)
+                    tasks=tasks, owner_id=actor_id)
     return WorkerSupervisor(
         worker,
         idle_poll_seconds=float(os.environ.get("SAQLAIN_WORKER_IDLE_POLL_SECONDS", "2")),
