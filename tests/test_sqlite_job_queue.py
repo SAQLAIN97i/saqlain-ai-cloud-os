@@ -162,5 +162,17 @@ class SQLiteJobQueueTests(unittest.TestCase):
         self.assertEqual(second["payload"], {"v": 1})
 
 
+    def test_claim_is_scoped_to_owner_when_requested(self):
+        self.queue.enqueue("same-task", "research", {"owner": "alice"}, owner_id="alice")
+        bob = self.queue.enqueue("same-task", "research", {"owner": "bob"}, owner_id="bob")
+        claimed = self.queue.claim_next("bob-worker", 30, owner_id="bob")
+        self.assertEqual(claimed["id"], bob["id"])
+        self.assertEqual(claimed["owner_id"], "bob")
+        self.assertEqual(self.queue.list_jobs(status="queued", owner_id="alice")[0]["attempts"], 0)
+
+    def test_claim_rejects_invalid_owner_filter(self):
+        with self.assertRaises(ValueError):
+            self.queue.claim_next("worker", owner_id="")
+
 if __name__ == "__main__":
     unittest.main()
