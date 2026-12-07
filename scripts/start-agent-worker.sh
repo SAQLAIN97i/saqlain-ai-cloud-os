@@ -153,10 +153,12 @@ PY
   fi
 fi
 
-(umask 000; python -m src.jobs.worker_service) &
-worker_pid=$!
+rm -f /tmp/agent-worker-ready
+worker_pid=""
 cleanup() {
-  kill -TERM "$worker_pid" 2>/dev/null || true
+  if [[ -n "$worker_pid" ]]; then
+    kill -TERM "$worker_pid" 2>/dev/null || true
+  fi
   if [[ -n "$gateway_pid" ]]; then
     kill -TERM "$gateway_pid" 2>/dev/null || true
   fi
@@ -165,6 +167,16 @@ cleanup() {
   fi
 }
 trap cleanup EXIT INT TERM
+
+(umask 000; python -m src.jobs.worker_service) &
+worker_pid=$!
+sleep 2
+if ! kill -0 "$worker_pid" 2>/dev/null; then
+  echo "MausBot worker exited during startup."
+  wait "$worker_pid" 2>/dev/null || true
+  exit 1
+fi
+touch /tmp/agent-worker-ready
 
 while kill -0 "$worker_pid" 2>/dev/null; do
   if [[ "$openclaw_enabled" == "1" ]] && ! kill -0 "$gateway_pid" 2>/dev/null; then

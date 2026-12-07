@@ -186,6 +186,12 @@ services:
       - openclaw-data:/app/.openclaw
       - opencode-config:/app/.config/opencode
       - opencode-data:/app/.local/share/opencode
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/agent-worker-ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 300s
     restart: unless-stopped
     init: true
     security_opt:
