@@ -55,6 +55,8 @@ For production-grade per-agent isolation, use dedicated containers and mounts ra
 
 The Codespaces default remains the small CPU-only llama.cpp Qwen profile. LocalAI is an additional, opt-in inference service for deployments that want one OpenAI-compatible API for text, vision, speech, and supported image-generation models. It starts with no model installed, so it does not silently download several large models or consume storage until you choose them.
 
+Before starting LocalAI, set a strong `LOCALAI_API_KEY` in the ignored `.env` file. You can generate one in the Codespace terminal with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. LocalAI API keys grant full administrative access; keep the service port private and never commit the key. MausBot's LocalAI chat, vision, ASR, Omni, TTS and image adapters reuse this key automatically unless a provider-specific `SAQLAIN_*_API_KEY` override is set.
+
 1. Start the private LocalAI service:
 
    `docker compose --profile localai up -d localai`
