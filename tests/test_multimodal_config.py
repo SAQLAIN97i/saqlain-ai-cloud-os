@@ -62,6 +62,17 @@ class LocalProviderConfigTests(unittest.TestCase):
             self.assertEqual(provider.model_id, "OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5")
 
 
+    def test_moss_tts_can_target_private_localai_when_compatible_model_is_installed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            assets = MediaAssetStore(Path(temp) / "assets")
+            provider = build_local_tts_provider(assets, {
+                "SAQLAIN_TTS_ENABLED": "1",
+                "SAQLAIN_TTS_BASE_URL": "http://localai:8080",
+                "SAQLAIN_TTS_MODEL_ID": "moss-tts-compatible",
+            })
+            self.assertEqual(provider.base_url, "http://localai:8080")
+            self.assertEqual(provider.model_id, "moss-tts-compatible")
+
     def test_renderer_factory_binds_owner_and_hindi_language(self):
         with tempfile.TemporaryDirectory() as temp:
             assets = MediaAssetStore(Path(temp) / "assets")
