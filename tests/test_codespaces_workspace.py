@@ -100,7 +100,7 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertIn("--hostname 127.0.0.1 --port 4096", worker_script)
         self.assertIn("gateway.bind loopback", worker_script)
         self.assertIn("Aider CLI v0.86.0", docs)
-        self.assertIn("OpenHands CLI is not bundled", docs)
+        self.assertIn("OpenHands and generic MCP agent runtimes are not bundled", docs)
         worker_script = (ROOT / "scripts" / "start-agent-worker.sh").read_text()
         self.assertIn("aider --version", worker_script)
         self.assertIn("git -C \"$MAUSBOT_AIDER_WORKSPACE_DIR\" init -q", worker_script)
