@@ -146,5 +146,65 @@ class SQLiteJobQueueTests(unittest.TestCase):
             self.queue.enqueue("task", "agent", {}, max_attempts=99)
 
 
+    def test_same_task_id_is_isolated_between_owners(self):
+        alice = self.queue.enqueue("shared-task", "research", {"secret": "alice"}, owner_id="alice")
+        bob = self.queue.enqueue("shared-task", "coding", {"secret": "bob"}, owner_id="bob")
+        self.assertNotEqual(alice["id"], bob["id"])
+        self.assertEqual(alice["owner_id"], "alice")
+        self.assertEqual(bob["owner_id"], "bob")
+        self.assertIsNone(self.queue.get(alice["id"], owner_id="bob"))
+        self.assertEqual(self.queue.get(bob["id"], owner_id="bob")["payload"], {"secret": "bob"})
+
+    def test_duplicate_active_task_is_idempotent_within_owner(self):
+        first = self.queue.enqueue("same-owner-task", "research", {"v": 1}, owner_id="alice")
+        second = self.queue.enqueue("same-owner-task", "coding", {"v": 2}, owner_id="alice")
+        self.assertEqual(first["id"], second["id"])
+        self.assertEqual(second["payload"], {"v": 1})
+
+
+    def test_claim_is_scoped_to_owner_when_requested(self):
+        self.queue.enqueue("same-task", "research", {"owner": "alice"}, owner_id="alice")
+        bob = self.queue.enqueue("same-task", "research", {"owner": "bob"}, owner_id="bob")
+        claimed = self.queue.claim_next("bob-worker", 30, owner_id="bob")
+        self.assertEqual(claimed["id"], bob["id"])
+        self.assertEqual(claimed["owner_id"], "bob")
+        self.assertEqual(self.queue.list_jobs(status="queued", owner_id="alice")[0]["attempts"], 0)
+
+    def test_claim_rejects_invalid_owner_filter(self):
+        with self.assertRaises(ValueError):
+            self.queue.claim_next("worker", owner_id="")
+
+    def test_successful_result_is_durable_and_owner_scoped(self):
+        job = self.queue.enqueue("result-task", "research", {}, owner_id="alice")
+        self.queue.claim_next("worker", owner_id="alice")
+        completed = self.queue.finish(job["id"], "worker", True, result={"answer": "saved"})
+        self.assertEqual(completed["result"], {"answer": "saved"})
+        reopened = SQLiteJobQueue(self.path)
+        self.assertEqual(reopened.get(job["id"], owner_id="alice")["result"], {"answer": "saved"})
+        self.assertIsNone(reopened.get(job["id"], owner_id="bob"))
+
+    def test_result_rejects_non_json_values(self):
+        job = self.queue.enqueue("bad-result", "research", {})
+        self.queue.claim_next("worker")
+        with self.assertRaises(ValueError):
+            self.queue.finish(job["id"], "worker", True, result={"bad": object()})
+
+
+
+    def test_owner_scoped_claim_does_not_recover_another_owners_lease(self):
+        bob = self.queue.enqueue("bob-running", "research", {}, owner_id="bob")
+        self.queue.claim_next("bob-worker", 30, owner_id="bob")
+        with self.queue._connect() as db:
+            db.execute(
+                "UPDATE jobs SET lease_expires_at='2000-01-01T00:00:00+00:00' WHERE id=?",
+                (bob["id"],),
+            )
+        alice = self.queue.enqueue("alice-ready", "research", {}, owner_id="alice")
+        claimed = self.queue.claim_next("alice-worker", 30, owner_id="alice")
+        self.assertEqual(claimed["id"], alice["id"])
+        self.assertEqual(self.queue.get(bob["id"], owner_id="bob")["status"], "running")
+
+
+
 if __name__ == "__main__":
     unittest.main()

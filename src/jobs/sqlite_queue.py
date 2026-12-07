@@ -18,6 +18,7 @@ from typing import Any
 MAX_LEASE_SECONDS = 3600
 MAX_ATTEMPTS = 10
 MAX_PAYLOAD_BYTES = 65536
+MAX_RESULT_BYTES = 1048576
 
 
 def _now() -> datetime:
@@ -34,6 +35,8 @@ def _record(row: sqlite3.Row | None) -> dict[str, Any] | None:
     result = dict(row)
     result["payload"] = json.loads(result["payload_json"])
     del result["payload_json"]
+    result_json = result.pop("result_json", None)
+    result["result"] = json.loads(result_json) if result_json is not None else None
     return result
 
 
@@ -56,6 +59,7 @@ class SQLiteJobQueue:
                     task_id TEXT NOT NULL,
                     agent_id TEXT NOT NULL,
                     payload_json TEXT NOT NULL,
+                    result_json TEXT,
                     status TEXT NOT NULL CHECK(status IN ('queued','running','completed','failed','cancelled')),
                     attempts INTEGER NOT NULL DEFAULT 0,
                     max_attempts INTEGER NOT NULL,
@@ -69,10 +73,13 @@ class SQLiteJobQueue:
             columns = {row["name"] for row in db.execute("PRAGMA table_info(jobs)").fetchall()}
             if "owner_id" not in columns:
                 db.execute("ALTER TABLE jobs ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'system:legacy'")
+            if "result_json" not in columns:
+                db.execute("ALTER TABLE jobs ADD COLUMN result_json TEXT")
             db.execute("CREATE INDEX IF NOT EXISTS jobs_owner_idx ON jobs(owner_id, created_at)")
             db.execute("CREATE INDEX IF NOT EXISTS jobs_claim_idx ON jobs(status, created_at)")
             db.execute("CREATE INDEX IF NOT EXISTS jobs_task_idx ON jobs(task_id)")
-            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS jobs_one_active_per_task ON jobs(task_id) WHERE status IN ('queued','running')")
+            db.execute("DROP INDEX IF EXISTS jobs_one_active_per_task")
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS jobs_one_active_per_owner_task ON jobs(owner_id, task_id) WHERE status IN ('queued','running')")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=self.busy_timeout_ms / 1000)
@@ -111,9 +118,9 @@ class SQLiteJobQueue:
                     (job_id, owner_id.strip(), task_id.strip(), agent_id.strip(), payload_json, max_attempts, now, now))
                 row = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
             except sqlite3.IntegrityError:
-                row = db.execute("""SELECT * FROM jobs WHERE task_id=?
+                row = db.execute("""SELECT * FROM jobs WHERE owner_id=? AND task_id=?
                     AND status IN ('queued','running') ORDER BY created_at LIMIT 1""",
-                    (task_id.strip(),)).fetchone()
+                    (owner_id.strip(), task_id.strip())).fetchone()
                 if row is None:
                     raise
         return _record(row)
@@ -173,17 +180,24 @@ class SQLiteJobQueue:
             "recent": [dict(row) for row in recent],
         }
 
-    def _recover_expired(self, db: sqlite3.Connection, now: str) -> None:
-        db.execute("""UPDATE jobs SET
+    def _recover_expired(
+        self, db: sqlite3.Connection, now: str, owner_id: str | None = None
+    ) -> None:
+        query = """UPDATE jobs SET
             status=CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,
             lease_owner=NULL, lease_expires_at=NULL,
             last_error='worker_lease_expired', updated_at=?
-            WHERE status='running' AND (lease_expires_at IS NULL OR lease_expires_at <= ?)""",
-            (now, now))
+            WHERE status='running' AND (lease_expires_at IS NULL OR lease_expires_at <= ?)"""
+        params: list[Any] = [now, now]
+        if owner_id is not None:
+            query += " AND owner_id=?"
+            params.append(owner_id.strip())
+        db.execute(query, params)
 
     def claim_next(
         self, worker_id: str, lease_seconds: int = 60,
         agent_ids: set[str] | None = None,
+        owner_id: str | None = None,
     ) -> dict[str, Any] | None:
         if not isinstance(worker_id, str) or not worker_id.strip() or len(worker_id) > 120:
             raise ValueError("A valid worker_id is required.")
@@ -194,6 +208,10 @@ class SQLiteJobQueue:
             or any(not isinstance(item, str) or not item.strip() or len(item) > 64 for item in agent_ids)
         ):
             raise ValueError("agent_ids must be a set of non-empty agent IDs or None.")
+        if owner_id is not None and (
+            not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 120
+        ):
+            raise ValueError("owner_id must be a non-empty string of at most 120 characters.")
         if agent_ids is not None and not agent_ids:
             return None
         now_dt = _now()
@@ -201,18 +219,22 @@ class SQLiteJobQueue:
         expiry = _stamp(now_dt + timedelta(seconds=lease_seconds))
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            self._recover_expired(db, now)
-            if agent_ids is None:
-                row = db.execute("""SELECT id FROM jobs WHERE status='queued'
-                    ORDER BY created_at,id LIMIT 1""").fetchone()
-            else:
+            self._recover_expired(db, now, owner_id=owner_id)
+            clauses = ["status='queued'"]
+            params: list[Any] = []
+            if owner_id is not None:
+                clauses.append("owner_id=?")
+                params.append(owner_id.strip())
+            if agent_ids is not None:
                 allowed = sorted(agent_ids)
                 placeholders = ",".join("?" for _ in allowed)
-                row = db.execute(
-                    f"SELECT id FROM jobs WHERE status='queued' AND agent_id IN ({placeholders}) "
-                    "ORDER BY created_at,id LIMIT 1",
-                    allowed,
-                ).fetchone()
+                clauses.append(f"agent_id IN ({placeholders})")
+                params.extend(allowed)
+            row = db.execute(
+                "SELECT id FROM jobs WHERE " + " AND ".join(clauses) +
+                " ORDER BY created_at,id LIMIT 1",
+                params,
+            ).fetchone()
             if row is None:
                 db.commit()
                 return None
@@ -243,11 +265,21 @@ class SQLiteJobQueue:
         return _record(row)
 
     def finish(self, job_id: str, worker_id: str, success: bool,
-               error: str | None = None) -> dict[str, Any] | None:
+               error: str | None = None, result: dict[str, Any] | None = None) -> dict[str, Any] | None:
         if not isinstance(success, bool):
             raise ValueError("success must be boolean.")
         if error is not None and (not isinstance(error, str) or len(error) > 1000):
             raise ValueError("error must be at most 1000 characters.")
+        if result is not None and not isinstance(result, dict):
+            raise ValueError("result must be an object or None.")
+        result_json = None
+        if success and result is not None:
+            try:
+                result_json = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+            except (TypeError, ValueError) as exc:
+                raise ValueError("result must be JSON serializable.") from exc
+            if len(result_json.encode("utf-8")) > MAX_RESULT_BYTES:
+                raise ValueError("result is too large.")
         now = _stamp(_now())
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -262,9 +294,9 @@ class SQLiteJobQueue:
                 status, last_error = "queued", error or "worker_failed"
             else:
                 status, last_error = "failed", error or "max_attempts_reached"
-            db.execute("""UPDATE jobs SET status=?,last_error=?,lease_owner=NULL,
+            db.execute("""UPDATE jobs SET status=?,last_error=?,result_json=?,lease_owner=NULL,
                 lease_expires_at=NULL,updated_at=? WHERE id=?""",
-                (status, last_error, now, job_id))
+                (status, last_error, result_json if success else None, now, job_id))
             updated = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
             db.commit()
         return _record(updated)
