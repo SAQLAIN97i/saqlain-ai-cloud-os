@@ -1,11 +1,11 @@
-"""Register the optional trusted local chat model in MausBot's owner-scoped registry."""
+"""Register an optional trusted local chat model in MausBot's owner-scoped registry."""
 from __future__ import annotations
 
 from collections.abc import Mapping
 
 
 def register_local_chat_model(registry, owner_id: str, environ: Mapping[str, str]):
-    """Register the Codespaces llama.cpp model without adding any hosted API key."""
+    """Register a local model without assuming hosted APIs or a model-specific license."""
     raw_enabled = environ.get("SAQLAIN_LOCAL_MODEL_ENABLED", "0").strip().lower()
     if raw_enabled in {"0", "false", "no", "off", ""}:
         return None
@@ -35,6 +35,9 @@ def register_local_chat_model(registry, owner_id: str, environ: Mapping[str, str
     endpoint = environ.get("SAQLAIN_LOCAL_MODEL_ENDPOINT", default_endpoint).strip()
     if not model_id or not model_name or not endpoint:
         raise ValueError("Local model ID, name and endpoint must be configured together.")
+    model_license = environ.get("SAQLAIN_LOCAL_MODEL_LICENSE") or (
+        "Apache-2.0" if provider == "llama.cpp" else None
+    )
     expected = {
         "provider": provider,
         "model_name": model_name,
@@ -42,7 +45,7 @@ def register_local_chat_model(registry, owner_id: str, environ: Mapping[str, str
         "data_policy": "local",
         "endpoint": endpoint.rstrip("/"),
         "enabled": True,
-        "license": "Apache-2.0",
+        "license": model_license,
         "context_window": 4096,
     }
     existing = next(
@@ -60,5 +63,5 @@ def register_local_chat_model(registry, owner_id: str, environ: Mapping[str, str
     return registry.register_model(
         model_id, expected["provider"], model_name, expected["capabilities"],
         owner_id=owner_id, data_policy="local", endpoint=endpoint,
-        enabled=True, priority=10, context_window=4096, license="Apache-2.0",
+        enabled=True, priority=10, context_window=4096, license=model_license,
     )
