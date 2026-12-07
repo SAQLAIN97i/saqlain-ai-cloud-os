@@ -289,6 +289,7 @@ def create_app(
                 "id": job["id"], "task_id": job["task_id"], "agent_id": job["agent_id"],
                 "status": job["status"], "attempts": job["attempts"],
                 "max_attempts": job["max_attempts"], "last_error": job["last_error"],
+                "result": job.get("result"),
                 "created_at": job["created_at"], "updated_at": job["updated_at"]
             }})
 
