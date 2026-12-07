@@ -21,7 +21,7 @@ _MAX_RESPONSE_BYTES = 2_000_000
 _MAX_VISION_REQUEST_BYTES = 20_000_000
 _MAX_VISION_IMAGES = 16
 _MAX_TIMEOUT_SECONDS = 1800
-_LOCAL_HOSTS = {"127.0.0.1", "::1"}
+_LOCAL_HOSTS = {"127.0.0.1", "::1", "localai"}
 
 
 def _local_base_url(value: str) -> str:
@@ -29,7 +29,7 @@ def _local_base_url(value: str) -> str:
         raise ValueError("Inference base URL is invalid.")
     parsed = urlsplit(value)
     if parsed.scheme != "http" or parsed.hostname not in _LOCAL_HOSTS:
-        raise ValueError("Local model adapters only allow literal loopback IP addresses over HTTP.")
+        raise ValueError("Local model adapters only allow literal loopback IP addresses or the trusted LocalAI service over HTTP.")
     if parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise ValueError("Inference base URL must not contain credentials, query or fragment.")
     try:
