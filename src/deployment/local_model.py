@@ -18,8 +18,11 @@ def register_local_chat_model(registry, owner_id: str, environ: Mapping[str, str
     if not model_id or not model_name or not endpoint:
         raise ValueError("Local model ID, name and endpoint must be configured together.")
 
+    provider = environ.get("SAQLAIN_LOCAL_MODEL_PROVIDER", "llama.cpp").strip()
+    if provider not in {"llama.cpp", "LocalAI"}:
+        raise ValueError("SAQLAIN_LOCAL_MODEL_PROVIDER must be llama.cpp or LocalAI.")
     expected = {
-        "provider": "llama.cpp",
+        "provider": provider,
         "model_name": model_name,
         "capabilities": ["coding", "general", "reasoning"],
         "data_policy": "local",
