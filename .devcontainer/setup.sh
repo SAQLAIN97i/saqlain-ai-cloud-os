@@ -52,7 +52,7 @@ for key in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_ALLOWED_USER_IDS"):
     if supplied:
         set_value(key, supplied)
 
-# New Codespaces start with a no-hosted-key local model and the bundled OpenCode/Hermes/OpenClaw worker.
+# New Codespaces start with a no-hosted-key local model and bundled Aider/OpenCode/Hermes/OpenClaw agents.
 # Existing .env choices are preserved on normal stop/start and rebuilds.
 if os.environ.get("MAUSBOT_CODESPACES_FRESH_ENV") == "1":
     defaults = {
@@ -61,6 +61,12 @@ if os.environ.get("MAUSBOT_CODESPACES_FRESH_ENV") == "1":
         "SAQLAIN_LOCAL_MODEL_NAME": "Qwen/Qwen3-4B-GGUF:Q4_K_M",
         "SAQLAIN_LOCAL_MODEL_ENDPOINT": "http://llama:8080/v1",
         "SAQLAIN_WORKER_IMAGE": "saqlain-ai-cloud-os:agents",
+        "MAUSBOT_AIDER_ENABLED": "1",
+        "MAUSBOT_AIDER_WORKSPACE_DIR": "/workspaces/default",
+        "MAUSBOT_AIDER_MODEL": "Qwen/Qwen3-4B-GGUF:Q4_K_M",
+        "MAUSBOT_AIDER_BASE_URL": "http://llama:8080/v1",
+        "MAUSBOT_AIDER_API_KEY": "local",
+        "MAUSBOT_AIDER_TIMEOUT_SECONDS": "1800",
         "MAUSBOT_HERMES_ENABLED": "1",
         "MAUSBOT_HERMES_WORKSPACE_DIR": "/workspaces/default",
         "MAUSBOT_HERMES_MODEL": "Qwen/Qwen3-4B-GGUF:Q4_K_M",
