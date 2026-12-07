@@ -56,6 +56,7 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         service = compose.split("  localai:\n", 1)[1].split("  # The reviewed Codespaces worker image", 1)[0]
         self.assertIn('profiles: ["localai"]', service)
         self.assertIn("image: localai/localai:v5.0.0", service)
+        self.assertIn('LOCALAI_MAX_CONCURRENT_BACKEND_REQUESTS: "1"', service)
         self.assertIn("localai-models:/models", service)
         self.assertIn("localai-backends:/backends", service)
         self.assertIn("localai-configuration:/configuration", service)
