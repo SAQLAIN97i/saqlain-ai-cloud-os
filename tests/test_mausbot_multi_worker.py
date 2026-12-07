@@ -37,6 +37,7 @@ class MausBotMultiWorkerTests(unittest.TestCase):
             with patch.dict(os.environ, env, clear=True):
                 supervisor = build_supervisor()
             self.assertEqual(set(supervisor.worker.adapters), {"opencode", "mcp_research"})
+            self.assertEqual(supervisor.worker.owner_id, "user:alice")
             agents = AgentRegistry(root / "data" / "agents.json")
             rows = agents.list_agents(owner_id="user:alice")
             self.assertEqual({row["id"] for row in rows}, {"opencode", "mcp_research"})
