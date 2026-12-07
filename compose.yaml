@@ -126,7 +126,6 @@ services:
     init: true
     security_opt:
       - no-new-privileges:true
-    cap_drop: [ALL]
     tmpfs:
       - /tmp:size=512m,mode=1777
 
