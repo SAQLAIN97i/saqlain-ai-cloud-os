@@ -89,7 +89,17 @@ The Codespaces default remains the small CPU-only llama.cpp Qwen profile. LocalA
    SAQLAIN_OMNI_MODEL_ID=<installed-omni-model-id>
    ```
 
-5. For storyboard image generation, select the LocalAI image API instead of ComfyUI:
+5. For compatible local speech synthesis, configure the existing MOSS-TTS adapter to use LocalAI's speech endpoint:
+
+   ```dotenv
+   SAQLAIN_TTS_ENABLED=1
+   SAQLAIN_TTS_BASE_URL=http://localai:8080
+   SAQLAIN_TTS_MODEL_ID=<installed-compatible-tts-model-id>
+   ```
+
+   This adapter expects a 48 kHz stereo WAV response and the MOSS-style request fields; a generic TTS model may not satisfy that contract.
+
+6. For storyboard image generation, select the LocalAI image API instead of ComfyUI:
 
    ```dotenv
    SAQLAIN_IMAGE_ENABLED=1
