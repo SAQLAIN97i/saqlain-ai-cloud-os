@@ -240,7 +240,7 @@ def build_supervisor() -> WorkerSupervisor:
     if not adapters:
         raise ValueError("No MausBot agents are enabled. Enable at least one reviewed agent worker.")
 
-    worker_id = os.environ.get("SAQLAIN_WORKER_ID", socket.gethostname() or "mausbot-multi-agent-worker")
+    worker_id = os.environ.get("SAQLAIN_WORKER_ID", "").strip() or socket.gethostname() or "mausbot-multi-agent-worker"
     worker = Worker(queue, agents, adapters, worker_id, lease_seconds=lease_seconds,
                     tasks=tasks, mausbot_plan_store=plan_store)
     return WorkerSupervisor(
