@@ -146,5 +146,21 @@ class SQLiteJobQueueTests(unittest.TestCase):
             self.queue.enqueue("task", "agent", {}, max_attempts=99)
 
 
+    def test_same_task_id_is_isolated_between_owners(self):
+        alice = self.queue.enqueue("shared-task", "research", {"secret": "alice"}, owner_id="alice")
+        bob = self.queue.enqueue("shared-task", "coding", {"secret": "bob"}, owner_id="bob")
+        self.assertNotEqual(alice["id"], bob["id"])
+        self.assertEqual(alice["owner_id"], "alice")
+        self.assertEqual(bob["owner_id"], "bob")
+        self.assertIsNone(self.queue.get(alice["id"], owner_id="bob"))
+        self.assertEqual(self.queue.get(bob["id"], owner_id="bob")["payload"], {"secret": "bob"})
+
+    def test_duplicate_active_task_is_idempotent_within_owner(self):
+        first = self.queue.enqueue("same-owner-task", "research", {"v": 1}, owner_id="alice")
+        second = self.queue.enqueue("same-owner-task", "coding", {"v": 2}, owner_id="alice")
+        self.assertEqual(first["id"], second["id"])
+        self.assertEqual(second["payload"], {"v": 1})
+
+
 if __name__ == "__main__":
     unittest.main()
