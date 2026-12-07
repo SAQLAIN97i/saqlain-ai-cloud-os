@@ -185,6 +185,7 @@ class SQLiteJobQueue:
     def claim_next(
         self, worker_id: str, lease_seconds: int = 60,
         agent_ids: set[str] | None = None,
+        owner_id: str | None = None,
     ) -> dict[str, Any] | None:
         if not isinstance(worker_id, str) or not worker_id.strip() or len(worker_id) > 120:
             raise ValueError("A valid worker_id is required.")
@@ -195,6 +196,10 @@ class SQLiteJobQueue:
             or any(not isinstance(item, str) or not item.strip() or len(item) > 64 for item in agent_ids)
         ):
             raise ValueError("agent_ids must be a set of non-empty agent IDs or None.")
+        if owner_id is not None and (
+            not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 120
+        ):
+            raise ValueError("owner_id must be a non-empty string of at most 120 characters.")
         if agent_ids is not None and not agent_ids:
             return None
         now_dt = _now()
@@ -203,17 +208,21 @@ class SQLiteJobQueue:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             self._recover_expired(db, now)
-            if agent_ids is None:
-                row = db.execute("""SELECT id FROM jobs WHERE status='queued'
-                    ORDER BY created_at,id LIMIT 1""").fetchone()
-            else:
+            clauses = ["status='queued'"]
+            params: list[Any] = []
+            if owner_id is not None:
+                clauses.append("owner_id=?")
+                params.append(owner_id.strip())
+            if agent_ids is not None:
                 allowed = sorted(agent_ids)
                 placeholders = ",".join("?" for _ in allowed)
-                row = db.execute(
-                    f"SELECT id FROM jobs WHERE status='queued' AND agent_id IN ({placeholders}) "
-                    "ORDER BY created_at,id LIMIT 1",
-                    allowed,
-                ).fetchone()
+                clauses.append(f"agent_id IN ({placeholders})")
+                params.extend(allowed)
+            row = db.execute(
+                "SELECT id FROM jobs WHERE " + " AND ".join(clauses) +
+                " ORDER BY created_at,id LIMIT 1",
+                params,
+            ).fetchone()
             if row is None:
                 db.commit()
                 return None
