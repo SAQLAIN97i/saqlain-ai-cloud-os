@@ -302,7 +302,7 @@ services:
       SAQLAIN_ACTOR_ID: ${SAQLAIN_ACTOR_ID:-}
       SAQLAIN_DATA_DIR: /var/lib/saqlain-ai-cloud-os
       SAQLAIN_WORKER_FACTORY: src.deployment.mausbot_multi_worker:build_supervisor
-      SAQLAIN_WORKER_ID: ${SAQLAIN_WORKER_ID:-}
+      SAQLAIN_WORKER_ID: ${SAQLAIN_WORKER_ID:-mausbot-agent-worker}
       SAQLAIN_WORKER_LEASE_SECONDS: ${SAQLAIN_WORKER_LEASE_SECONDS:-3600}
       SAQLAIN_WORKER_IDLE_POLL_SECONDS: ${SAQLAIN_WORKER_IDLE_POLL_SECONDS:-2}
       JOB_QUEUE_PATH: ${JOB_QUEUE_PATH:-}
