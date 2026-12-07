@@ -37,7 +37,6 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertIn("MAUSBOT_OPENCLAW_API_TOKEN", (ROOT / ".devcontainer" / "setup.sh").read_text())
         self.assertIn("OPENHANDS|MCP_AGENT", script)
         self.assertIn('|| [[ "$aider_enabled" == "yes" ]]; then', script)
-        self.assertIn('|| [[ "$aider_enabled" == "yes" ]]; then', script)
         self.assertIn('aider_enabled="$(read_flag MAUSBOT_AIDER_ENABLED)"', script)
         self.assertIn('[[ "$aider_enabled" == "yes" ]]', script)
         self.assertIn("docker compose up -d telegram", script)
