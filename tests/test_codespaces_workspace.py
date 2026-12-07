@@ -64,7 +64,7 @@ class CodespacesWorkspaceTests(unittest.TestCase):
         self.assertIn("/readyz", service)
         docs = (ROOT / "docs" / "FREE_CLOUD_WORKSPACE.md").read_text()
         self.assertIn("LocalAI multimodal runtime", docs)
-        self.assertIn("never publish the LocalAI port", docs)
+        self.assertIn("LocalAI has no published host port", docs)
 
     def test_docs_disclose_ephemeral_quota_and_agent_gates(self):
         docs = (ROOT / "docs" / "FREE_CLOUD_WORKSPACE.md").read_text()
