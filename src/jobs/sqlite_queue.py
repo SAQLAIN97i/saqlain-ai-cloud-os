@@ -180,13 +180,19 @@ class SQLiteJobQueue:
             "recent": [dict(row) for row in recent],
         }
 
-    def _recover_expired(self, db: sqlite3.Connection, now: str) -> None:
-        db.execute("""UPDATE jobs SET
+    def _recover_expired(
+        self, db: sqlite3.Connection, now: str, owner_id: str | None = None
+    ) -> None:
+        query = """UPDATE jobs SET
             status=CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,
             lease_owner=NULL, lease_expires_at=NULL,
             last_error='worker_lease_expired', updated_at=?
-            WHERE status='running' AND (lease_expires_at IS NULL OR lease_expires_at <= ?)""",
-            (now, now))
+            WHERE status='running' AND (lease_expires_at IS NULL OR lease_expires_at <= ?)"""
+        params: list[Any] = [now, now]
+        if owner_id is not None:
+            query += " AND owner_id=?"
+            params.append(owner_id)
+        db.execute(query, params)
 
     def claim_next(
         self, worker_id: str, lease_seconds: int = 60,
@@ -213,7 +219,7 @@ class SQLiteJobQueue:
         expiry = _stamp(now_dt + timedelta(seconds=lease_seconds))
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            self._recover_expired(db, now)
+            self._recover_expired(db, now, owner_id=owner_id)
             clauses = ["status='queued'"]
             params: list[Any] = []
             if owner_id is not None:
