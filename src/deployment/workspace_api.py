@@ -97,7 +97,7 @@ def build_application(environ: Mapping[str, str] | None = None) -> Callable:
     mausbot_registry = MausBotRegistry(_data_path(env, "MAUSBOT_REGISTRY_PATH", "mausbot-registry.json", root))
     register_local_chat_model(mausbot_registry, default_actor, env)
     local_model_adapters = {}
-    local_model_api_key = env.get("SAQLAIN_LOCAL_MODEL_API_KEY") or None
+    local_model_api_key = env.get("SAQLAIN_LOCAL_MODEL_API_KEY") or env.get("LOCALAI_API_KEY") or None
     for model in mausbot_registry.list_models(default_actor):
         if model.get("provider", "").lower() == "localai" and model.get("endpoint"):
             local_model_adapters[model["id"]] = OpenAICompatibleChatAdapter(
