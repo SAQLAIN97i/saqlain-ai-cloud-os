@@ -116,6 +116,8 @@ Before starting LocalAI, set a strong `LOCALAI_API_KEY` in the ignored `.env` fi
 
    The API and worker share the private Compose network, but LocalAI has no published host port. Keep it that way: LocalAI authentication is not enabled by this profile, so exposing its port publicly would expose model-management and inference routes. Only trusted services in this Compose project should be allowed to reach it.
 
+If you want the Hermes worker to use LocalAI too, set `MAUSBOT_HERMES_PROVIDER=custom`, `MAUSBOT_HERMES_BASE_URL=http://localai:8080/v1`, and `MAUSBOT_HERMES_API_KEY` to the same LocalAI key. This key is passed only to the configured Hermes worker process; it is not added to the worker's general environment.
+
 LocalAI supports several backends, but capability and hardware support are model-specific. CPU-only inference is available for some backends; large vision, audio, and image-generation models can exceed a small Codespace's RAM, storage, and CPU budget. Install one model at a time and remove unused model assets when finished. The existing FFmpeg video renderer remains the video assembly path; this integration does not claim that text-to-video generation is enabled. TTS can use the LocalAI endpoint only when the selected speech model is compatible with the existing MOSS-TTS request and 48 kHz stereo WAV response contract.
 
 Official model installation and capability references: [LocalAI model gallery](https://localai.io/docs/models/), [model capability discovery](https://localai.io/docs/api/api-discovery/), [image generation API](https://localai.io/docs/models/capabilities/vision/image-generation/).
