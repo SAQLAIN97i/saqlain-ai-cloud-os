@@ -209,6 +209,7 @@ services:
       LOCALAI_DATA_PATH: /data
       LOCALAI_API_KEY: ${LOCALAI_API_KEY:-}
       LOCALAI_MAX_CONCURRENT_BACKEND_REQUESTS: "1"
+      LOCALAI_MAX_ACTIVE_BACKENDS: "1"
     volumes:
       - localai-models:/models
       - localai-backends:/backends
