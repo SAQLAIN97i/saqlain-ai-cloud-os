@@ -50,7 +50,7 @@ RUN python -m pip install --upgrade pip \
 COPY --chown=saqlain:saqlain . .
 
 USER saqlain
-RUN --mount=type=cache,target=/tmp/.cache/uv,uid=10001,gid=10001 \
+RUN --mount=type=cache,target=/app/.hermes/cache/uv,uid=10001,gid=10001 \
     curl -fsSL https://hermes-agent.nousresearch.com/install.sh -o /tmp/hermes-install.sh \
     && bash /tmp/hermes-install.sh --non-interactive --skip-computer-use --verbose --stage prerequisites \
     && bash /tmp/hermes-install.sh --non-interactive --skip-computer-use --verbose --stage repository \
