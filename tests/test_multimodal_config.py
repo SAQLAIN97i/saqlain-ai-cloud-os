@@ -98,6 +98,21 @@ class LocalProviderConfigTests(unittest.TestCase):
             self.assertEqual(provider.model_id, "black-forest-labs/FLUX.1-schnell")
             self.assertEqual(provider.prompt_node_id, "1")
 
+    def test_localai_image_provider_is_opt_in_and_uses_private_service(self):
+        self.assertIsNone(build_local_comfy_image_provider({}))
+        provider = build_local_comfy_image_provider({
+            "SAQLAIN_IMAGE_ENABLED": "1",
+            "SAQLAIN_IMAGE_PROVIDER": "localai",
+            "SAQLAIN_IMAGE_MODEL_ID": "stable-diffusion-3-medium",
+        })
+        self.assertEqual(provider.model_id, "stable-diffusion-3-medium")
+        self.assertEqual(provider.base_url, "http://localai:8080")
+        with self.assertRaises(ValueError):
+            build_local_comfy_image_provider({
+                "SAQLAIN_IMAGE_ENABLED": "1",
+                "SAQLAIN_IMAGE_PROVIDER": "unsupported",
+            })
+
     def test_comfyui_image_factory_rejects_relative_workflow_path(self):
         with self.assertRaises(ValueError):
             build_local_comfy_image_provider({
