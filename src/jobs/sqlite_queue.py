@@ -18,6 +18,7 @@ from typing import Any
 MAX_LEASE_SECONDS = 3600
 MAX_ATTEMPTS = 10
 MAX_PAYLOAD_BYTES = 65536
+MAX_RESULT_BYTES = 1048576
 
 
 def _now() -> datetime:
@@ -34,6 +35,8 @@ def _record(row: sqlite3.Row | None) -> dict[str, Any] | None:
     result = dict(row)
     result["payload"] = json.loads(result["payload_json"])
     del result["payload_json"]
+    result_json = result.pop("result_json", None)
+    result["result"] = json.loads(result_json) if result_json is not None else None
     return result
 
 
@@ -56,6 +59,7 @@ class SQLiteJobQueue:
                     task_id TEXT NOT NULL,
                     agent_id TEXT NOT NULL,
                     payload_json TEXT NOT NULL,
+                    result_json TEXT,
                     status TEXT NOT NULL CHECK(status IN ('queued','running','completed','failed','cancelled')),
                     attempts INTEGER NOT NULL DEFAULT 0,
                     max_attempts INTEGER NOT NULL,
@@ -69,6 +73,8 @@ class SQLiteJobQueue:
             columns = {row["name"] for row in db.execute("PRAGMA table_info(jobs)").fetchall()}
             if "owner_id" not in columns:
                 db.execute("ALTER TABLE jobs ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'system:legacy'")
+            if "result_json" not in columns:
+                db.execute("ALTER TABLE jobs ADD COLUMN result_json TEXT")
             db.execute("CREATE INDEX IF NOT EXISTS jobs_owner_idx ON jobs(owner_id, created_at)")
             db.execute("CREATE INDEX IF NOT EXISTS jobs_claim_idx ON jobs(status, created_at)")
             db.execute("CREATE INDEX IF NOT EXISTS jobs_task_idx ON jobs(task_id)")
@@ -253,11 +259,21 @@ class SQLiteJobQueue:
         return _record(row)
 
     def finish(self, job_id: str, worker_id: str, success: bool,
-               error: str | None = None) -> dict[str, Any] | None:
+               error: str | None = None, result: dict[str, Any] | None = None) -> dict[str, Any] | None:
         if not isinstance(success, bool):
             raise ValueError("success must be boolean.")
         if error is not None and (not isinstance(error, str) or len(error) > 1000):
             raise ValueError("error must be at most 1000 characters.")
+        if result is not None and not isinstance(result, dict):
+            raise ValueError("result must be an object or None.")
+        result_json = None
+        if success and result is not None:
+            try:
+                result_json = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+            except (TypeError, ValueError) as exc:
+                raise ValueError("result must be JSON serializable.") from exc
+            if len(result_json.encode("utf-8")) > MAX_RESULT_BYTES:
+                raise ValueError("result is too large.")
         now = _stamp(_now())
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -272,9 +288,9 @@ class SQLiteJobQueue:
                 status, last_error = "queued", error or "worker_failed"
             else:
                 status, last_error = "failed", error or "max_attempts_reached"
-            db.execute("""UPDATE jobs SET status=?,last_error=?,lease_owner=NULL,
+            db.execute("""UPDATE jobs SET status=?,last_error=?,result_json=?,lease_owner=NULL,
                 lease_expires_at=NULL,updated_at=? WHERE id=?""",
-                (status, last_error, now, job_id))
+                (status, last_error, result_json if success else None, now, job_id))
             updated = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
             db.commit()
         return _record(updated)
