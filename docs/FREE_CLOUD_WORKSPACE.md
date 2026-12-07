@@ -164,7 +164,8 @@ This path is intentionally honest about the difference between a reproducible cl
 
 The Dev Container lifecycle hook intentionally launches MausBot startup in the background so model downloads and container builds do not block the VS Code editor from opening.
 
-- `.devcontainer/launch.sh` returns immediately and starts a single startup supervisor.
+- The workspace uses the maintained Python 3.12 Bookworm devcontainer image directly, rather than layering the Python feature over the generic base image. This avoids the Python feature's failing pipx shared-library bootstrap observed in CI.
+- `.devcontainer/launch.sh` returns immediately and starts a startup supervisor. A kernel-managed `flock` lock prevents duplicate supervisors without relying on a persistent PID file.
 - `.devcontainer/startup-supervisor.sh` waits up to 15 minutes for the Docker-in-Docker daemon, then starts the API, local model, and enabled agent worker through `.devcontainer/start.sh`.
 - Startup output is written to `logs/codespaces-start.log` (the `logs/` directory is ignored by Git).
 - If the `docker` command itself is missing, the Dev Container feature did not install correctly. Check the Codespaces creation log and rebuild the Dev Container after fixing the feature configuration. The startup supervisor cannot install a missing Docker CLI into an already-created container.
