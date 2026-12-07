@@ -12,13 +12,26 @@ ROOT = Path(__file__).resolve().parents[1]
 class CodespacesWorkspaceTests(unittest.TestCase):
     def test_devcontainer_config_is_valid_and_forwards_expected_ports(self):
         config = json.loads((ROOT / ".devcontainer" / "devcontainer.json").read_text())
-        self.assertIn("ghcr.io/devcontainers/features/docker-in-docker:4", config["features"])
+        docker_feature = next((name for name in config["features"] if name.startswith("ghcr.io/devcontainers/features/docker-in-docker:")), None)
+        self.assertIsNotNone(docker_feature)
+        self.assertIn(docker_feature.rsplit(":", 1)[1], {"4", "4.1.3"})
+        self.assertEqual(config["features"][docker_feature]["dockerDashComposeVersion"], "v2")
+        self.assertEqual(config["postStartCommand"], "bash .devcontainer/launch.sh")
         self.assertIn("ghcr.io/devcontainers/features/python:1", config["features"])
         self.assertEqual(config["forwardPorts"], [8000, 8001])
         self.assertEqual(config["portsAttributes"]["8000"]["visibility"], "private")
         self.assertEqual(config["portsAttributes"]["8001"]["visibility"], "public")
         self.assertIn("workspaces/", (ROOT / ".gitignore").read_text())
         self.assertIn("chmod 0777 workspaces workspaces/default", (ROOT / ".devcontainer" / "setup.sh").read_text())
+
+    def test_codespaces_startup_is_nonblocking_and_waits_for_docker(self):
+        launcher = (ROOT / ".devcontainer" / "launch.sh").read_text()
+        supervisor = (ROOT / ".devcontainer" / "startup-supervisor.sh").read_text()
+        self.assertIn("nohup bash .devcontainer/startup-supervisor.sh", launcher)
+        self.assertIn("docker info", supervisor)
+        self.assertIn("seq 1 180", supervisor)
+        self.assertIn("sleep 5", supervisor)
+        self.assertIn("exec bash .devcontainer/start.sh", supervisor)
 
     def test_startup_runs_core_and_unified_worker_together(self):
         script = (ROOT / ".devcontainer" / "start.sh").read_text()
