@@ -158,3 +158,16 @@ The cloud workspace is considered operational only after all of the following pa
 - [ ] Stop/restart preserves task state and the webhook is re-registered if its URL changed.
 
 This path is intentionally honest about the difference between a reproducible cloud development workspace and a continuously available production server.
+
+
+## Codespaces startup recovery and diagnostics
+
+The Dev Container lifecycle hook intentionally launches MausBot startup in the background so model downloads and container builds do not block the VS Code editor from opening.
+
+- `.devcontainer/launch.sh` returns immediately and starts a single startup supervisor.
+- `.devcontainer/startup-supervisor.sh` waits up to 15 minutes for the Docker-in-Docker daemon, then starts the API, local model, and enabled agent worker through `.devcontainer/start.sh`.
+- Startup output is written to `logs/codespaces-start.log` (the `logs/` directory is ignored by Git).
+- If the `docker` command itself is missing, the Dev Container feature did not install correctly. Check the Codespaces creation log and rebuild the Dev Container after fixing the feature configuration. The startup supervisor cannot install a missing Docker CLI into an already-created container.
+- If Docker exists but the daemon is still starting, the supervisor retries automatically; no manual terminal command is needed.
+
+The CI workflow builds the actual Dev Container image and checks that both Docker CLI and Docker Compose v2 are present. This catches feature installation failures before a repository change is considered ready. A successful CI image build still does not prove that a particular live Codespace has rebuilt successfully.
