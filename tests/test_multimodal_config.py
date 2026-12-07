@@ -84,9 +84,12 @@ class LocalProviderConfigTests(unittest.TestCase):
                 "SAQLAIN_TTS_ENABLED": "1",
                 "SAQLAIN_TTS_BASE_URL": "http://localai:8080",
                 "SAQLAIN_TTS_MODEL_ID": "moss-tts-compatible",
+                "LOCALAI_API_KEY": "localai-secret",
             })
             self.assertEqual(provider.base_url, "http://localai:8080")
+        self.assertEqual(provider.api_key, "localai-secret")
             self.assertEqual(provider.model_id, "moss-tts-compatible")
+            self.assertEqual(provider.api_key, "localai-secret")
 
     def test_renderer_factory_binds_owner_and_hindi_language(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -143,6 +146,7 @@ class LocalProviderConfigTests(unittest.TestCase):
             "SAQLAIN_IMAGE_ENABLED": "1",
             "SAQLAIN_IMAGE_PROVIDER": "localai",
             "SAQLAIN_IMAGE_MODEL_ID": "stable-diffusion-3-medium",
+            "LOCALAI_API_KEY": "localai-secret",
         })
         self.assertEqual(provider.model_id, "stable-diffusion-3-medium")
         self.assertEqual(provider.base_url, "http://localai:8080")
