@@ -72,7 +72,8 @@ class SQLiteJobQueue:
             db.execute("CREATE INDEX IF NOT EXISTS jobs_owner_idx ON jobs(owner_id, created_at)")
             db.execute("CREATE INDEX IF NOT EXISTS jobs_claim_idx ON jobs(status, created_at)")
             db.execute("CREATE INDEX IF NOT EXISTS jobs_task_idx ON jobs(task_id)")
-            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS jobs_one_active_per_task ON jobs(task_id) WHERE status IN ('queued','running')")
+            db.execute("DROP INDEX IF EXISTS jobs_one_active_per_task")
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS jobs_one_active_per_owner_task ON jobs(owner_id, task_id) WHERE status IN ('queued','running')")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=self.busy_timeout_ms / 1000)
@@ -111,9 +112,9 @@ class SQLiteJobQueue:
                     (job_id, owner_id.strip(), task_id.strip(), agent_id.strip(), payload_json, max_attempts, now, now))
                 row = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
             except sqlite3.IntegrityError:
-                row = db.execute("""SELECT * FROM jobs WHERE task_id=?
+                row = db.execute("""SELECT * FROM jobs WHERE owner_id=? AND task_id=?
                     AND status IN ('queued','running') ORDER BY created_at LIMIT 1""",
-                    (task_id.strip(),)).fetchone()
+                    (owner_id.strip(), task_id.strip())).fetchone()
                 if row is None:
                     raise
         return _record(row)
