@@ -74,6 +74,9 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
         self.assertIn("MAUSBOT_OPENCLAW_API_TOKEN:", self.worker)
         self.assertIn("MAUSBOT_OPENCLAW_WORKSPACE_DIR:", self.worker)
         self.assertIn("MAUSBOT_MCP_AGENT_ENABLED:", self.worker)
+        self.assertNotIn("TELEGRAM_BOT_TOKEN:", self.worker)
+        self.assertNotIn("SAQLAIN_API_TOKEN:", self.worker)
+        self.assertNotIn("LOCALAI_API_KEY:", self.worker)
 
 
 if __name__ == "__main__":
