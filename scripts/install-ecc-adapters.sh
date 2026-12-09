@@ -23,7 +23,7 @@ for command_name in git node npm hermes opencode; do
   }
 done
 
-if [[ -f "$marker" ]]; then
+if [[ -f "$marker" && "${MAUSBOT_ECC_FORCE:-0}" != "1" ]]; then
   echo "ECC $ref adapters already installed in persistent worker storage."
   exit 0
 fi
@@ -41,7 +41,7 @@ echo "Installing ECC's minimal Hermes adapter..."
 ./install.sh --profile minimal --target hermes
 
 echo "Building and installing ECC's minimal OpenCode adapter..."
-npm ci --no-audit --no-fund
+npm_config_cache=/tmp/npm-cache npm ci --no-audit --no-fund
 npm run build:opencode
 ./install.sh --profile minimal --target opencode
 
