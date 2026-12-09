@@ -76,6 +76,20 @@ config = {
 }
 path = Path.home() / ".config" / "opencode" / "opencode.json"
 path.parent.mkdir(parents=True, exist_ok=True)
+if path.exists():
+    try:
+        existing = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SystemExit("Existing OpenCode config is invalid; refusing to overwrite it.") from exc
+    if not isinstance(existing, dict):
+        raise SystemExit("Existing OpenCode config must be a JSON object; refusing to overwrite it.")
+    merged = dict(existing)
+    for key, value in config.items():
+        if key == "providers" and isinstance(merged.get(key), dict):
+            merged[key] = {**merged[key], **value}
+        else:
+            merged[key] = value
+    config = merged
 path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
 path.chmod(0o600)
 PY
