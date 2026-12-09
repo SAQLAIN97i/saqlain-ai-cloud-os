@@ -117,7 +117,7 @@ if [[ "$hermes_enabled" == "yes" || "$openclaw_enabled" == "yes" || "$opencode_e
     exit 1
   fi
   worker_ready=no
-  for _ in $(seq 1 180); do
+  for _ in $(seq 1 600); do
     if ! worker_health="$(docker inspect --format '{{.State.Health.Status}}' "$worker_container" 2>/dev/null)"; then
       worker_health=missing
     fi
@@ -132,7 +132,7 @@ if [[ "$hermes_enabled" == "yes" || "$openclaw_enabled" == "yes" || "$opencode_e
   done
   if [[ "$worker_ready" != "yes" ]]; then
     docker compose --profile agent-worker --profile local-model logs --tail 80 agent-worker || true
-    echo "MausBot agent worker did not become healthy within 6 minutes."
+    echo "MausBot agent worker did not become healthy within 20 minutes."
     exit 1
   fi
   echo "MausBot agent worker is healthy."
