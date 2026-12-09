@@ -77,6 +77,8 @@ if os.environ.get("MAUSBOT_CODESPACES_FRESH_ENV") == "1":
         "MAUSBOT_OPENCLAW_ENABLED": "1",
         "MAUSBOT_OPENCLAW_TIMEOUT_SECONDS": "3600",
         "MAUSBOT_OPENCODE_ENABLED": "1",
+        "MAUSBOT_ECC_ENABLED": "1",
+        "MAUSBOT_ECC_REF": "v2.2.0",
         "MAUSBOT_OPENCODE_BASE_URL": "http://127.0.0.1:4096",
         "MAUSBOT_OPENCODE_WORKSPACE_DIR": "/workspaces/default",
         "MAUSBOT_OPENCODE_AGENT": "build",
