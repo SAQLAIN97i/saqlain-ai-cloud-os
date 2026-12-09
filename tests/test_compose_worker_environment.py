@@ -11,10 +11,13 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
-        marker = "  agent-worker:\n"
+        marker = "  agent-worker:
+"
         if marker not in cls.compose:
             raise AssertionError("agent-worker service is missing")
-        cls.worker = cls.compose.split(marker, 1)[1].split("\nvolumes:\n", 1)[0]
+        cls.worker = cls.compose.split(marker, 1)[1].split("
+volumes:
+", 1)[0]
 
     def test_worker_does_not_inherit_the_full_env_file(self):
         self.assertNotIn("env_file:", self.worker)
@@ -25,9 +28,13 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
 
 
     def test_api_telegram_and_caddy_receive_separate_environment_allowlists(self):
-        api = self.compose.split("  api:\n", 1)[1].split("  telegram:\n", 1)[0]
-        telegram = self.compose.split("  telegram:\n", 1)[1].split("  # Optional public HTTPS ingress", 1)[0]
-        caddy = self.compose.split("  caddy:\n", 1)[1].split("  # CPU-only local text model", 1)[0]
+        api = self.compose.split("  api:
+", 1)[1].split("  telegram:
+", 1)[0]
+        telegram = self.compose.split("  telegram:
+", 1)[1].split("  # Optional public HTTPS ingress", 1)[0]
+        caddy = self.compose.split("  caddy:
+", 1)[1].split("  # CPU-only local text model", 1)[0]
         self.assertNotIn("env_file:", api)
         self.assertIn("SAQLAIN_API_TOKEN:", api)
         self.assertIn("SAQLAIN_API_CREDENTIALS_JSON:", api)
@@ -49,10 +56,14 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
         self.assertIn("hermes-data:/app/.hermes", self.worker)
         self.assertIn("openclaw-data:/app/.openclaw", self.worker)
         self.assertIn("opencode-config:/app/.config/opencode", self.worker)
-        self.assertIn("opencode-data:/app/.local/share/opencode", self.worker)\n        self.assertIn("ecc-data:/app/.local/share/ecc-source", self.worker)\n        dockerfile = (ROOT / "Dockerfile.worker").read_text(encoding="utf-8")\n        self.assertIn("/app/.local/share/ecc-source", dockerfile)
+        self.assertIn("opencode-data:/app/.local/share/opencode", self.worker)
+        self.assertIn("ecc-data:/app/.local/share/ecc-source", self.worker)
+        dockerfile = (ROOT / "Dockerfile.worker").read_text(encoding="utf-8")
+        self.assertIn("/app/.local/share/ecc-source", dockerfile)
         self.assertIn("MAUSBOT_OPENCODE_PASSWORD:", self.worker)
         self.assertIn("MAUSBOT_ECC_ENABLED:", self.worker)
-        self.assertIn("MAUSBOT_ECC_REF:", self.worker)\n        self.assertIn("MAUSBOT_ECC_FORCE:", self.worker)
+        self.assertIn("MAUSBOT_ECC_REF:", self.worker)
+        self.assertIn("MAUSBOT_ECC_FORCE:", self.worker)
         self.assertIn("ecc-data:/app/.local/share/ecc-source", self.worker)
         self.assertIn("scripts/start-agent-worker.sh", self.worker)
         installer = (ROOT / "scripts/install-ecc-adapters.sh").read_text(encoding="utf-8")
