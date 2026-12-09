@@ -61,7 +61,7 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
         self.assertIn("MAUSBOT_ECC_REF", installer)
         self.assertIn("npm run build:opencode", installer)
         self.assertIn('test: ["CMD-SHELL", "test -f /tmp/agent-worker-ready"]', self.worker)
-        self.assertIn("start_period: 300s", self.worker)
+        self.assertIn("start_period: 600s", self.worker)
 
     def test_worker_image_pins_opencode_openclaw_and_hermes_runtimes(self):
         dockerfile = (ROOT / "Dockerfile.worker").read_text(encoding="utf-8")
