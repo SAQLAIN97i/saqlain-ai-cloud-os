@@ -36,7 +36,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 saqlain \
     && useradd --system --uid 10001 --gid saqlain --home-dir /app --no-create-home saqlain \
-    && mkdir -p /app/.hermes /app/.openclaw /app/.config/opencode /app/.local/share/opencode /var/lib/saqlain-ai-cloud-os /workspaces/default /tmp/.cache \
+    && mkdir -p /app/.hermes /app/.openclaw /app/.config/opencode /app/.local/share/opencode /app/.local/share/ecc-source /var/lib/saqlain-ai-cloud-os /workspaces/default /tmp/.cache \
     && chown -R saqlain:saqlain /app /var/lib/saqlain-ai-cloud-os /workspaces /tmp/.cache
 
 WORKDIR /app
