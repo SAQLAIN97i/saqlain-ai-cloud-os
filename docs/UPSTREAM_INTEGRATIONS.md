@@ -1,6 +1,6 @@
 # Upstream open-source integration policy
 
-**Status:** Evaluation baseline — no third-party runtime is claimed as installed or deployed.  
+**Status:** ECC 2.2.0 is pinned and installed by the agent worker; other third-party runtimes remain subject to individual review.  
 **Reviewed:** 2026-12-06
 
 Reuse mature projects where they improve reliability, speed, or capability. Inspect exact releases, licenses, dependency trees, security models and runtime requirements before adding dependencies. Pin versions and retain adapter boundaries.
@@ -37,4 +37,4 @@ Popularity/activity are discovery signals, not proof of security or production r
 2. Playwright runtime after redirect, DNS-rebinding and private-network defenses are enforced at the worker/network boundary.
 3. uv lockfile and reproducible CI.
 4. HyperFrames benchmarked against FFmpeg for quality, speed, memory and output size.
-5. Promptfoo regression tests; evaluate telemetry separately.
+5. Promptfoo regression tests; evaluate telemetry separately.\n6. Keep ECC upgrades explicit via `MAUSBOT_ECC_REF`; validate adapter changes before changing the pin.
