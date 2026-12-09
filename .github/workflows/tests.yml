@@ -28,6 +28,7 @@ jobs:
           bash -n .devcontainer/launch.sh
           bash -n .devcontainer/startup-supervisor.sh
           bash -n scripts/start-agent-worker.sh
+          bash -n scripts/install-ecc-adapters.sh
           test -f .devcontainer/Dockerfile
           grep -q 'dl.yarnpkg.com' .devcontainer/Dockerfile
       - name: Build the actual Codespaces Dev Container
