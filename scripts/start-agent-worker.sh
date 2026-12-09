@@ -2,6 +2,11 @@
 set -euo pipefail
 umask 077
 
+if [[ "${MAUSBOT_ECC_ENABLED:-1}" =~ ^(1|true|yes|on)$ ]]; then
+  echo "Checking pinned ECC agent adapters..."
+  bash /app/scripts/install-ecc-adapters.sh
+fi
+
 opencode_enabled=0
 openclaw_enabled=0
 aider_enabled=0
