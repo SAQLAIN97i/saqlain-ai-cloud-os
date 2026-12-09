@@ -60,6 +60,9 @@ class ComposeWorkerEnvironmentTests(unittest.TestCase):
         self.assertIn("--target opencode", installer)
         self.assertIn("MAUSBOT_ECC_REF", installer)
         self.assertIn("npm run build:opencode", installer)
+        worker_start = (ROOT / "scripts/start-agent-worker.sh").read_text(encoding="utf-8")
+        self.assertIn("Existing OpenCode config is invalid; refusing to overwrite it.", worker_start)
+        self.assertIn("merged[key] = {**merged[key], **value}", worker_start)
         self.assertIn('test: ["CMD-SHELL", "test -f /tmp/agent-worker-ready"]', self.worker)
         self.assertIn("start_period: 600s", self.worker)
 
