@@ -301,6 +301,8 @@ services:
     environment:
       SAQLAIN_ACTOR_ID: ${SAQLAIN_ACTOR_ID:-}
       SAQLAIN_DATA_DIR: /var/lib/saqlain-ai-cloud-os
+      MAUSBOT_ECC_ENABLED: ${MAUSBOT_ECC_ENABLED:-1}
+      MAUSBOT_ECC_REF: ${MAUSBOT_ECC_REF:-v2.2.0}
       SAQLAIN_WORKER_FACTORY: src.deployment.mausbot_multi_worker:build_supervisor
       SAQLAIN_WORKER_ID: ${SAQLAIN_WORKER_ID:-mausbot-agent-worker}
       SAQLAIN_WORKER_LEASE_SECONDS: ${SAQLAIN_WORKER_LEASE_SECONDS:-3600}
@@ -373,6 +375,7 @@ services:
       - openclaw-data:/app/.openclaw
       - opencode-config:/app/.config/opencode
       - opencode-data:/app/.local/share/opencode
+      - ecc-data:/app/.local/share/ecc-source
     healthcheck:
       test: ["CMD-SHELL", "test -f /tmp/agent-worker-ready"]
       interval: 10s
@@ -400,6 +403,7 @@ volumes:
   openclaw-data:
   opencode-config:
   opencode-data:
+  ecc-data:
   localai-models:
   localai-backends:
   localai-configuration:
