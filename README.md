@@ -1,6 +1,8 @@
 # Saqlain AI Cloud OS
 
-A modular, multi-agent AI workspace designed for Telegram-first access.\n\nThe Codespaces agent worker installs the pinned ECC (Everything Claude Code) minimal adapters for Hermes and OpenCode automatically on first worker startup. ECC augments the agent harness; it is not an LLM or model API. The install can be disabled with `MAUSBOT_ECC_ENABLED=0`, or refreshed with `MAUSBOT_ECC_FORCE=1` in the worker environment. Provider sign-in, model selection, and upstream harness limitations remain separate.
+A modular, multi-agent AI workspace designed for Telegram-first access.
+
+The Codespaces agent worker installs the pinned ECC (Everything Claude Code) minimal adapters for Hermes and OpenCode automatically on first worker startup. ECC augments the agent harness; it is not an LLM or model API. The install can be disabled with `MAUSBOT_ECC_ENABLED=0`, or refreshed with `MAUSBOT_ECC_FORCE=1` in the worker environment. Provider sign-in, model selection, and upstream harness limitations remain separate.
 
 [**Launch MausBot in GitHub Codespaces**](https://codespaces.new/SAQLAIN97i/saqlain-ai-cloud-os) — no personal server or local PC required (subject to the account's included Codespaces quota).
 
